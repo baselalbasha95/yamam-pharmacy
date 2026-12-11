@@ -6,17 +6,30 @@ import { db, type Feedback } from './db';
 const BUILD = (import.meta.env.VITE_BUILD_ID as string) || '';
 let online = true; // set false when the endpoint is missing (e.g. pharmacy PC server)
 
+/** Big screenshots (tablets, 2x screens) are shrunk before sending: the Worker refuses images over 1.5 MB and has little CPU time. */
+function shrinkImage(src: string, max = 1280, q = 0.7): Promise<string> {
+  if (src.length < 350_000) return Promise.resolve(src);
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); const out = c.toDataURL('image/jpeg', q); res(out.length < src.length ? out : src); };
+    img.onerror = () => res(src); img.src = src;
+  });
+}
+/** Why the last note could not be sent (shown small in the note window, to find setup problems). */
+export let lastSendError = '';
+
 export async function sendNote(f: Feedback, who: { name?: string; role?: string }) {
   if (!online || !navigator.onLine) return false;
   try {
     const r = await fetch('./api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam' }, cache: 'no-store',
-      body: JSON.stringify({ id: f.id, page: f.route, kind: f.kind, text: f.text, image: f.image, user: who.name, role: who.role, device: f.device, build: BUILD }) });
+      body: JSON.stringify({ id: f.id, page: f.route, kind: f.kind, text: f.text, image: f.image ? await shrinkImage(f.image) : undefined, user: who.name, role: who.role, device: f.device, build: BUILD }) });
     if (r.status === 404 || r.status === 405) { online = false; return false; }
-    if (!r.ok) { await db.feedback.update(f.id, { remote: 'failed' }); return false; }
+    if (!r.ok) { lastSendError = `${r.status} ${(await r.text().catch(() => '')).slice(0, 160)}`; await db.feedback.update(f.id, { remote: 'failed' }); return false; }
+    lastSendError = '';
     const { issue } = await r.json() as { issue: number };
     await db.feedback.update(f.id, { issue, remote: 'sent', remoteState: 'open', status: 'sent' });
     return true;
-  } catch { await db.feedback.update(f.id, { remote: 'failed' }); return false; }
+  } catch (e) { lastSendError = (e as Error).message; await db.feedback.update(f.id, { remote: 'failed' }); return false; }
 }
 
 /** Retry notes that never reached the developer, then refresh the state of the ones that did. */

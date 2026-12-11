@@ -11,7 +11,7 @@ export async function captureView(): Promise<string | undefined> {
     if (wrap && top) wrap.style.transform = `translateY(${-top}px)`;
     try {
       return await toJpeg(document.body, {
-        quality: 0.72, pixelRatio: Math.min(2, window.devicePixelRatio || 1), skipFonts: true, cacheBust: false,
+        quality: 0.72, pixelRatio: 1, skipFonts: true, cacheBust: false,
         width: innerWidth, height: innerHeight, backgroundColor: getComputedStyle(document.body).backgroundColor || '#fff',
         filter: (n) => !(n instanceof HTMLElement && (n.classList.contains('modal-bg') || n.classList.contains('tour') || n.classList.contains('ai-menu') || n.classList.contains('ai-menu-bg') || n.classList.contains('ripple'))),
       });

@@ -10,7 +10,7 @@ import { Help } from '../components/Help';
 import { fmtDate, fmtTime, imageToDataURL } from '../util';
 import { aiChat } from '../ai';
 import { waNumber } from './Customers';
-import { sendNote } from '../feedbackRemote';
+import { sendNote, lastSendError } from '../feedbackRemote';
 import { captureView } from '../screenshot';
 import { createPortal } from 'react-dom';
 
@@ -68,7 +68,7 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
   }
   return (
     <Modal title={L('ملاحظة عن صفحة', 'Note about page') + ': ' + pageName(route, L)} onClose={onClose} footer={<><button className="btn ghost" onClick={onList}>{L('كل الملاحظات', 'All notes')}</button><button className="btn pri" onClick={save} disabled={!text.trim() && !image}>{L('احفظ الملاحظة', 'Save note')}</button></>}>
-      {saved && <div className="alert g">{sent === 'sending' ? L('عم تنبعت للمطوّر…', 'Sending to the developer…') : sent === 'ok' ? L('وصلت للمطوّر ✓. إذا كانت تعديل صغير بينعمل لحالو، وبيطلعلك "انعمل" بصفحة الملاحظات. فيك تكتب وحدة تانية.', 'Delivered ✓. Small fixes are applied automatically and you will see "done" on the notes page. Write another one if you like.') : (navigator.onLine ? L('انحفظت عندك، بس ما قدرنا نوصلها للمطوّر هلق. رح نرجع نجرّب لحالنا كل شوي، وما رح تضيع. فيك تكتب وحدة تانية.', 'Saved here, but it could not reach the developer right now. It will retry by itself and will not be lost.') : L('انحفظت، ورح تنبعت لحالها أول ما يرجع النت. فيك تكتب وحدة تانية.', 'Saved; it will be sent when you are back online.'))}</div>}
+      {saved && <div className="alert g">{sent === 'sending' ? L('عم تنبعت للمطوّر…', 'Sending to the developer…') : sent === 'ok' ? L('وصلت للمطوّر ✓. إذا كانت تعديل صغير بينعمل لحالو، وبيطلعلك "انعمل" بصفحة الملاحظات. فيك تكتب وحدة تانية.', 'Delivered ✓. Small fixes are applied automatically and you will see "done" on the notes page. Write another one if you like.') : (navigator.onLine ? L('انحفظت عندك، بس ما قدرنا نوصلها للمطوّر هلق. رح نرجع نجرّب لحالنا كل شوي، وما رح تضيع. فيك تكتب وحدة تانية.', 'Saved here, but it could not reach the developer right now. It will retry by itself and will not be lost.') : L('انحفظت، ورح تنبعت لحالها أول ما يرجع النت. فيك تكتب وحدة تانية.', 'Saved; it will be sent when you are back online.'))}{sent === 'later' && lastSendError && <div className="small muted" dir="ltr" style={{ marginTop: 4, wordBreak: 'break-all' }}>{lastSendError}</div>}</div>}
       <div className="tabs">{(['problem', 'idea', 'question'] as const).map((k) => <button key={k} className={'tab' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{kindLabel(k, L)}</button>)}</div>
       <Field label={kind === 'problem' ? L('شو صار؟ وشو كنتي متوقعة يصير؟', 'What happened, and what did you expect?') : kind === 'idea' ? L('شو بدك نضيف أو نغيّر؟', 'What should we add or change?') : L('شو الشي اللي مش واضح؟', 'What is unclear?')}>
         <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>

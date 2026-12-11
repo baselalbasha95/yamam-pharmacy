@@ -8,8 +8,7 @@ import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
 import { InstallButton } from '../components/InstallButton';
 import { isInstalled } from '../install';
-import { stockMap } from '../db';
-import { storeLink, type StoreCard } from './Store';
+import { buildStoreCard, publishStore, storeUrl, type PublishState } from '../storePublish';
 import { ensureOrderKey } from '../orders';
 import { useSettings, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
 import { LANG_CHOICES } from '../i18n';
@@ -25,23 +24,13 @@ export default function Settings() {
   const [msg, setMsg] = useState(''); const [test, setTest] = useState('');
   const [factor, setFactor] = useState('');
   const set = (p: Partial<AppSettings>) => setD({ ...d, ...p });
-  const [orderKey, setOrderKey] = useState('');
-  useEffect(() => { void ensureOrderKey().then(setOrderKey); }, []);
-  const card = (): StoreCard => ({ ...d.store, orderKey: orderKey || undefined, theme: d.theme, name: d.pharmacyName, address: d.address, phone: d.phone, lang: d.lang === 'ar' ? 'ar' : 'en' });
-  /** Full card for the stand-alone page: adds the product list (name, price, in stock, small picture) when turned on. */
-  const fullCard = async (): Promise<StoreCard> => {
-    const c: StoreCard = { ...card(), cur: { symbol: d.currency.symbol, decimals: d.currency.decimals, after: d.currency.symbolAfter }, updated: today() };
-    if (d.store.showProducts === false) return c;
-    const [items, sm] = await Promise.all([db.items.toArray(), stockMap()]);
-    c.products = items.sort((a, b) => a.name.localeCompare(b.name, 'ar')).slice(0, 600).map((i) => {
-      const photo = i.image && i.image.length < 60000 ? i.image : undefined;
-      return { id: i.id, name: i.name, generic: i.generic, form: i.form, strength: i.strength, cat: i.category, price: d.store.showPrices === false ? undefined : i.price, rx: i.rx || undefined, inStock: (sm.get(i.id) || 0) > 0, pic: photo || i.icon, ai: !photo && !!i.icon ? true : undefined };
-    });
-    return c;
-  };
+  const [orderKey, setOrderKey] = useState(''); const [pageUrl, setPageUrl] = useState(''); const [pub, setPub] = useState<PublishState | null>(null);
+  useEffect(() => { void ensureOrderKey().then(async (k) => { setOrderKey(k); setPageUrl(await storeUrl()); }); }, []);
+  const fullCard = () => buildStoreCard(d, orderKey);
+  const publishNow = async () => { setPub({ ok: false, error: '…' }); const r = await publishStore(d, true); setPub(r); setPageUrl(await storeUrl()); };
   const setAI = (p: Partial<AppSettings['ai']>) => setD({ ...d, ai: { ...d.ai, ...p } });
 
-  async function doSave() { await save(d); audit('settings', L('حفظ الإعدادات', 'Settings saved')); setMsg(L('انحفظت الإعدادات', 'Settings saved')); setTimeout(() => setMsg(''), 2500); }
+  async function doSave() { await save(d); void publishStore(d).then(setPub); audit('settings', L('حفظ الإعدادات', 'Settings saved')); setMsg(L('انحفظت الإعدادات', 'Settings saved')); setTimeout(() => setMsg(''), 2500); }
   async function testAI() {
     setTest('…');
     try { const r = await aiChat(d.ai, 'Reply with one short sentence.', [{ role: 'user', text: d.lang === 'ar' ? 'قل مرحباً للصيدلي' : 'Say hello to the pharmacist' }]); setTest('✓ ' + r); }
@@ -136,12 +125,16 @@ export default function Settings() {
         </div>
         <div className="row">
           <button className="btn pri" onClick={async () => { const w = window.open('', '_blank'); try { localStorage.setItem('storePreview', JSON.stringify(await fullCard())); } catch { /* full */ } if (w) { w.location.href = new URL('store.html#preview', location.href.split('#')[0]).href; return; } window.open(new URL('store.html#preview', location.href.split('#')[0]).href, '_blank'); }}>{L('افتح الصفحة', 'Open the page')}</button>
-          <button className="btn" onClick={async () => { const url = storeLink(card()); try { if (navigator.share) await navigator.share({ title: d.pharmacyName, url }); else { await navigator.clipboard.writeText(url); alert(L('انتسخ الرابط', 'Link copied')); } } catch { /* cancelled */ } }}>{L('شارك الرابط الطويل (بلا صور)', 'Share long link (no photos)')}</button>
-          <button className="btn" onClick={async () => downloadText('store.json', JSON.stringify(await fullCard()), 'application/json')}><Icon n="download" />{L('نزّل ملف الصفحة', 'Download page file')}</button>
-          <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(storeLink(card())); alert(L('انتسخ الرابط', 'Link copied')); } catch { prompt(L('انسخ الرابط:', 'Copy the link:'), storeLink(card())); } }}>{L('انسخ', 'Copy')}</button>
+          <button className="btn" disabled={!pageUrl} onClick={async () => { try { if (navigator.share) await navigator.share({ title: d.pharmacyName, url: pageUrl }); else { await navigator.clipboard.writeText(pageUrl); alert(L('انتسخ الرابط', 'Link copied')); } } catch { /* cancelled */ } }}><Icon n="send" />{L('شارك الرابط', 'Share the link')}</button>
+          <button className="btn ghost" disabled={!pageUrl} onClick={async () => { try { await navigator.clipboard.writeText(pageUrl); alert(L('انتسخ الرابط', 'Link copied')); } catch { prompt(L('انسخ الرابط:', 'Copy the link:'), pageUrl); } }}>{L('انسخ', 'Copy')}</button>
+          <button className="btn ghost" onClick={publishNow}>{L('حدّث الصفحة هلق', 'Update the page now')}</button>
         </div>
-        <div className="alert small" style={{ lineHeight: 1.9 }}><b>{L('الصفحة لحالها برابط قصير:', 'Stand-alone page with a short link:')}</b> <span dir="ltr" className="num">{new URL(/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname) ? 'store.html' : 'store', location.href.split('#')[0]).href}</span><br />
-          {L('هاي صفحة مستقلة عن التطبيق: خفيفة، بلا تسجيل دخول، وبتقرا معلوماتها من ملف store.json جنبها. كل ما تغيّر شي: اكبس "نزّل ملف الصفحة" وارفع store.json مع ملفات الموقع على Cloudflare (بدّل القديم). الرابط بيضل نفسو.', 'A separate light page with no login that reads store.json next to it. After changes: "Download page file" and upload store.json with the site files on Cloudflare (replacing the old one). The link stays the same.')}</div>
+        <div className="alert small" style={{ lineHeight: 1.9 }} data-tour="settings-store-link">
+          <b>{L('رابط صفحتك:', 'Your page link:')}</b> {pageUrl ? <span dir="ltr" className="num" style={{ wordBreak: 'break-all' }}>{pageUrl}</span> : <span className="muted">{L('بيجهز بعد أول نشر', 'ready after the first publish')}</span>}<br />
+          {pub?.error === '…' ? L('عم ننشر…', 'Publishing…') : pub?.ok ? <span style={{ color: 'var(--green)' }}>{L('الصفحة محدّثة ✓', 'Page is up to date ✓')}</span> : pub?.error ? <span style={{ color: 'var(--red)' }}>{pub.error === 'no server' ? L('هالنسخة ما فيها نشر تلقائي (سيرفر الصيدلية): نزّل الملف وحطّو جنب الصفحة.', 'No auto-publish here (pharmacy server): download the file and put it next to the page.') : L('ما زبط النشر هلق، رح نرجع نجرّب لحالنا.', 'Publishing failed, it will retry by itself.')}</span> : null}<br />
+          {L('التطبيق بينشر الصفحة لحالو: الأسعار والتوفّر والصور والمعلومات بتتحدّث كل ما يتغيّر شي (كل ١٠ دقايق وبعد كل حفظ)، والطلبات اللي بيبعتها الزبائن بتوصل للوصفات. ما في شي تنزّلو أو ترفعو.', 'The app publishes the page itself: prices, stock, photos and info update whenever something changes (every 10 minutes and after each save), and customer orders reach Prescriptions. Nothing to download or upload.')}
+          <br /><button className="linkbtn small" onClick={async () => downloadText('store.json', JSON.stringify(await fullCard()), 'application/json')}>{L('لسيرفر الصيدلية بس: نزّل store.json', 'Pharmacy server only: download store.json')}</button>
+        </div>
       </section>
 
       <section className="card col" data-tour="settings-lang"><h2>{L('اللغة والعملة', 'Language & currency')}<Help id="settings.lang" /></h2>

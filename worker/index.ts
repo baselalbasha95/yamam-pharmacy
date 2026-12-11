@@ -5,6 +5,9 @@
 //                            public key (orderCrypto.ts) → GitHub issue labelled "order". This Worker never sees the content.
 // /api/orders          GET   ?to=<key fingerprint>&since=<ISO> → that pharmacy's encrypted orders; only the app with the private key can read them
 // /api/orders/file     GET   ?path=orders/<id>.bin → an encrypted prescription photo
+// /api/store          PUT   the customer page card, published by the pharmacy app itself (storePublish.ts) → stores/<fp>.json on the
+//                            feedback-assets branch. The first publish sets the owner (hash of a secret token); later ones must match it.
+// /api/store          GET   ?p=<fp> → that pharmacy's card; without p → the pharmacy that published last (stores/latest.txt)
 // Secrets (Cloudflare → Settings → Variables): GITHUB_TOKEN (fine-grained, this repo: Issues + Contents read/write), FEEDBACK_KEY (base64, 32 bytes).
 interface Env { ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string }
 
@@ -99,6 +102,47 @@ async function orderFile(url: URL, env: Env) {
   return json({ blob: (await r.text()).trim() });
 }
 
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const fromUrl64 = (s: string) => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+async function readAsset(env: Env, path: string): Promise<{ sha: string; text: string } | null> {
+  const meta = await gh(env, `/contents/${path}?ref=feedback-assets`);
+  if (!meta.ok) return null;
+  const { sha } = await meta.json() as { sha: string };
+  const raw = await gh(env, `/contents/${path}?ref=feedback-assets`, { headers: { accept: 'application/vnd.github.raw' } });
+  return { sha, text: await raw.text() };
+}
+async function writeAsset(env: Env, path: string, text: string, sha?: string) {
+  await gh(env, `/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message: `${path} [skip ci]`, content: b64(new TextEncoder().encode(text)), branch: 'feedback-assets', ...(sha ? { sha } : {}) }) });
+}
+
+async function putStore(req: Request, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
+  const text = await req.text(); if (text.length > 3_200_000) return json({ error: 'too big' }, 413);
+  const b = JSON.parse(text) as { fp: string; pub: string; token: string; card: Record<string, unknown> };
+  if (!/^[0-9a-f]{12}$/.test(b?.fp || '') || !/^[\w-]{60,120}$/.test(b.pub || '') || !/^[\w-]{20,80}$/.test(b.token || '') || typeof b.card !== 'object') return json({ error: 'bad store' }, 400);
+  if (hex(await crypto.subtle.digest('SHA-256', fromUrl64(b.pub))).slice(0, 12) !== b.fp) return json({ error: 'key mismatch' }, 400);
+  const auth = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.token)));
+  await ensureAssetsBranch(env);
+  const path = `stores/${b.fp}.json`;
+  const old = await readAsset(env, path);
+  if (old) { try { if ((JSON.parse(old.text) as { _auth?: string })._auth !== auth) return json({ error: 'not yours' }, 403); } catch { /* damaged: overwrite */ } }
+  await writeAsset(env, path, JSON.stringify({ ...b.card, orderKey: b.pub, published: new Date().toISOString(), _auth: auth }), old?.sha);
+  const latest = await readAsset(env, 'stores/latest.txt');
+  if (latest?.text.trim() !== b.fp) await writeAsset(env, 'stores/latest.txt', b.fp, latest?.sha);
+  return json({ ok: true, fp: b.fp });
+}
+
+async function getStore(url: URL, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  let fp = url.searchParams.get('p') || '';
+  if (!fp) fp = (await readAsset(env, 'stores/latest.txt'))?.text.trim() || '';
+  if (!/^[0-9a-f]{12}$/.test(fp)) return json({ error: 'no store' }, 404);
+  const f = await readAsset(env, `stores/${fp}.json`); if (!f) return json({ error: 'no store' }, 404);
+  const card = JSON.parse(f.text) as Record<string, unknown>; delete card._auth;
+  return new Response(JSON.stringify(card), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' } });
+}
+
 async function status(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const ns = (url.searchParams.get('n') || '').split(',').map(Number).filter((n) => n > 0).slice(0, 30);
@@ -124,6 +168,8 @@ export default {
     try {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
       if (url.pathname === '/api/feedback/status' && req.method === 'GET') return await status(url, env);
+      if (url.pathname === '/api/store' && req.method === 'PUT') return await putStore(req, env);
+      if (url.pathname === '/api/store' && req.method === 'GET') return await getStore(url, env);
       if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);
       if (url.pathname === '/api/orders' && req.method === 'GET') return await listOrders(url, env);
       if (url.pathname === '/api/orders/file' && req.method === 'GET') return await orderFile(url, env);

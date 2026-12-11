@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { useAuth, roleLabel, type Perm } from './auth';
 import { onSyncState, syncNow, type SyncState } from './sync';
 import { morningCheck } from './notify';
@@ -22,6 +22,7 @@ import { startFeedbackSync } from './feedbackRemote';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { PAGE_TOURS } from './pageTours';
 import { startOrderSync } from './orders';
+import { startStorePublish } from './storePublish';
 import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 
@@ -46,7 +47,8 @@ export default function App() {
   const [note, setNote] = useState(false);
   const [news, setNews] = useState<NewsStep[] | null>(null);
   const [pageTour, setPageTour] = useState(false);
-  useEffect(() => { startFeedbackSync(); startOrderSync(); }, []);
+  const sRef = useRef(s); sRef.current = s;
+  useEffect(() => { startFeedbackSync(); startOrderSync(); startStorePublish(() => sRef.current); }, []);
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone).toArray(), []) || [];
   useEffect(() => {
     (async () => {

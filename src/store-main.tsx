@@ -11,7 +11,11 @@ const root = createRoot(document.getElementById('root')!);
 (async () => {
   let card: StoreCard | null = readStoreLink();
   if (!card && location.hash === '#preview') { try { card = JSON.parse(localStorage.getItem('storePreview') || 'null'); } catch { /* none */ } } // preview from Settings, photos included
-  if (!card) {
+  if (!card) { // published by the pharmacy app itself (storePublish.ts): ?p=<fingerprint>, or the latest one
+    const p = new URLSearchParams(location.search).get('p');
+    try { const r = await fetch('./api/store' + (p ? '?p=' + encodeURIComponent(p) : '')); if (r.ok) card = await r.json(); } catch { /* offline */ }
+  }
+  if (!card) { // pharmacy PC server (no Worker): store.json uploaded next to the page
     try { const r = await fetch('./store.json', { cache: 'no-store' }); if (r.ok) card = await r.json(); } catch { /* offline */ }
   }
   root.render(<StrictMode>{card ? <Store card={card} /> : <div className="store"><div className="store-card">الصفحة لسا ما انجهّزت. / This page is not set up yet.</div></div>}</StrictMode>);

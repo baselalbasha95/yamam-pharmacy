@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-11h', steps: [
+    { sel: '[data-tour="settings-store-link"]', route: 'settings', t: ['صفحة الزبائن بتتحدّث لحالها', 'The customer page updates itself'], b: ['ما عاد في ملف تنزّليه أو ترفعيه. التطبيق بينشر صفحة الزبائن لحالو بكل الأدوية والأسعار والتوفّر، وبيحدّثها كل ما يتغيّر شي. هاد رابطها، اكبسي "شارك الرابط" لتبعتيه للزبائن، وطلباتهم بتوصل للوصفات.', 'No more files to download or upload: the app publishes the customer page with all medicines, prices and stock, and keeps it updated. Share this link with customers; their orders reach Prescriptions.'] },
+  ] },
   { id: '2026-12-11g', steps: [
     { sel: '[data-tour="settings-store"]', route: 'settings', t: ['واجهة جديدة لصفحة الزبائن', 'New customer page front'], b: ['فوق بصفحة الزبائن صار في مشهد واحد بألوان الصيدلية: واجهة الصيدلية بالدرابيتين ورفوف الأدوية، وإنتي واقفة عالباب، وإشارة الصيدلية 3D جنبها. اكبسي "افتح الصفحة" لتشوفيه.', 'The top of the customer page is now one scene in the pharmacy colours: the shop front with its two shutters and shelves, you in the doorway, and the 3D pharmacy cross beside it. Tap "Open the page" to see it.'] },
   ] },

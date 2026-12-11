@@ -1,8 +1,11 @@
-// Cloudflare Workers (static assets) — used by Workers Builds when the GitHub repo is connected.
+// Cloudflare Workers — used by Workers Builds when the GitHub repo is connected.
 // Build command: npm run build:demo   ·   Deploy command: npx wrangler deploy
-// Set VITE_DEMO_AI_KEY (and VITE_DEMO_RESET) as build variables in Cloudflare, never in this repo.
+// Build variables (Cloudflare, never in this repo): VITE_DEMO_AI_KEY, VITE_DEMO_RESET.
+// Worker secrets (Settings → Variables and Secrets): GITHUB_TOKEN, FEEDBACK_KEY (see worker/index.ts).
 {
   "name": "yamam-pharmacy",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "vars": { "REPO": "baselalbasha95/yamam-pharmacy" }
 }

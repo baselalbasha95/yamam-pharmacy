@@ -1,7 +1,7 @@
 // In-app feedback: anyone testing the app writes (or speaks) problems and ideas from any page;
 // they are collected here and sent to the developer on WhatsApp (with screenshots where the phone can share files).
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { db, uid, deviceId, getCurrentUser, type Feedback } from '../db';
 import { useSettings } from '../settings';
 import { Empty, Field, Icon, Modal } from '../components/ui';
@@ -10,6 +10,8 @@ import { Help } from '../components/Help';
 import { fmtDate, fmtTime, imageToDataURL } from '../util';
 import { aiChat } from '../ai';
 import { waNumber } from './Customers';
+import { sendNote } from '../feedbackRemote';
+import { captureView } from '../screenshot';
 
 export const kindLabel = (k: Feedback['kind'], L: (a: string, e: string) => string) => ({ problem: L('مشكلة', 'Problem'), idea: L('اقتراح', 'Idea'), question: L('مش واضح', 'Unclear') })[k];
 const pageName = (r: string, L: (a: string, e: string) => string) => ({ home: L('الرئيسية', 'Home'), pos: L('البيع', 'Sell'), cash: L('الصندوق', 'Cash'), items: L('الأدوية', 'Medicines'), customers: L('الزبائن', 'Customers'), rx: L('الوصفات', 'Prescriptions'), suppliers: L('الموردين', 'Suppliers'), reports: L('التقارير', 'Reports'), ai: L('المساعد', 'Assistant'), settings: L('الإعدادات', 'Settings'), feedback: L('الملاحظات', 'Feedback') } as Record<string, string>)[r] || r;
@@ -35,14 +37,21 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
   const { L } = useSettings();
   const [kind, setKind] = useState<Feedback['kind']>('problem');
   const [text, setText] = useState(''); const [image, setImage] = useState<string>(); const [saved, setSaved] = useState(false);
+  const [sent, setSent] = useState<'' | 'sending' | 'ok' | 'later'>('');
+  const [shooting, setShooting] = useState(route !== 'feedback');
+  // take a picture of the page she is on, exactly where she scrolled, as soon as the window opens
+  useEffect(() => { if (route === 'feedback') return; let on = true; captureView().then((img) => { if (on && img) setImage((cur) => cur ?? img); }).finally(() => on && setShooting(false)); return () => { on = false; }; }, [route]);
   async function save() {
     if (!text.trim() && !image) return;
-    await db.feedback.add({ id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route, kind, text: text.trim(), image, status: 'new' });
-    setSaved(true); setText(''); setImage(undefined);
+    const f: Feedback = { id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route, kind, text: text.trim(), image, status: 'new' };
+    await db.feedback.add(f);
+    setSaved(true); setText(''); setImage(undefined); setSent('sending');
+    const u = await db.users.get(f.userId || '');
+    setSent((await sendNote(f, { name: u?.name, role: u?.role })) ? 'ok' : 'later');
   }
   return (
     <Modal title={L('ملاحظة عن صفحة', 'Note about page') + ': ' + pageName(route, L)} onClose={onClose} footer={<><button className="btn ghost" onClick={onList}>{L('كل الملاحظات', 'All notes')}</button><button className="btn pri" onClick={save} disabled={!text.trim() && !image}>{L('احفظ الملاحظة', 'Save note')}</button></>}>
-      {saved && <div className="alert g">{L('انحفظت. فيك تكتب وحدة تانية، أو تسكّر وتكمّل تجربة.', 'Saved. Write another one, or close and keep testing.')}</div>}
+      {saved && <div className="alert g">{sent === 'sending' ? L('عم تنبعت للمطوّر…', 'Sending to the developer…') : sent === 'ok' ? L('وصلت للمطوّر ✓. إذا كانت تعديل صغير بينعمل لحالو، وبيطلعلك "انعمل" بصفحة الملاحظات. فيك تكتب وحدة تانية.', 'Delivered ✓. Small fixes are applied automatically and you will see "done" on the notes page. Write another one if you like.') : L('انحفظت، ورح تنبعت لحالها أول ما يرجع النت. فيك تكتب وحدة تانية.', 'Saved; it will be sent when you are back online.')}</div>}
       <div className="tabs">{(['problem', 'idea', 'question'] as const).map((k) => <button key={k} className={'tab' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{kindLabel(k, L)}</button>)}</div>
       <Field label={kind === 'problem' ? L('شو صار؟ وشو كنتي متوقعة يصير؟', 'What happened, and what did you expect?') : kind === 'idea' ? L('شو بدك نضيف أو نغيّر؟', 'What should we add or change?') : L('شو الشي اللي مش واضح؟', 'What is unclear?')}>
         <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
@@ -52,9 +61,10 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
       </Field>
       <div className="row">
         <label className="btn sm"><Icon n="camera" />{image ? L('غيّر الصورة', 'Change picture') : L('أرفق صورة شاشة', 'Attach a screenshot')}<input type="file" accept="image/*" hidden onChange={async (e) => e.target.files?.[0] && setImage(await imageToDataURL(e.target.files[0], 1200, 0.8))} /></label>
-        {image && <><img src={image} alt="" style={{ height: 56, borderRadius: 8 }} /><button className="btn sm ghost" onClick={() => setImage(undefined)}>{L('شيل', 'Remove')}</button></>}
+        {shooting && !image && <span className="small muted"><span className="spin" /> {L('عم ناخد صورة للشاشة…', 'Taking a screenshot…')}</span>}
+        {image && <><img src={image} alt="" style={{ height: 96, borderRadius: 8, border: '1px solid var(--line)' }} /><button className="btn sm ghost" onClick={() => setImage(undefined)}>{L('شيل الصورة', 'Remove')}</button></>}
       </div>
-      <div className="small muted">{L('لتاخدي صورة شاشة على التلفون: كبسة الطاقة مع خفض الصوت سوا، وبعدين ارفقيها من هون.', 'To take a phone screenshot press power and volume-down together, then attach it here.')}</div>
+      <div className="small muted">{L('التطبيق بياخد صورة للصفحة اللي كنتي فيها لحالو. إذا بدك صورة غيرها، غيّريها من هون.', 'To take a phone screenshot press power and volume-down together, then attach it here.')}</div>
     </Modal>
   );
 }
@@ -107,6 +117,8 @@ export default function FeedbackPage() {
           <div key={f.id} className="cart-line">
             <div className="col" style={{ gap: 4 }}>
               <div className="row" style={{ gap: 6 }}><span className={'pill ' + (f.kind === 'problem' ? 'r' : f.kind === 'idea' ? 'g' : 'a')}>{kindLabel(f.kind, L)}</span><span className="pill">{pageName(f.route, L)}</span><span className="small muted">{who(f.userId)} · <span className="num">{fmtDate(f.at)} {fmtTime(f.at)}</span></span></div>
+              {f.issue && <div className="row" style={{ gap: 6 }}><span className={'pill ' + (f.remoteState === 'done' ? 'g' : f.remoteState === 'review' ? 'a' : '')}>{f.remoteState === 'done' ? L('انعمل ✓ حدّثي الصفحة', 'Done ✓ refresh the page') : f.remoteState === 'review' ? L('عند باسل للمراجعة', 'With Basel for review') : f.remoteState === 'working' ? L('عم ينشغل عليها', 'Being worked on') : L('وصلت للمطوّر', 'Delivered')}</span></div>}
+              {f.reply && <div className="small" style={{ color: 'var(--green)', whiteSpace: 'pre-wrap' }}>{f.reply}</div>}
               {f.text && <div style={{ whiteSpace: 'pre-wrap' }}>{f.text}</div>}
               {f.image && <img src={f.image} alt="" style={{ maxHeight: 160, maxWidth: '100%', borderRadius: 8, alignSelf: 'flex-start' }} />}
             </div>

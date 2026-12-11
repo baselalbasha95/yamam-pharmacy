@@ -18,6 +18,9 @@ import Settings from './pages/Settings';
 import Cash from './pages/Cash';
 import FeedbackPage, { FeedbackFab, NoteModal } from './pages/Feedback';
 import Guide from './pages/Guide';
+import { startFeedbackSync } from './feedbackRemote';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { unseenNews, NEWS_KEY, LATEST_NEWS, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 
 export type Route = 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
@@ -39,8 +42,19 @@ export default function App() {
   const [more, setMore] = useState(false);
   const [tour, setTour] = useState(false);
   const [note, setNote] = useState(false);
-  useEffect(() => { db.settings.get('tourDone').then((r) => { if (!r?.value) setTimeout(() => setTour(true), 800); }); }, []);
-  const endTour = () => { setTour(false); db.settings.put({ key: 'tourDone', value: true }); };
+  const [news, setNews] = useState<NewsStep[] | null>(null);
+  useEffect(() => { startFeedbackSync(); }, []);
+  const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone).toArray(), []) || [];
+  useEffect(() => {
+    (async () => {
+      const done = (await db.settings.get('tourDone'))?.value;
+      if (!done) { await db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); setTimeout(() => setTour(true), 800); return; } // first time: full tour, and nothing counts as "new"
+      const n = await unseenNews(async (k) => (await db.settings.get(k))?.value);
+      if (n) setTimeout(() => setNews(n.steps), 900);
+    })();
+  }, []);
+  const endTour = () => { setTour(false); db.settings.put({ key: 'tourDone', value: true }); db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); };
+  const endNews = () => { setNews(null); db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); };
   useEffect(() => { const f = () => setRoute(read()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   const go = (r: Route, p?: string) => { setParam(p); setMore(false); if (location.hash !== '#' + r) location.hash = r; else setRoute(r); document.querySelector('.main')?.scrollTo(0, 0); };
 
@@ -95,6 +109,7 @@ export default function App() {
               <span className="topbar-user" title={user.name}>{user.name.trim().charAt(0)}</span>
             </div>
           </header>
+          {doneNotes.length > 0 && <div className="alert g done-banner"><span>{doneNotes[0].reply ? doneNotes[0].reply.split('\n')[0].slice(0, 160) : (doneNotes.length === 1 ? L('انعمل التعديل اللي طلبتيه. حدّثي الصفحة لتشوفيه.', 'Your requested change is done. Refresh to see it.') : L('انعملت تعديلات طلبتيها. حدّثي الصفحة لتشوفيها.', 'Changes you asked for are done. Refresh to see them.'))}{doneNotes.length > 1 && doneNotes[0].reply ? ` (+${doneNotes.length - 1})` : ''}</span><span className="row" style={{ gap: 6 }}><button className="btn sm pri" onClick={async () => { for (const f of doneNotes) await db.feedback.update(f.id, { seenDone: true }); location.reload(); }}>{L('حدّث', 'Refresh')}</button><button className="btn sm ghost" onClick={async () => { for (const f of doneNotes) await db.feedback.update(f.id, { seenDone: true }); }}>{L('تمام', 'OK')}</button></span></div>}
           <div className="wrap"><Page key={route + (param || '') + user.id} /></div></main>
         <nav className="bottom" aria-label={L('القائمة', 'Menu')}>
           {mobile.map((r) => { const i = items.find((x) => x.r === r)!; return <button key={r} data-tour={'nav-' + r} className={'nav' + (route === r ? ' on' : '')} onClick={() => go(r)}><Icon n={i.icon} />{i.label.split(' ')[0]}</button>; })}
@@ -104,6 +119,7 @@ export default function App() {
         <AIFab route={route} onSettings={() => go('settings')} onShortages={() => go('customers', 'shortages')} />
         {note && <NoteModal route={route} onClose={() => setNote(false)} onList={() => { setNote(false); go('feedback'); }} />}
         {tour && <Tour go={(r) => go(r as Route)} onClose={endTour} />}
+        {!tour && news && <Tour go={(r) => go(r as Route)} onClose={endNews} steps={news} />}
         {more && (
           <Modal title={L('المزيد', 'More')} onClose={() => setMore(false)}>
             <div className="col">{items.filter((i) => !mobile.includes(i.r)).map((i) => <button key={i.r} className={'nav' + (route === i.r ? ' on' : '')} onClick={() => go(i.r)}><Icon n={i.icon} />{i.label}</button>)}<button className="nav" onClick={() => { setMore(false); setTour(true); }}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button><UserBox /></div>

@@ -665,3 +665,4 @@ html[data-motion=on] .fab.ai-fab.on svg{transform:rotate(90deg)}
 @media (max-width:860px){.ai-menu{bottom:calc(152px + env(safe-area-inset-bottom))}.ai-menu.low{bottom:calc(218px + env(safe-area-inset-bottom))}}
 @media (min-width:861px){.ai-menu{bottom:154px}}
 body.kb .ai-menu,body.kb .ai-menu-bg{display:none}
+.done-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}

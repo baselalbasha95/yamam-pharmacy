@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flyToCart } from '../fx';
-import { startMesh } from '../meshBg';
 import type { StoreInfo } from '../settings';
 import { fingerprint, sealFor, type WebOrder } from '../orderCrypto';
 
@@ -67,45 +66,7 @@ const ico = {
 const I = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
 
-/** Illustrated 3D shop front (CSS 3D, no images) with the pharmacy name on the sign. Shown until a real photo is added. */
-function ShopFront({ name }: { name: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current; if (!el || document.documentElement.dataset.motion !== 'on') return;
-    let raf = 0; let tx = 0; let ty = 0;
-    const move = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      tx = ((e.clientX - r.left) / r.width - 0.5); ty = ((e.clientY - r.top) / r.height - 0.5);
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; el.style.setProperty('--py', `${(tx * 16).toFixed(2)}deg`); el.style.setProperty('--px', `${(-ty * 6).toFixed(2)}deg`); el.classList.add('held'); });
-    };
-    const leave = () => { el.classList.remove('held'); el.style.removeProperty('--py'); el.style.removeProperty('--px'); };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
-    return () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); };
-  }, []);
-  return (
-    <div className="shop3d" ref={ref} aria-label={name} role="img">
-      <div className="shop-sun" />
-      <div className="shop-ground" />
-      <div className="shop-bld">
-        <div className="shop-wall">
-          <div className="shop-sign"><span className="shop-cross" aria-hidden="true" /><b>{name}</b><span className="shop-cross" aria-hidden="true" /></div>
-          <div className="shop-awning" />
-          <div className="shop-front">
-            <div className="shop-win"><i /><i /><i /></div>
-            <div className="shop-door"><span /></div>
-            <div className="shop-win"><i /><i /><i /></div>
-          </div>
-          <div className="shop-step" />
-        </div>
-        <div className="shop-side r" /><div className="shop-side l" />
-        <div className="shop-top" />
-      </div>
-      <span className="shop-tag">{'صورة توضيحية'}</span>
-    </div>
-  );
-}
-
-/** Illustrated pharmacist (woman in hijab, white coat). Shown until a real photo is added. */
+/** Drawn pharmacist (used when no photo is set). */
 function PharmacistArt() {
   return (
     <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -254,33 +215,23 @@ function RxSheet({ open, onClose, L, wa, name, orderKey }: { open: boolean; onCl
 }
 
 
-/** Dark hero: flowing wireframe mesh behind a slowly turning 3D cross made of cubes, huge headline, scroll-linked motion. */
+/** Hero: one light scene in the pharmacy's colours. The 3D pharmacy cross floats on the right; on the left the shop front
+ *  (sign, two roll-up shutters, window shelves) with the pharmacist standing in the doorway. Tilts with the mouse, eases on scroll. */
 function Hero3D({ card, open, L, onShop, onRx }: { card: StoreCard; open: boolean; L: (a: string, e: string) => string; onShop: () => void; onRx: () => void }) {
-  const cv = useRef<HTMLCanvasElement>(null); const box = useRef<HTMLElement>(null);
+  const box = useRef<HTMLElement>(null);
   useEffect(() => {
     const motion = document.documentElement.dataset.motion === 'on';
-    const HUES: Record<string, [number, number]> = { green: [158, 265], rose: [330, 270], blue: [205, 265], violet: [262, 315], amber: [35, 350] };
-    const stop = cv.current ? startMesh(cv.current, { still: !motion, hue: HUES[card.theme || 'green'] || HUES.green }) : () => {};
     let raf = 0;
     const onScroll = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const el = box.current; if (!el) return; const p = Math.min(1, Math.max(0, scrollY / Math.max(1, el.offsetHeight))); el.style.setProperty('--p', p.toFixed(3)); }); };
     const onMove = (e: PointerEvent) => { const el = box.current; if (!el || !motion) return; el.style.setProperty('--mx', (e.clientX / innerWidth - 0.5).toFixed(3)); el.style.setProperty('--my', (e.clientY / innerHeight - 0.5).toFixed(3)); };
     addEventListener('scroll', onScroll, { passive: true }); addEventListener('pointermove', onMove, { passive: true });
-    return () => { stop(); removeEventListener('scroll', onScroll); removeEventListener('pointermove', onMove); };
+    return () => { removeEventListener('scroll', onScroll); removeEventListener('pointermove', onMove); };
   }, []);
   const cubes: [number, number, number][] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
   const lit = (c: number, f: number) => (c * 7 + f * 3) % 5 === 0 || (c === 3 && f === 0) || (c === 1 && f === 2);
+  const shelf = ['a', 'b', 'c', 'a', 'c', 'b', 'b', 'a', 'c', 'a', 'b', 'c'];
   return (
     <section className="hero3d" ref={box}>
-      <canvas className="hero-mesh" ref={cv} aria-hidden="true" />
-      <div className="hero-stage" aria-hidden="true">
-        <div className="cross3d">
-          {cubes.map(([x, y, z], ci) => (
-            <div key={ci} className="cube" style={{ transform: `translate3d(calc(${x} * var(--s)), calc(${y} * var(--s)), calc(${z} * var(--s)))` }}>
-              {[0, 1, 2, 3, 4, 5].map((f) => <i key={f} className={'f f' + f + (lit(ci, f) ? ' lit' : '')} />)}
-            </div>
-          ))}
-        </div>
-      </div>
       <div className="hero-copy">
         <span className="hero-eyebrow"><span className={'dot' + (open ? '' : ' off')} />{card.name} · {open ? L('مفتوحة هلق', 'Open now') : L('مسكّرة هلق', 'Closed now')}</span>
         <h1 className="hero-title"><span>{L('صحّتك', 'Your health,')}</span><span>{L('أقرب.', 'closer.')}</span></h1>
@@ -290,7 +241,48 @@ function Hero3D({ card, open, L, onShop, onRx }: { card: StoreCard; open: boolea
           <button className="hero-btn" onClick={onRx}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg>{L('ارفع وصفة', 'Upload prescription')}</button>
         </div>
       </div>
-      <div className="hero-scroll" aria-hidden="true"><i /></div>
+
+      <div className="scene" role="img" aria-label={card.name + (card.ownerName ? ' · ' + card.ownerName : '')}>
+        <div className="scene-glow" />
+        <div className="scene-ground" />
+        <div className="scene-world">
+          {/* the shop (left) */}
+          <div className="bld">
+            <div className={'bld-front' + (card.shopPhoto ? ' photo' : '')} style={card.shopPhoto ? { backgroundImage: `url("${card.shopPhoto}")` } : undefined}>
+              {!card.shopPhoto && <>
+                <div className="bld-sign"><i className="bld-plus" /><b>{card.name}</b><i className="bld-plus" /></div>
+                <div className="bld-openings">
+                  <div className="bld-bay">
+                    <div className="bld-shutter" />
+                    <div className="bld-window">{shelf.map((c, i) => <i key={i} className={'med ' + c} />)}</div>
+                  </div>
+                  <div className="bld-bay">
+                    <div className="bld-shutter" />
+                    <div className="bld-door">
+                      {card.ownerPhoto ? <img src={card.ownerPhoto} alt="" /> : <PharmacistArt />}
+                    </div>
+                  </div>
+                </div>
+                <div className="bld-step" />
+              </>}
+            </div>
+            <div className="bld-side" />
+            <div className="bld-roof" />
+          </div>
+          {/* the pharmacy cross (right) */}
+          <div className="cross-spot">
+            <div className="cross3d">
+              {cubes.map(([x, y, z], ci) => (
+                <div key={ci} className="cube" style={{ transform: `translate3d(calc(${x} * var(--s)), calc(${y} * var(--s)), calc(${z} * var(--s)))` }}>
+                  {[0, 1, 2, 3, 4, 5].map((f) => <i key={f} className={'f f' + f + (lit(ci, f) ? ' lit' : '')} />)}
+                </div>
+              ))}
+            </div>
+            <div className="cross-shadow" />
+          </div>
+        </div>
+        {card.ownerName && <div className="scene-tag"><span className="scene-tag-pic">{card.ownerPhoto ? <img src={card.ownerPhoto} alt="" /> : <PharmacistArt />}</span><span className="col" style={{ gap: 0 }}><b>{card.ownerName}</b>{card.ownerTitle && <span className="small">{card.ownerTitle}</span>}</span></div>}
+      </div>
     </section>
   );
 }
@@ -326,7 +318,7 @@ export default function Store({ card }: { card: StoreCard }) {
   };
 
   return (
-    <div className="store dark">
+    <div className="store">
       <div className="store-bar">
         <span className="store-bar-logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg></span>
         {hasShop ? <input className="store-search" type="search" placeholder={L('دوّر على دوا…', 'Search medicines…')} value={search} onChange={(e) => { setSearch(e.target.value); if (e.target.value) document.querySelector('.shop')?.scrollIntoView({ block: 'start' }); }} aria-label={L('بحث', 'Search')} /> : <b className="store-bar-name">{card.name}</b>}
@@ -334,14 +326,8 @@ export default function Store({ card }: { card: StoreCard }) {
         {hasShop && <button className="store-bar-btn cartbar-store" id="cart" onClick={() => setCartOpen(true)} aria-label={L('السلة', 'Basket')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6" /><circle cx="10" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>{count > 0 && <span className="store-badge num" key={count}>{count}</span>}</button>}
       </div>
       <Hero3D card={card} open={open} L={L} onShop={() => { const el = document.querySelector('.shop') || document.querySelector('.store-actions'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} onRx={() => setRxOpen(true)} />
-      <header className={'store-hero' + (card.shopPhoto ? ' photo' : '')} style={card.shopPhoto ? { backgroundImage: `linear-gradient(180deg, rgba(8,40,30,.15) 0%, rgba(8,40,30,.35) 45%, rgba(8,40,30,.85) 100%), url("${card.shopPhoto}")` } : undefined}>
-        {!card.shopPhoto && <ShopFront name={card.name} />}
-        <h1 className={card.shopPhoto ? '' : 'sr-only'}>{card.name}</h1>
-        {card.address && <div style={{ opacity: 0.9, marginTop: 4 }}>{card.address}</div>}
-        <div className={'store-open' + (open ? '' : ' closed')}><i />{open ? L('مفتوحة هلق', 'Open now') : L('مسكّرة هلق', 'Closed now')}</div>
-      </header>
 
-      {(card.ownerName || card.ownerPhoto) && (
+      {card.ownerNote && (
         <section className="store-owner lift">
           <span className="store-avatar">{card.ownerPhoto ? <img src={card.ownerPhoto} alt={card.ownerName || ''} /> : <PharmacistArt />}</span>
           <div className="col" style={{ gap: 2 }}>

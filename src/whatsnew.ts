@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-11g', steps: [
+    { sel: '[data-tour="settings-store"]', route: 'settings', t: ['واجهة جديدة لصفحة الزبائن', 'New customer page front'], b: ['فوق بصفحة الزبائن صار في مشهد واحد بألوان الصيدلية: واجهة الصيدلية بالدرابيتين ورفوف الأدوية، وإنتي واقفة عالباب، وإشارة الصيدلية 3D جنبها. اكبسي "افتح الصفحة" لتشوفيه.', 'The top of the customer page is now one scene in the pharmacy colours: the shop front with its two shutters and shelves, you in the doorway, and the 3D pharmacy cross beside it. Tap "Open the page" to see it.'] },
+  ] },
   { id: '2026-12-11f', steps: [
     { route: 'rx', t: ['طلبات الزبائن بتوصل لهون', 'Customer orders arrive here'], b: ['الزبون بيختار أدويته من صفحة الزبائن (أو بيصوّر وصفته)، وبيكتب اسمو ورقمو وبيكبس "ابعت للصيدلية". الطلب بيوصل لهون لحالو تحت "بانتظار الصرف" وعليه "طلب أونلاين"، وبيجيكي إشعار.', 'Customers send orders or prescription photos from the customer page; they land here under To dispense, marked Online order.'] },
     { sel: '[data-tour="rx-bell"]', route: 'rx', t: ['شغّلي الإشعار', 'Turn on notifications'], b: ['اكبسي "إيه، نبّهني" مشان يجيكي إشعار مع كل طلب.', 'Tap "Yes, notify me" to get a notification for each order.'] },

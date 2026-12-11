@@ -1,0 +1,130 @@
+// In-app feedback: anyone testing the app writes (or speaks) problems and ideas from any page;
+// they are collected here and sent to the developer on WhatsApp (with screenshots where the phone can share files).
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
+import { db, uid, deviceId, getCurrentUser, type Feedback } from '../db';
+import { useSettings } from '../settings';
+import { Empty, Field, Icon, Modal } from '../components/ui';
+import { MicButton } from '../components/Voice';
+import { Help } from '../components/Help';
+import { fmtDate, fmtTime, imageToDataURL } from '../util';
+import { aiChat } from '../ai';
+import { waNumber } from './Customers';
+
+export const kindLabel = (k: Feedback['kind'], L: (a: string, e: string) => string) => ({ problem: L('مشكلة', 'Problem'), idea: L('اقتراح', 'Idea'), question: L('مش واضح', 'Unclear') })[k];
+const pageName = (r: string, L: (a: string, e: string) => string) => ({ home: L('الرئيسية', 'Home'), pos: L('البيع', 'Sell'), cash: L('الصندوق', 'Cash'), items: L('الأدوية', 'Medicines'), customers: L('الزبائن', 'Customers'), rx: L('الوصفات', 'Prescriptions'), suppliers: L('الموردين', 'Suppliers'), reports: L('التقارير', 'Reports'), ai: L('المساعد', 'Assistant'), settings: L('الإعدادات', 'Settings'), feedback: L('الملاحظات', 'Feedback') } as Record<string, string>)[r] || r;
+
+/** Floating button + note form, shown on every page. */
+export function FeedbackFab({ route, onList }: { route: string; onList: () => void }) {
+  const { L, s } = useSettings();
+  const [open, setOpen] = useState(false);
+  const newCount = useLiveQuery(() => db.feedback.where('status').equals('new').count(), []) || 0;
+  if (!s.feedbackButton || route === 'feedback') return null;
+  return (
+    <>
+      <button className={'fab' + (route === 'pos' ? ' low' : route === 'ai' ? ' lift' : '')} onClick={() => setOpen(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg>
+        {newCount > 0 && <span className="fab-badge num">{newCount}</span>}
+      </button>
+      {open && <NoteModal route={route} onClose={() => setOpen(false)} onList={() => { setOpen(false); onList(); }} />}
+    </>
+  );
+}
+
+export function NoteModal({ route, onClose, onList }: { route: string; onClose: () => void; onList: () => void }) {
+  const { L } = useSettings();
+  const [kind, setKind] = useState<Feedback['kind']>('problem');
+  const [text, setText] = useState(''); const [image, setImage] = useState<string>(); const [saved, setSaved] = useState(false);
+  async function save() {
+    if (!text.trim() && !image) return;
+    await db.feedback.add({ id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route, kind, text: text.trim(), image, status: 'new' });
+    setSaved(true); setText(''); setImage(undefined);
+  }
+  return (
+    <Modal title={L('ملاحظة عن صفحة', 'Note about page') + ': ' + pageName(route, L)} onClose={onClose} footer={<><button className="btn ghost" onClick={onList}>{L('كل الملاحظات', 'All notes')}</button><button className="btn pri" onClick={save} disabled={!text.trim() && !image}>{L('احفظ الملاحظة', 'Save note')}</button></>}>
+      {saved && <div className="alert g">{L('انحفظت. فيك تكتب وحدة تانية، أو تسكّر وتكمّل تجربة.', 'Saved. Write another one, or close and keep testing.')}</div>}
+      <div className="tabs">{(['problem', 'idea', 'question'] as const).map((k) => <button key={k} className={'tab' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{kindLabel(k, L)}</button>)}</div>
+      <Field label={kind === 'problem' ? L('شو صار؟ وشو كنتي متوقعة يصير؟', 'What happened, and what did you expect?') : kind === 'idea' ? L('شو بدك نضيف أو نغيّر؟', 'What should we add or change?') : L('شو الشي اللي مش واضح؟', 'What is unclear?')}>
+        <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+          <textarea className="in" rows={4} value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} />
+          <MicButton current={text} onText={(t) => { setText(t); setSaved(false); }} />
+        </div>
+      </Field>
+      <div className="row">
+        <label className="btn sm"><Icon n="camera" />{image ? L('غيّر الصورة', 'Change picture') : L('أرفق صورة شاشة', 'Attach a screenshot')}<input type="file" accept="image/*" hidden onChange={async (e) => e.target.files?.[0] && setImage(await imageToDataURL(e.target.files[0], 1200, 0.8))} /></label>
+        {image && <><img src={image} alt="" style={{ height: 56, borderRadius: 8 }} /><button className="btn sm ghost" onClick={() => setImage(undefined)}>{L('شيل', 'Remove')}</button></>}
+      </div>
+      <div className="small muted">{L('لتاخدي صورة شاشة على التلفون: كبسة الطاقة مع خفض الصوت سوا، وبعدين ارفقيها من هون.', 'To take a phone screenshot press power and volume-down together, then attach it here.')}</div>
+    </Modal>
+  );
+}
+
+/** List page: review notes, have the AI tidy them, send them on WhatsApp. */
+export default function FeedbackPage() {
+  const { L, s } = useSettings();
+  const all = useLiveQuery(() => db.feedback.orderBy('at').reverse().toArray(), []) || [];
+  const users = useLiveQuery(() => db.users.toArray(), []) || [];
+  const [show, setShow] = useState<'new' | 'sent'>('new');
+  const [phone, setPhone] = useState(s.feedbackPhone);
+  const [summary, setSummary] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const [add, setAdd] = useState(false);
+  const list = all.filter((f) => f.status === show);
+  const who = (id?: string) => users.find((u) => u.id === id)?.name || '';
+
+  const asText = (fs: Feedback[]) => `${L('ملاحظات على تطبيق', 'Notes on the app of')} ${s.pharmacyName}\n\n` + fs.map((f, i) => `${i + 1}. [${kindLabel(f.kind, L)} · ${pageName(f.route, L)}] ${f.text || L('(صورة)', '(picture)')}${f.image ? ` ${L('📷 صورة', '📷 picture')}` : ''}\n   ${who(f.userId)} ${fmtDate(f.at)} ${fmtTime(f.at)}`).join('\n\n');
+
+  async function tidy() {
+    setBusy(true); setSummary('');
+    try {
+      setSummary(await aiChat(s.ai, `You help a pharmacist send feedback about a pharmacy management app to its developer. Rewrite the notes as a clear, numbered list grouped by page. For each: what is wrong or wanted, in one or two plain sentences. Keep every point; merge duplicates; do not invent anything. Language: ${s.lang === 'ar' ? 'Arabic (Syrian dialect is fine)' : s.lang}. Plain text for WhatsApp.`, [{ role: 'user', text: asText(list) }]));
+    } catch (e) { setMsg('⚠ ' + (e as Error).message); }
+    setBusy(false);
+  }
+
+  async function send() {
+    const text = summary || asText(list);
+    const imgs = list.filter((f) => f.image);
+    // Android Chrome can share text + pictures straight into WhatsApp
+    if (imgs.length && navigator.canShare) {
+      const files = await Promise.all(imgs.map(async (f, i) => new File([await (await fetch(f.image!)).blob()], `note-${i + 1}.jpg`, { type: 'image/jpeg' })));
+      if (navigator.canShare({ files, text })) {
+        try { await navigator.share({ files, text, title: L('ملاحظات التطبيق', 'App notes') }); await markSent(); return; } catch { /* cancelled: fall back to the link */ }
+      }
+    }
+    if (!phone) { setMsg(L('اكتب رقم الواتساب اللي بدك تبعتلو.', 'Enter the WhatsApp number to send to.')); return; }
+    window.open(`https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`, '_blank');
+    if (imgs.length) setMsg(L('الصور ما بتنبعت بالرابط. ابعتيهن بإيدك من المعرض بعد الرسالة.', 'Pictures cannot go through the link; send them from the gallery after the message.'));
+    await markSent();
+  }
+  async function markSent() { await db.transaction('rw', db.feedback, async () => { for (const f of list) await db.feedback.update(f.id, { status: 'sent' }); }); setSummary(''); }
+
+  return (
+    <>
+      <div className="head"><h1>{L('ملاحظات التجربة', 'Test notes')}<Help id="feedback" /></h1><button className="btn pri" onClick={() => setAdd(true)}><Icon n="plus" />{L('ملاحظة', 'Note')}</button></div>
+      <div className="tabs"><button className={'tab' + (show === 'new' ? ' on' : '')} onClick={() => setShow('new')}>{L('جديدة', 'New')} (<span className="num">{all.filter((f) => f.status === 'new').length}</span>)</button><button className={'tab' + (show === 'sent' ? ' on' : '')} onClick={() => setShow('sent')}>{L('انبعتت', 'Sent')}</button></div>
+      <div className="card col">
+        {list.map((f) => (
+          <div key={f.id} className="cart-line">
+            <div className="col" style={{ gap: 4 }}>
+              <div className="row" style={{ gap: 6 }}><span className={'pill ' + (f.kind === 'problem' ? 'r' : f.kind === 'idea' ? 'g' : 'a')}>{kindLabel(f.kind, L)}</span><span className="pill">{pageName(f.route, L)}</span><span className="small muted">{who(f.userId)} · <span className="num">{fmtDate(f.at)} {fmtTime(f.at)}</span></span></div>
+              {f.text && <div style={{ whiteSpace: 'pre-wrap' }}>{f.text}</div>}
+              {f.image && <img src={f.image} alt="" style={{ maxHeight: 160, maxWidth: '100%', borderRadius: 8, alignSelf: 'flex-start' }} />}
+            </div>
+            <button className="btn sm ghost danger" onClick={() => db.feedback.delete(f.id)}>{L('حذف', 'Delete')}</button>
+          </div>))}
+        {!list.length && <Empty>{show === 'new' ? L('ما في ملاحظات جديدة. اكبسي الزر الأخضر الصغير بأي صفحة لتكتبي ملاحظة.', 'No new notes. Tap the small green button on any page to write one.') : L('ما انبعت شي لسا', 'Nothing sent yet')}</Empty>}
+      </div>
+      {show === 'new' && list.length > 0 && <div className="card col">
+        <h2>{L('ابعتي الملاحظات', 'Send the notes')}</h2>
+        <div className="row"><button className="btn" onClick={tidy} disabled={busy}>{busy ? <span className="spin" /> : <Icon n="spark" />}{L('رتّبهن بالذكاء الاصطناعي', 'Tidy with AI')}</button></div>
+        {summary && <textarea className="in" rows={8} value={summary} onChange={(e) => setSummary(e.target.value)} aria-label={L('الملخص', 'Summary')} />}
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <Field label={L('رقم واتساب المطوّر', "Developer's WhatsApp")}><input className="in" dir="ltr" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+49…" style={{ width: 200 }} /></Field>
+          <button className="btn pri" onClick={send}><Icon n="whatsapp" />{L('ابعت على واتساب', 'Send on WhatsApp')}</button>
+        </div>
+        {msg && <div className="small">{msg}</div>}
+      </div>}
+      {add && <NoteModal route="feedback" onClose={() => setAdd(false)} onList={() => setAdd(false)} />}
+    </>
+  );
+}

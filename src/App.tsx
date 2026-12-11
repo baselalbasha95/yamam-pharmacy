@@ -1,0 +1,116 @@
+import { createContext, useContext, useEffect, useState } from 'react';
+import { useAuth, roleLabel, type Perm } from './auth';
+import { onSyncState, syncNow, type SyncState } from './sync';
+import { morningCheck } from './notify';
+import { Tour } from './components/Help';
+import { db } from './db';
+import { useSettings } from './settings';
+import { Icon, Modal } from './components/ui';
+import Dashboard from './pages/Dashboard';
+import POS from './pages/POS';
+import Inventory from './pages/Inventory';
+import Customers from './pages/Customers';
+import Prescriptions from './pages/Prescriptions';
+import Suppliers from './pages/Suppliers';
+import Reports from './pages/Reports';
+import Assistant from './pages/Assistant';
+import Settings from './pages/Settings';
+import Cash from './pages/Cash';
+import FeedbackPage, { FeedbackFab, NoteModal } from './pages/Feedback';
+import Guide from './pages/Guide';
+import { AIFab, CallProvider } from './components/AIChat';
+
+export type Route = 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
+const ROUTES: Route[] = ['home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
+
+interface Nav { go: (r: Route, param?: string) => void; param?: string }
+const NavCtx = createContext<Nav>({ go: () => {} });
+export const useNav = () => useContext(NavCtx);
+
+export default function App() {
+  const { L, s } = useSettings();
+  const { user, can, lock } = useAuth();
+  const [sync, setSync] = useState<SyncState>({ status: 'off' });
+  useEffect(() => onSyncState(setSync), []);
+  useEffect(() => { morningCheck(s, L); const t = setInterval(() => morningCheck(s, L), 30 * 60000); return () => clearInterval(t); }, [s.pharmacyName]); // eslint-disable-line react-hooks/exhaustive-deps
+  const read = (): Route => { const h = location.hash.slice(1) as Route; return ROUTES.includes(h) ? h : 'home'; };
+  const [route, setRoute] = useState<Route>(read);
+  const [param, setParam] = useState<string | undefined>();
+  const [more, setMore] = useState(false);
+  const [tour, setTour] = useState(false);
+  const [note, setNote] = useState(false);
+  useEffect(() => { db.settings.get('tourDone').then((r) => { if (!r?.value) setTimeout(() => setTour(true), 800); }); }, []);
+  const endTour = () => { setTour(false); db.settings.put({ key: 'tourDone', value: true }); };
+  useEffect(() => { const f = () => setRoute(read()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  const go = (r: Route, p?: string) => { setParam(p); setMore(false); if (location.hash !== '#' + r) location.hash = r; else setRoute(r); document.querySelector('.main')?.scrollTo(0, 0); };
+
+  const all: { r: Route; icon: string; label: string; perm?: Perm }[] = [
+    { r: 'home', icon: 'home', label: L('الرئيسية', 'Home') },
+    { r: 'pos', icon: 'cart', label: L('البيع', 'Sell') },
+    { r: 'cash', icon: 'cash', label: L('الصندوق', 'Cash drawer') },
+    { r: 'items', icon: 'pill', label: L('الأدوية والمخزون', 'Medicines') },
+    { r: 'customers', icon: 'users', label: L('الزبائن والديون', 'Customers') },
+    { r: 'rx', icon: 'file', label: L('الوصفات', 'Prescriptions') },
+    { r: 'suppliers', icon: 'truck', label: L('الموردين والمشتريات', 'Suppliers'), perm: 'suppliers' },
+    { r: 'reports', icon: 'chart', label: L('التقارير', 'Reports'), perm: 'reports' },
+    { r: 'ai', icon: 'spark', label: L('المساعد الذكي', 'Assistant') },
+    { r: 'settings', icon: 'gear', label: L('الإعدادات', 'Settings') },
+    { r: 'feedback', icon: 'chat', label: L('ملاحظات التجربة', 'Test notes') },
+    { r: 'guide', icon: 'book', label: L('دليل الاستخدام', 'User guide') },
+  ];
+  const items = all.filter((i) => !i.perm || can(i.perm));
+  const mobile: Route[] = ['home', 'pos', 'items', 'ai'];
+  const allowed = items.some((i) => i.r === route);
+
+  const Page = !allowed ? Dashboard : { home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
+  const syncDot = { off: '', idle: 'var(--green)', syncing: 'var(--amber)', error: 'var(--red)', offline: 'var(--muted)' }[sync.status];
+  const syncText = { off: '', idle: L('متزامن', 'Synced'), syncing: L('عم يزامن…', 'Syncing…'), error: L('خطأ بالمزامنة', 'Sync error'), offline: L('بدون اتصال', 'Offline') }[sync.status];
+  const UserBox = () => (
+    <div className="col" data-tour="user-box" style={{ gap: 6, marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+      {sync.status !== 'off' && <button className="nav small" onClick={() => syncNow()} title={sync.error || ''}><span style={{ width: 10, height: 10, borderRadius: 5, background: syncDot, flex: 'none' }} />{syncText}{!!sync.pending && <span className="pill"><span className="num">{sync.pending}</span></span>}</button>}
+      <div className="spread" style={{ padding: '0 12px' }}><div className="col" style={{ gap: 0 }}><b>{user.name}</b><span className="small muted">{roleLabel(user.role, L)}</span></div><button className="btn sm" onClick={lock}>{L('قفل', 'Lock')}</button></div>
+    </div>
+  );
+
+  return (
+    <NavCtx.Provider value={{ go, param }}>
+      <CallProvider>
+      <div className="app">
+        <nav className="side" aria-label={L('القائمة', 'Menu')}>
+          <div className="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg>{s.pharmacyName}</div>
+          {items.map((i) => <button key={i.r} data-tour={'nav-' + i.r} className={'nav' + (route === i.r ? ' on' : '')} onClick={() => go(i.r)}><Icon n={i.icon} />{i.label}</button>)}
+          <button className="nav small" onClick={() => setTour(true)}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button>
+          <UserBox />
+        </nav>
+        <main className="main">
+          <header className="topbar">
+            <div className="topbar-start">
+              <span className="topbar-brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg></span>
+              <div className="col" style={{ gap: 0 }}><span className="topbar-crumb">{s.pharmacyName}</span><b className="topbar-title">{items.find((i) => i.r === route)?.label}</b></div>
+            </div>
+            <div className="topbar-end" data-tour="topbar">
+              {sync.status !== 'off' && <button className="topbar-chip" onClick={() => syncNow()} title={sync.error || syncText}><span style={{ width: 8, height: 8, borderRadius: 4, background: syncDot }} /><span className="hide-sm">{syncText}</span></button>}
+              {s.feedbackButton && route !== 'feedback' && <button className="topbar-icon only-sm" data-tour="topbar-note" onClick={() => setNote(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')} title={L('ملاحظة', 'Note')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg></button>}
+              {route !== 'pos' && <button className="btn sm pri topbar-sell" onClick={() => go('pos')}><Icon n="cart" /><span className="hide-sm">{L('بيع', 'Sell')}</span></button>}
+              <span className="topbar-user" title={user.name}>{user.name.trim().charAt(0)}</span>
+            </div>
+          </header>
+          <div className="wrap"><Page key={route + (param || '') + user.id} /></div></main>
+        <nav className="bottom" aria-label={L('القائمة', 'Menu')}>
+          {mobile.map((r) => { const i = items.find((x) => x.r === r)!; return <button key={r} data-tour={'nav-' + r} className={'nav' + (route === r ? ' on' : '')} onClick={() => go(r)}><Icon n={i.icon} />{i.label.split(' ')[0]}</button>; })}
+          <button className={'nav' + (!mobile.includes(route) ? ' on' : '')} onClick={() => setMore(true)}><Icon n="more" />{L('المزيد', 'More')}</button>
+        </nav>
+        <FeedbackFab route={route} onList={() => go('feedback')} />
+        <AIFab route={route} onSettings={() => go('settings')} onShortages={() => go('customers', 'shortages')} />
+        {note && <NoteModal route={route} onClose={() => setNote(false)} onList={() => { setNote(false); go('feedback'); }} />}
+        {tour && <Tour go={(r) => go(r as Route)} onClose={endTour} />}
+        {more && (
+          <Modal title={L('المزيد', 'More')} onClose={() => setMore(false)}>
+            <div className="col">{items.filter((i) => !mobile.includes(i.r)).map((i) => <button key={i.r} className={'nav' + (route === i.r ? ' on' : '')} onClick={() => go(i.r)}><Icon n={i.icon} />{i.label}</button>)}<button className="nav" onClick={() => { setMore(false); setTour(true); }}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button><UserBox /></div>
+          </Modal>
+        )}
+      </div>
+      </CallProvider>
+    </NavCtx.Provider>
+  );
+}

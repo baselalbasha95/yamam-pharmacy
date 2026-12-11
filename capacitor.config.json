@@ -1,0 +1,7 @@
+{
+  "appId": "com.yamam.pharmacy",
+  "appName": "صيدلية يمام الباشا",
+  "webDir": "dist",
+  "android": { "allowMixedContent": true },
+  "server": { "androidScheme": "https", "cleartext": true }
+}

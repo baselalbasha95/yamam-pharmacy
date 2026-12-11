@@ -1,0 +1,89 @@
+import { useEffect, type ReactNode } from 'react';
+import { useSettings } from '../settings';
+
+export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  const { L } = useSettings();
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="spread"><h2>{title}</h2><button className="btn ghost sm" onClick={onClose} aria-label={L('إغلاق', 'Close')}><Icon n="x" /></button></div>
+        {children}
+        {footer && <div className="row modal-foot" style={{ justifyContent: 'flex-end' }}>{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return <label className={'field' + (wide ? ' wide' : '')}><span>{label}</span>{children}</label>;
+}
+
+export function Money({ v, className }: { v: number; className?: string }) {
+  const { moneyParts } = useSettings();
+  const m = moneyParts(v);
+  // number isolated left-to-right, symbol keeps its own script direction
+  return <span className={'money ' + (className || '')}>{m.after ? <><bdi dir="ltr" className="num">{m.v}</bdi>{'\u00a0'}<bdi>{m.sym}</bdi></> : <><bdi>{m.sym}</bdi><bdi dir="ltr" className="num">{m.v}</bdi></>}</span>;
+}
+export function Num({ v }: { v: number }) {
+  const { num } = useSettings();
+  return <span className="num">{num(v)}</span>;
+}
+export function D({ v }: { v: string }) { return <span className="num">{v}</span>; }
+
+export function Empty({ children }: { children: ReactNode }) { return <div className="empty">{children}</div>; }
+
+const P: Record<string, string> = {
+  home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  cart: 'M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6.2M9 20.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1zm9 0a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z',
+  pill: 'M10.5 20.5a5 5 0 0 1-7-7l7-7a5 5 0 0 1 7 7zM8.5 8.5l7 7',
+  users: 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm13 9v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6',
+  truck: 'M1 4h14v12H1zM15 9h4l4 4v3h-8M5.5 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm13 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  spark: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  x: 'M18 6L6 18M6 6l12 12',
+  plus: 'M12 5v14M5 12h14',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  camera: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  print: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
+  download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  send: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
+  barcode: 'M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14',
+  cash: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 12h.01M18 12h.01',
+  minus: 'M5 12h14',
+  book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5',
+  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+  whatsapp: 'M21 11.5a8.4 8.4 0 0 1-12.5 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z',
+};
+export function Icon({ n }: { n: string }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n] || ''} /></svg>;
+}
+
+export const PAY_METHODS = ['cash', 'shamcash', 'syriatel', 'mtn', 'card', 'debt'] as const;
+export function payLabel(m: string, L: (a: string, e: string) => string) {
+  return ({ cash: L('نقدي', 'Cash'), shamcash: L('شام كاش', 'Sham Cash'), syriatel: L('سيريتل كاش', 'Syriatel Cash'), mtn: L('MTN كاش', 'MTN Cash'), card: L('بطاقة', 'Card'), debt: L('دين', 'On account') } as Record<string, string>)[m] || m;
+}
+
+/** Two ways to get a picture: take it now with the camera, or choose one already on the phone/computer (gallery, files, WhatsApp downloads…). */
+export function PhotoPick({ onFile, camLabel, pickLabel, small, hint }: { onFile: (f: File) => void; camLabel: string; pickLabel: string; small?: boolean; hint?: string }) {
+  const take = (e: { target: HTMLInputElement }) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; };
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <div className="row photo-pick" style={{ gap: 8 }}>
+        <label className={'btn' + (small ? ' sm' : '')}><Icon n="camera" />{camLabel}<input type="file" accept="image/*" capture="environment" hidden onChange={take} /></label>
+        <label className={'btn' + (small ? ' sm' : '')}><Icon n="upload" />{pickLabel}<input type="file" accept="image/*" hidden onChange={take} /></label>
+      </div>
+      {hint && <span className="small muted">{hint}</span>}
+    </div>
+  );
+}

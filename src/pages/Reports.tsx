@@ -1,0 +1,85 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
+import { db } from '../db';
+import { useSettings } from '../settings';
+import { Help } from '../components/Help';
+import { Empty, Field, Icon, Money, payLabel } from '../components/ui';
+import { useAuth } from '../auth';
+import AuditLog from './AuditLog';
+import MonthlyReport from './MonthlyReport';
+import { addDays, daysUntil, downloadText, fmtDate, startOfDay, toCSV, today } from '../util';
+
+export default function Reports() {
+  const { L, s, money } = useSettings();
+  const [from, setFrom] = useState(addDays(today(), -29));
+  const [to, setTo] = useState(today());
+  const { can } = useAuth();
+  const [tab, setTab] = useState<'reports' | 'audit'>('reports');
+  const users = useLiveQuery(() => db.users.toArray(), []) || [];
+  const r = useLiveQuery(async () => {
+    const [sales, batches, items, pays, purchases] = await Promise.all([
+      db.sales.where('at').between(startOfDay(from), startOfDay(addDays(to, 1))).toArray(), db.batches.toArray(), db.items.toArray(),
+      db.payments.where('at').between(startOfDay(from), startOfDay(addDays(to, 1))).toArray(), db.purchases.where('at').between(startOfDay(from), startOfDay(addDays(to, 1))).toArray(),
+    ]);
+    const live = sales.filter((x) => !x.returned);
+    const revenue = live.reduce((a, x) => a + x.total, 0);
+    const cost = live.reduce((a, x) => a + x.lines.reduce((c, l) => c + l.cost * l.qty, 0), 0);
+    const byMethod = new Map<string, number>();
+    live.forEach((x) => byMethod.set(x.method, (byMethod.get(x.method) || 0) + x.total));
+    const byUser = new Map<string, { n: number; v: number }>();
+    live.forEach((x) => { const k = x.userId || '-'; const o = byUser.get(k) || { n: 0, v: 0 }; o.n++; o.v += x.total; byUser.set(k, o); });
+    const byItem = new Map<string, { name: string; qty: number; rev: number; profit: number }>();
+    live.forEach((x) => x.lines.forEach((l) => { const o = byItem.get(l.itemId) || { name: l.name, qty: 0, rev: 0, profit: 0 }; o.qty += l.qty; o.rev += l.qty * l.price; o.profit += l.qty * (l.price - l.cost); byItem.set(l.itemId, o); }));
+    const days: { d: string; v: number }[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) days.push({ d, v: live.filter((x) => fmtDate(x.at) === d).reduce((a, x) => a + x.total, 0) });
+    const stockValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * b.cost, 0);
+    const retailValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * (items.find((i) => i.id === b.itemId)?.price || 0), 0);
+    const expiring = batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= s.expiryWarnDays).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => ({ ...b, name: items.find((i) => i.id === b.itemId)?.name || '?' }));
+    return { byUser: [...byUser], live, revenue, cost, byMethod: [...byMethod], top: [...byItem.values()].sort((a, b) => b.rev - a.rev), days, stockValue, retailValue, expiring, returned: sales.length - live.length, collected: pays.filter((p) => p.customerId).reduce((a, p) => a + p.amount, 0), bought: purchases.reduce((a, p) => a + p.total, 0) };
+  }, [from, to, s.expiryWarnDays]);
+  if (tab === 'audit') return <><div className="head"><h1>{L('التقارير', 'Reports')}</h1></div><ReportTabs tab={tab} setTab={setTab} owner={can('users')} /><AuditLog /></>;
+  if (!r) return null;
+  const max = Math.max(1, ...r.days.map((d) => d.v));
+  const topMax = Math.max(1, ...r.top.slice(0, 10).map((t) => t.rev));
+
+  return (
+    <>
+      <div className="head"><h1>{L('التقارير', 'Reports')}<Help id="reports" /></h1>
+        <ReportTabs tab={tab} setTab={setTab} owner={can('users')} />
+        <div className="row"><Field label={L('من', 'From')}><input type="date" className="in" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label={L('إلى', 'To')}><input type="date" className="in" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div></div>
+      <div className="grid">
+        <div className="card stat"><span className="k">{L('المبيعات', 'Revenue')}</span><span className="v"><Money v={r.revenue} /></span><span className="small muted"><span className="num">{r.live.length}</span> {L('فاتورة', 'invoices')} · <span className="num">{r.returned}</span> {L('مرتجع', 'returned')}</span></div>
+        {can('profit') && <div className="card stat"><span className="k">{L('الربح الإجمالي', 'Gross profit')}</span><span className="v"><Money v={r.revenue - r.cost} /></span><span className="small muted">{L('هامش', 'Margin')} <span className="num">{r.revenue ? Math.round(((r.revenue - r.cost) / r.revenue) * 100) : 0}%</span></span></div>}
+        {can('profit') && <div className="card stat"><span className="k">{L('قيمة المخزون (كلفة)', 'Stock value (cost)')}</span><span className="v"><Money v={r.stockValue} /></span><span className="small muted">{L('بسعر المبيع', 'At retail')} {money(r.retailValue)}</span></div>}
+        <div className="card stat"><span className="k">{L('مشتريات الفترة', 'Purchases in period')}</span><span className="v"><Money v={r.bought} /></span><span className="small muted">{L('ديون محصّلة', 'Debts collected')} {money(r.collected)}</span></div>
+      </div>
+      <div className="card col"><h2>{L('المبيعات اليومية', 'Daily sales')}</h2>
+        <div className="bars" role="img" aria-label={L('مخطط المبيعات اليومية', 'Daily sales chart')}>{r.days.map((d) => <div key={d.d} className="b" style={{ height: `${(d.v / max) * 100}%` }} title={`${d.d}: ${money(d.v)}`} />)}</div>
+        <div className="spread small muted"><span className="num">{from}</span><span className="num">{to}</span></div></div>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))' }}>
+        <div className="card col"><h2>{L('الأكثر مبيعاً', 'Top sellers')}</h2>
+          {r.top.slice(0, 10).map((t) => <div key={t.name} className="col" style={{ gap: 4 }}><div className="spread small"><span>{t.name} · <span className="num">{t.qty}</span></span><Money v={t.rev} /></div><div className="hbar"><i style={{ width: `${(t.rev / topMax) * 100}%` }} /></div></div>)}
+          {!r.top.length && <Empty>—</Empty>}</div>
+        <div className="card col"><h2>{L('حسب طريقة الدفع', 'By payment method')}</h2>
+          {r.byMethod.map(([m, v]) => <div key={m} className="col" style={{ gap: 4 }}><div className="spread small"><span>{payLabel(m, L)}</span><Money v={v} /></div><div className="hbar"><i style={{ width: `${(v / Math.max(1, r.revenue)) * 100}%` }} /></div></div>)}</div>
+        <div className="card col"><h2>{L('حسب الموظف', 'By staff member')}</h2>
+          {r.byUser.map(([u, o]) => <div key={u} className="col" style={{ gap: 4 }}><div className="spread small"><span>{users.find((x) => x.id === u)?.name || L('غير معروف', 'Unknown')} · <span className="num">{o.n}</span></span><Money v={o.v} /></div><div className="hbar"><i style={{ width: `${(o.v / Math.max(1, r.revenue)) * 100}%` }} /></div></div>)}</div>
+      </div>
+      <div className="card col"><div className="spread"><h2>{L('تقرير الصلاحية', 'Expiry report')}</h2><span className="pill a">{L('خلال', 'Within')} <span className="num">{s.expiryWarnDays}</span> {L('يوم', 'days')}</span></div>
+        <div className="scroll"><table className="tbl stack"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('القيمة', 'Value')}</th></tr></thead>
+          <tbody>{r.expiring.map((b) => <tr key={b.id}><td data-l={L('الصنف', 'Item')}>{b.name}</td><td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : 'a')}><span className="num">{b.expiry}</span></span></td><td data-l={L('الكمية', 'Qty')}><span className="num">{b.qty}</span></td><td data-l={L('القيمة', 'Value')}>{can('profit') ? <Money v={b.qty * b.cost} /> : '—'}</td></tr>)}</tbody></table></div>
+        {!r.expiring.length && <Empty>{L('ما في شي قرب ينتهي', 'Nothing expiring')}</Empty>}</div>
+      {can('ai.data') && <MonthlyReport />}
+      <div className="row">
+        <button className="btn" onClick={() => downloadText(`sales-${from}-${to}.csv`, toCSV([['no', 'date', 'items', 'total', 'paid', 'method', 'returned'], ...r.live.map((x) => [x.no, fmtDate(x.at), x.lines.map((l) => `${l.name} x${l.qty}`).join(' | '), x.total, x.paid, x.method, x.returned ? 1 : 0])]), 'text/csv')}><Icon n="download" />{L('تصدير المبيعات', 'Export sales')}</button>
+        <button className="btn" onClick={() => downloadText(`top-items-${from}-${to}.csv`, toCSV([['item', 'qty', 'revenue', ...(can('profit') ? ['profit'] : [])], ...r.top.map((t) => [t.name, t.qty, t.rev, ...(can('profit') ? [t.profit] : [])])]), 'text/csv')}><Icon n="download" />{L('تصدير الأصناف', 'Export items')}</button>
+      </div>
+    </>
+  );
+}
+
+function ReportTabs({ tab, setTab, owner }: { tab: string; setTab: (t: 'reports' | 'audit') => void; owner: boolean }) {
+  const { L } = useSettings();
+  if (!owner) return null;
+  return <div className="tabs"><button className={'tab' + (tab === 'reports' ? ' on' : '')} onClick={() => setTab('reports')}>{L('المبيعات', 'Sales')}</button><button className={'tab' + (tab === 'audit' ? ' on' : '')} onClick={() => setTab('audit')}>{L('سجل النشاط', 'Activity log')}</button></div>;
+}

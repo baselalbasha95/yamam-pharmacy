@@ -1,0 +1,107 @@
+// Voice: speech-to-text (browser SpeechRecognition, or record + Gemini transcription as a fallback)
+// and text-to-speech (browser speechSynthesis). Both need https (or localhost) and microphone permission.
+import type { AppSettings } from './settings';
+import { aiChat } from './ai';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const SR: any = typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : undefined;
+
+export const speechLang = (lang: string) => (lang === 'ar' ? 'ar-SY' : lang === 'en' ? 'en-US' : lang);
+export const hasBrowserSTT = () => !!SR;
+export const canRecord = () => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+export const voiceSupported = (ai: AppSettings['ai']) => hasBrowserSTT() || (canRecord() && ai.provider === 'gemini');
+
+export interface Listening { done: Promise<string>; stop: () => void }
+
+/** Listen for one utterance. Resolves with the final text ('' if nothing was said). */
+export function listen(opts: { lang: string; ai: AppSettings['ai']; onInterim?: (t: string) => void; onLevel?: (v: number) => void; maxMs?: number }): Listening {
+  if (SR) return listenBrowser(opts);
+  if (canRecord() && opts.ai.provider === 'gemini') return listenRecord(opts);
+  return { done: Promise.reject(new Error('Voice input is not supported on this browser')), stop: () => {} };
+}
+
+function listenBrowser({ lang, onInterim }: { lang: string; onInterim?: (t: string) => void }): Listening {
+  const rec = new SR();
+  rec.lang = speechLang(lang); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let final = '', interim = '';
+  const done = new Promise<string>((resolve, reject) => {
+    rec.onresult = (e: any) => {
+      interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += t; else interim += t; }
+      onInterim?.((final + ' ' + interim).trim());
+    };
+    rec.onerror = (e: any) => { if (e.error === 'no-speech' || e.error === 'aborted') resolve(''); else reject(new Error(e.error === 'not-allowed' ? 'Microphone permission denied' : 'Speech recognition error: ' + e.error)); };
+    rec.onend = () => resolve((final || interim).trim());
+  });
+  try { rec.start(); } catch { /* already started */ }
+  return { done, stop: () => { try { rec.stop(); } catch { /* */ } } };
+}
+
+/** Fallback: record until ~1.4 s of silence after speech (or stop), then let Gemini transcribe it. */
+function listenRecord({ lang, ai, onLevel, maxMs = 30000 }: { lang: string; ai: AppSettings['ai']; onLevel?: (v: number) => void; maxMs?: number }): Listening {
+  let stopFn = () => {};
+  const done = (async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks: Blob[] = [];
+    mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    let spoke = false, lastLoud = Date.now(); const start = Date.now();
+    const stopped = new Promise<void>((res) => { mr.onstop = () => res(); });
+    stopFn = () => { if (mr.state !== 'inactive') mr.stop(); };
+    mr.start(250);
+    const tick = setInterval(() => {
+      an.getByteTimeDomainData(buf);
+      let sum = 0; for (const v of buf) sum += ((v - 128) / 128) ** 2;
+      const rms = Math.sqrt(sum / buf.length); onLevel?.(Math.min(1, rms * 6));
+      if (rms > 0.04) { spoke = true; lastLoud = Date.now(); }
+      if ((spoke && Date.now() - lastLoud > 1400) || Date.now() - start > maxMs || (!spoke && Date.now() - start > 8000)) stopFn();
+    }, 100);
+    await stopped;
+    clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); ctx.close();
+    if (!spoke) return '';
+    const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+    const dataUrl = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob); });
+    const text = await aiChat(ai, 'You are a speech-to-text engine. Write exactly what is said in the audio, in the language and dialect spoken (often Syrian Arabic, with medicine names in English or French). Output only the transcript, no quotes or comments. If nothing intelligible is said, output nothing.', [{ role: 'user', text: `Transcribe this recording (expected language: ${lang}).`, file: dataUrl }]);
+    return text.trim();
+  })();
+  return { done, stop: () => stopFn() };
+}
+
+// ---------- text to speech ----------
+export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+function pickVoice(lang: string) {
+  const vs = speechSynthesis.getVoices();
+  const want = speechLang(lang).toLowerCase(), base = want.split('-')[0];
+  return vs.find((v) => v.lang.toLowerCase() === want) || vs.find((v) => v.lang.toLowerCase().startsWith(base + '-') && /google|natural|online/i.test(v.name)) || vs.find((v) => v.lang.toLowerCase().startsWith(base));
+}
+export const hasVoiceFor = (lang: string) => canSpeak() && !!pickVoice(lang);
+
+/** Speak text; resolves when finished or cancelled. Markdown and long lists are flattened for listening. */
+export function speak(text: string, lang: string): { done: Promise<void>; cancel: () => void } {
+  if (!canSpeak()) return { done: Promise.resolve(), cancel: () => {} };
+  speechSynthesis.cancel();
+  const clean = text.replace(/[*#_`>|]/g, ' ').replace(/\[(.*?)\]\(.*?\)/g, '$1').replace(/\s+\n/g, '\n').trim();
+  // Chrome cuts long utterances: speak sentence by sentence
+  const parts = clean.split(/(?<=[.!?؟،\n])\s+/).reduce<string[]>((a, p) => { if (a.length && (a[a.length - 1] + ' ' + p).length < 180) a[a.length - 1] += ' ' + p; else a.push(p); return a; }, []).filter((p) => p.trim());
+  let cancelled = false;
+  const voice = pickVoice(lang);
+  const done = (async () => {
+    for (const p of parts) {
+      if (cancelled) return;
+      await new Promise<void>((res) => {
+        const u = new SpeechSynthesisUtterance(p);
+        u.lang = voice?.lang || speechLang(lang); if (voice) u.voice = voice; u.rate = 1.02;
+        u.onend = () => res(); u.onerror = () => res();
+        speechSynthesis.speak(u);
+      });
+    }
+  })();
+  return { done, cancel: () => { cancelled = true; speechSynthesis.cancel(); } };
+}
+// voices load asynchronously on some browsers
+if (canSpeak()) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }

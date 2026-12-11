@@ -1,0 +1,137 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { applyFx } from './fx';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from './db';
+import { EXTRA_LANGS } from './i18n';
+import { DEMO_AI_KEY, DEMO_FEEDBACK_PHONE } from './demo';
+
+export type AIProvider = 'gemini' | 'openai' | 'anthropic' | 'ollama' | 'none';
+
+export interface StoreInfo { about: string; opens: string; closes: string; closedDay: number; hoursNote: string; mapUrl: string; whatsapp: string; services: string; shopPhoto?: string; ownerPhoto?: string; ownerName?: string; ownerTitle?: string; ownerNote?: string; showProducts?: boolean; showPrices?: boolean; }
+
+export interface AppSettings {
+  pharmacyName: string;
+  address: string;
+  phone: string;
+  lang: string;                  // 'ar' | 'en' | any code in EXTRA_LANGS
+  currency: { code: string; symbol: string; decimals: number; symbolAfter: boolean };
+  expiryWarnDays: number;
+  receiptFooter: string;
+  autoLockMin: number;          // 0 = never
+  effects: 'auto' | 'on' | 'off'; // glass + motion on this device (auto: off on weak phones / reduced motion)
+  scheme: 'auto' | 'light' | 'dark'; // light/dark on this device
+  theme: 'green' | 'rose' | 'blue' | 'violet' | 'amber'; // accent colours, shared by all devices and the customer page
+  refillMsg: string;            // WhatsApp refill reminder; {name} {med} {pharmacy} {date}
+  refillDaysBefore: number;     // remind this many days before the medicine runs out
+  feedbackPhone: string;        // WhatsApp number that receives in-app feedback (the developer)
+  feedbackButton: boolean;      // floating feedback button on every page
+  store: StoreInfo;             // public customer page (#store)
+  loyalty: { enabled: boolean; earnPer: number; pointValue: number; minRedeem: number }; // 1 point per `earnPer` paid; 1 point = `pointValue` money
+  ai: { provider: AIProvider; apiKey: string; model: string; baseUrl: string };
+}
+
+export const CURRENCY_PRESETS = [
+  { code: 'SYP', symbol: 'ل.س', decimals: 0, symbolAfter: true },
+  { code: 'USD', symbol: '$', decimals: 2, symbolAfter: false },
+  { code: 'EUR', symbol: '€', decimals: 2, symbolAfter: true },
+  { code: 'TRY', symbol: '₺', decimals: 2, symbolAfter: true },
+  { code: 'AED', symbol: 'د.إ', decimals: 2, symbolAfter: true },
+  { code: 'SAR', symbol: 'ر.س', decimals: 2, symbolAfter: true },
+  { code: 'JOD', symbol: 'د.أ', decimals: 3, symbolAfter: true },
+  { code: 'LBP', symbol: 'ل.ل', decimals: 0, symbolAfter: true },
+];
+
+export const DEFAULT_MODELS: Record<AIProvider, string> = {
+  gemini: 'gemini-3.5-flash-lite',
+  openai: 'gpt-4.1-mini',
+  anthropic: 'claude-sonnet-5-5',
+  ollama: 'qwen2.5:7b',
+  none: '',
+};
+
+export const DEFAULTS: AppSettings = {
+  pharmacyName: 'صيدلية يمام الباشا',
+  address: '',
+  phone: '',
+  lang: 'ar',
+  currency: CURRENCY_PRESETS[0],
+  expiryWarnDays: 90,
+  receiptFooter: 'نتمنى لكم الشفاء العاجل',
+  autoLockMin: 15,
+  effects: 'auto',
+  scheme: 'auto',
+  theme: 'green',
+  refillMsg: 'مرحباً {name}، معك {pharmacy}. حسب حساباتنا دواءك {med} قرب يخلص (تقريباً {date}). بتحب نحضّرلك ياه؟ نتمنالك دوام الصحة.',
+  refillDaysBefore: 3,
+  feedbackPhone: DEMO_FEEDBACK_PHONE, // the developer's WhatsApp for test notes (build variable)
+  feedbackButton: true,
+  store: { about: 'صيدلية بخدمتكم بكل الأدوية ومستلزمات العناية والأطفال، مع استشارة صيدلانية مجانية.', opens: '09:00', closes: '23:00', closedDay: -1, hoursNote: '', mapUrl: '', whatsapp: '', ownerName: 'يمام الباشا', ownerTitle: 'الصيدلانية المسؤولة', ownerNote: '', showProducts: true, showPrices: true, services: 'استشارة صيدلانية مجانية\nقياس الضغط والسكري\nتوصيل للبيت\nأدوية الأمراض المزمنة\nمستلزمات الأطفال والعناية' },
+  loyalty: { enabled: false, earnPer: 100, pointValue: 1, minRedeem: 50 },
+  ai: { provider: 'gemini', apiKey: DEMO_AI_KEY, model: DEFAULT_MODELS.gemini, baseUrl: '' },
+};
+
+interface Ctx {
+  s: AppSettings;
+  save: (patch: Partial<AppSettings>) => Promise<void>;
+  L: (ar: string, en: string) => string;
+  money: (n: number) => string;
+  moneyParts: (n: number) => { v: string; sym: string; after: boolean };
+  num: (n: number) => string;
+  dir: 'rtl' | 'ltr';
+}
+
+const SettingsCtx = createContext<Ctx | null>(null);
+const RTL = ['ar', 'fa', 'ur', 'he', 'ku'];
+
+// Google retired gemini-2.x for new keys: move old saved settings to the current default.
+const RETIRED = /^gemini-(1\.|2\.)/;
+function fixModel(ai: AppSettings['ai']): AppSettings['ai'] {
+  return ai.provider === 'gemini' && (!ai.model || RETIRED.test(ai.model)) ? { ...ai, model: DEFAULT_MODELS.gemini } : ai;
+}
+
+// Shared by every device through sync (db.shared 'app'); the rest stays on this device (db.settings 'app').
+const SHARED_KEYS = ['pharmacyName', 'address', 'phone', 'currency', 'expiryWarnDays', 'receiptFooter', 'ai', 'refillMsg', 'refillDaysBefore', 'loyalty', 'feedbackPhone', 'feedbackButton', 'store', 'theme'] as const; // ai: the owner sets the key once for every device
+
+export function SettingsProvider({ children }: { children: ReactNode }) {
+  const [local, setLocal] = useState<Partial<AppSettings> | null>(null);
+  const shared = useLiveQuery(async () => ((await db.shared.get('app'))?.value as Partial<AppSettings> | undefined) ?? {}, []);
+  useEffect(() => { db.settings.get('app').then((r) => setLocal((r?.value as Partial<AppSettings> | undefined) ?? {})); }, []);
+  const s: AppSettings | null = local && shared ? { ...DEFAULTS, ...local, ...shared, ai: fixModel({ ...DEFAULTS.ai, ...local.ai, ...shared.ai }), store: { ...DEFAULTS.store, ...(shared.store as Partial<StoreInfo> | undefined) } } : null;
+  const dir: 'rtl' | 'ltr' = s && !RTL.includes(s.lang) ? 'ltr' : 'rtl';
+  useEffect(() => {
+    if (!s) return;
+    document.documentElement.lang = s.lang;
+    document.documentElement.dir = dir;
+    document.title = s.pharmacyName;
+    applyFx(s.effects);
+    document.documentElement.dataset.theme = s.theme;
+    document.documentElement.dataset.scheme = s.scheme;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#0f6b4f');
+  }, [s, dir]);
+  if (!s) return null;
+
+  const save = async (patch: Partial<AppSettings>) => {
+    const next = { ...s, ...patch };
+    const sh: Record<string, unknown> = {}, lo: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(next)) ((SHARED_KEYS as readonly string[]).includes(k) ? sh : lo)[k] = v;
+    setLocal(lo as Partial<AppSettings>);
+    await db.settings.put({ key: 'app', value: lo });
+    if (JSON.stringify(sh) !== JSON.stringify(Object.fromEntries(SHARED_KEYS.map((k) => [k, s[k]])))) await db.shared.put({ key: 'app', value: sh });
+  };
+  // English text doubles as the key for any extra language dictionary.
+  const L = (ar: string, en: string) => (s.lang === 'ar' ? ar : s.lang === 'en' ? en : EXTRA_LANGS[s.lang]?.dict[en] ?? en);
+  const fmt = (n: number, d: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n || 0);
+  const money = (n: number) => {
+    const v = fmt(n, s.currency.decimals);
+    return s.currency.symbolAfter ? `${v} ${s.currency.symbol}` : `${s.currency.symbol}${v}`;
+  };
+  const moneyParts = (n: number) => ({ v: fmt(n, s.currency.decimals), sym: s.currency.symbol, after: s.currency.symbolAfter });
+  const num = (n: number) => fmt(n, Number.isInteger(n) ? 0 : 2);
+  return <SettingsCtx.Provider value={{ s, save, L, money, moneyParts, num, dir }}>{children}</SettingsCtx.Provider>;
+}
+
+export function useSettings() {
+  const c = useContext(SettingsCtx);
+  if (!c) throw new Error('SettingsProvider missing');
+  return c;
+}

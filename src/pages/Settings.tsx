@@ -1,0 +1,346 @@
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, exportAll, importAll, wipeData, audit, type Role, type User } from '../db';
+import { useAuth, createUser, setPin, roleLabel } from '../auth';
+import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, type SyncConfig, type SyncState } from '../sync';
+import { Modal } from '../components/ui';
+import { morningCheck } from '../notify';
+import { loadSample } from '../seed';
+import { InstallButton } from '../components/InstallButton';
+import { isInstalled } from '../install';
+import { stockMap } from '../db';
+import { storeLink, type StoreCard } from './Store';
+import { useSettings, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
+import { LANG_CHOICES } from '../i18n';
+import { Field, Icon } from '../components/ui';
+import { Help } from '../components/Help';
+import { downloadText, today, isTouch, imageToDataURL } from '../util';
+import { aiChat } from '../ai';
+
+export default function Settings() {
+  const { L, s, save } = useSettings();
+  const { can, user } = useAuth();
+  const [d, setD] = useState<AppSettings>(s);
+  const [msg, setMsg] = useState(''); const [test, setTest] = useState('');
+  const [factor, setFactor] = useState('');
+  const set = (p: Partial<AppSettings>) => setD({ ...d, ...p });
+  const card = (): StoreCard => ({ ...d.store, theme: d.theme, name: d.pharmacyName, address: d.address, phone: d.phone, lang: d.lang === 'ar' ? 'ar' : 'en' });
+  /** Full card for the stand-alone page: adds the product list (name, price, in stock, small picture) when turned on. */
+  const fullCard = async (): Promise<StoreCard> => {
+    const c: StoreCard = { ...card(), cur: { symbol: d.currency.symbol, decimals: d.currency.decimals, after: d.currency.symbolAfter }, updated: today() };
+    if (d.store.showProducts === false) return c;
+    const [items, sm] = await Promise.all([db.items.toArray(), stockMap()]);
+    c.products = items.sort((a, b) => a.name.localeCompare(b.name, 'ar')).slice(0, 600).map((i) => {
+      const photo = i.image && i.image.length < 60000 ? i.image : undefined;
+      return { id: i.id, name: i.name, generic: i.generic, form: i.form, strength: i.strength, cat: i.category, price: d.store.showPrices === false ? undefined : i.price, rx: i.rx || undefined, inStock: (sm.get(i.id) || 0) > 0, pic: photo || i.icon, ai: !photo && !!i.icon ? true : undefined };
+    });
+    return c;
+  };
+  const setAI = (p: Partial<AppSettings['ai']>) => setD({ ...d, ai: { ...d.ai, ...p } });
+
+  async function doSave() { await save(d); audit('settings', L('حفظ الإعدادات', 'Settings saved')); setMsg(L('انحفظت الإعدادات', 'Settings saved')); setTimeout(() => setMsg(''), 2500); }
+  async function testAI() {
+    setTest('…');
+    try { const r = await aiChat(d.ai, 'Reply with one short sentence.', [{ role: 'user', text: d.lang === 'ar' ? 'قل مرحباً للصيدلي' : 'Say hello to the pharmacist' }]); setTest('✓ ' + r); }
+    catch (e) { setTest('⚠ ' + (e as Error).message); }
+  }
+  async function backup() { downloadText(`pharmacy-backup-${today()}.json`, JSON.stringify(await exportAll()), 'application/json'); }
+  async function restore(f: File) {
+    if (!confirm(L('الاستعادة بتمسح البيانات الحالية وبتحط بيانات النسخة. متأكد؟', 'Restoring replaces all current data. Continue?'))) return;
+    await importAll(JSON.parse(await f.text())); await audit('restore', f.name); location.reload();
+  }
+  async function wipeSample() {
+    if (!confirm(L('رح تنمسح كل البيانات (أصناف، مبيعات، زبائن…) وتبلّش من الصفر. المستخدمين والإعدادات بيضلوا. إذا المزامنة شغّالة، المسح بيوصل للأجهزة التانية كمان. متأكد؟', 'This deletes all data (items, sales, customers…) and starts fresh. Users and settings stay. If sync is on, the deletion reaches the other devices too. Continue?'))) return;
+    await wipeData(); await audit('wipe', ''); await db.settings.delete('sample'); location.hash = 'home'; location.reload();
+  }
+  async function convert() {
+    const f = Number(factor); if (!f || f <= 0) return;
+    if (!confirm(L(`رح ينضرب كل سعر وكلفة بـ ${f}. متأكد؟`, `Every price and cost will be multiplied by ${f}. Continue?`))) return;
+    await db.transaction('rw', [db.items, db.batches], async () => {
+      await db.items.toCollection().modify((i) => { i.price = Math.round(i.price * f * 100) / 100; });
+      await db.batches.toCollection().modify((b) => { b.cost = Math.round(b.cost * f * 100) / 100; });
+    });
+    setFactor(''); setMsg(L('تم تحويل الأسعار', 'Prices converted'));
+  }
+
+  const help: Record<AIProvider, string> = {
+    gemini: L('مجاني لحد معيّن. خود مفتاح من aistudio.google.com. متاح بسوريا حسب آخر الأخبار.', 'Free tier available. Get a key at aistudio.google.com.'),
+    openai: L('مفتاح من platform.openai.com. انتبه: ممكن ما يكون مدعوم بسوريا. بتقدر تحط عنوان أي خدمة متوافقة مع OpenAI.', 'Key from platform.openai.com, or any OpenAI-compatible endpoint (set Base URL).'),
+    anthropic: L('مفتاح Claude من console.anthropic.com. انتبه: الخدمة ممكن ما تكون مدعومة بسوريا.', 'Claude key from console.anthropic.com. May not be available in every country.'),
+    ollama: L('ذكاء اصطناعي محلي ومجاني على كمبيوتر الصيدلية بدون إنترنت. نزّل Ollama وشغّل نموذج يدعم العربي والصور (مثلاً qwen2.5vl). من التلفون حط عنوان الكمبيوتر مثل http://192.168.1.10:11434', 'Free local AI on the pharmacy PC, works offline. Install Ollama; from phones use the PC address, e.g. http://192.168.1.10:11434'),
+    none: L('الذكاء الاصطناعي متوقف.', 'AI is turned off.'),
+  };
+
+  return (
+    <>
+      <div className="head"><h1>{L('الإعدادات', 'Settings')}<Help id="settings" /></h1>{can('settings') && <button className="btn pri" onClick={doSave}>{L('حفظ', 'Save')}</button>}</div>
+      {msg && <div className="alert g">{msg}</div>}
+      <OwnPin user={user} />
+      {can('settings') && <>
+      <section className="card col"><h2>{L('الصيدلية', 'Pharmacy')}</h2>
+        <div className="form">
+          <Field label={L('اسم الصيدلية', 'Pharmacy name')}><input className="in" value={d.pharmacyName} onChange={(e) => set({ pharmacyName: e.target.value })} /></Field>
+          <Field label={L('العنوان', 'Address')}><input className="in" value={d.address} onChange={(e) => set({ address: e.target.value })} /></Field>
+          <Field label={L('الهاتف', 'Phone')}><input className="in" dir="ltr" value={d.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+          <Field label={L('سطر آخر الفاتورة', 'Receipt footer')}><input className="in" value={d.receiptFooter} onChange={(e) => set({ receiptFooter: e.target.value })} /></Field>
+          <Field label={L('نبّهني قبل انتهاء الصلاحية بـ (يوم)', 'Warn before expiry (days)')}><input className="in" inputMode="numeric" value={d.expiryWarnDays} onChange={(e) => set({ expiryWarnDays: Number(e.target.value) || 0 })} /></Field>
+          <Field label={L('ذكّر قبل ما يخلص الدواء بـ (يوم)', 'Refill reminder: days before it runs out')}><input className="in" inputMode="numeric" value={d.refillDaysBefore} onChange={(e) => set({ refillDaysBefore: Number(e.target.value) || 0 })} /></Field>
+          <Field label={L('رسالة تذكير الدواء (واتساب)', 'Refill reminder message (WhatsApp)')} wide><textarea className="in" value={d.refillMsg} onChange={(e) => set({ refillMsg: e.target.value })} /><span className="small muted">{L('{name} اسم الزبون · {med} الدواء · {pharmacy} اسم الصيدلية · {date} تاريخ ما بيخلص', '{name} customer · {med} medicine · {pharmacy} pharmacy · {date} run-out date')}</span></Field>
+          <Field label={L('قفل تلقائي بعد (دقيقة، 0 = أبداً)', 'Auto-lock after (min, 0 = never)')}><input className="in" inputMode="numeric" value={d.autoLockMin} onChange={(e) => set({ autoLockMin: Number(e.target.value) || 0 })} /></Field>
+          <Field label={L('المؤثرات (زجاج وحركة) على هالجهاز', 'Effects (glass & motion) on this device')}><select className="in" value={d.effects} onChange={(e) => set({ effects: e.target.value as 'auto' | 'on' | 'off' })}><option value="auto">{L('تلقائي (بتنطفي عالأجهزة الضعيفة)', 'Automatic (off on weak devices)')}</option><option value="on">{L('شغّالة', 'On')}</option><option value="off">{L('مطفية (أسرع)', 'Off (fastest)')}</option></select></Field>
+        </div></section>
+
+      <section className="card col" data-tour="settings-look"><h2>{L('الألوان والمظهر', 'Colours & look')}</h2>
+        <div className="theme-swatches" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>
+          {([['green', L('أخضر', 'Green'), '#0f6b4f'], ['rose', L('زهري', 'Rose'), '#d63a74'], ['blue', L('أزرق', 'Blue'), '#1f6fd1'], ['violet', L('بنفسجي', 'Violet'), '#6d4bd8'], ['amber', L('عسلي', 'Amber'), '#b26a00']] as const).map(([k, t, c]) => (
+            <button key={k} type="button" role="radio" aria-checked={d.theme === k} className={'theme-sw' + (d.theme === k ? ' on' : '')} onClick={() => { set({ theme: k }); document.documentElement.dataset.theme = k; }}><i style={{ background: c }} />{t}</button>
+          ))}
+        </div>
+        <div className="form">
+          <Field label={L('فاتح أو غامق (هالجهاز)', 'Light or dark (this device)')}><select className="in" value={d.scheme} onChange={(e) => { const v = e.target.value as 'auto' | 'light' | 'dark'; set({ scheme: v }); document.documentElement.dataset.scheme = v; }}><option value="auto">{L('حسب التلفون', 'Follow the device')}</option><option value="light">{L('فاتح', 'Light')}</option><option value="dark">{L('غامق', 'Dark')}</option></select></Field>
+        </div>
+        <span className="small muted">{L('اللون بيتطبّق على كل أجهزة الصيدلية وعلى صفحة الزبائن بعد "حفظ". الفاتح والغامق لهالجهاز بس.', 'The colour applies to every device and the customer page after Save. Light/dark is for this device only.')}</span>
+      </section>
+
+      <section className="card col" data-tour="settings-store"><h2>{L('صفحة الزبائن', 'Customer page')}<Help id="settings.store" /></h2>
+        <p className="small muted" style={{ margin: 0 }}>{L('صفحة حلوة للمرضى فيها اسم الصيدلية وعنوانها وتلفونها وأوقات الدوام والخدمات، مع أزرار اتصل وواتساب والموقع. كل المعلومات جوّا الرابط نفسو، فبتفتح على أي تلفون بدون تسجيل دخول. إذا غيّرت شي، ابعت الرابط الجديد.', 'A page for patients with your name, address, phone, hours and services, plus Call / WhatsApp / Directions. Everything is inside the link itself, so it opens on any phone without login. After changes, share the new link.')}</p>
+        <div className="form">
+          <Field label={L('عنّا (كم سطر)', 'About (a few lines)')} wide><textarea className="in" value={d.store.about} onChange={(e) => set({ store: { ...d.store, about: e.target.value } })} /></Field>
+          <Field label={L('بتفتح الساعة', 'Opens at')}><input className="in" type="time" value={d.store.opens} onChange={(e) => set({ store: { ...d.store, opens: e.target.value } })} /></Field>
+          <Field label={L('بتسكّر الساعة', 'Closes at')}><input className="in" type="time" value={d.store.closes} onChange={(e) => set({ store: { ...d.store, closes: e.target.value } })} /><span className="small muted">{L('نفس ساعة الفتح = 24 ساعة', 'Same as opening = 24 hours')}</span></Field>
+          <Field label={L('يوم العطلة', 'Day off')}><select className="in" value={d.store.closedDay} onChange={(e) => set({ store: { ...d.store, closedDay: Number(e.target.value) } })}><option value={-1}>{L('ما في عطلة', 'None')}</option>{[L('الأحد', 'Sunday'), L('الاثنين', 'Monday'), L('الثلاثاء', 'Tuesday'), L('الأربعاء', 'Wednesday'), L('الخميس', 'Thursday'), L('الجمعة', 'Friday'), L('السبت', 'Saturday')].map((x, i) => <option key={i} value={i}>{x}</option>)}</select></Field>
+          <Field label={L('ملاحظة عن الدوام', 'Hours note')}><input className="in" placeholder={L('مثلاً: مناوبة ليلية كل خميس', 'e.g. night duty every Thursday')} value={d.store.hoursNote} onChange={(e) => set({ store: { ...d.store, hoursNote: e.target.value } })} /></Field>
+          <Field label={L('رقم واتساب (إذا غير التلفون)', 'WhatsApp number (if not the phone)')}><input className="in" dir="ltr" inputMode="tel" value={d.store.whatsapp} onChange={(e) => set({ store: { ...d.store, whatsapp: e.target.value } })} /></Field>
+          <Field label={L('رابط الموقع على الخريطة', 'Map link')} wide><input className="in" dir="ltr" placeholder="https://maps.app.goo.gl/…" value={d.store.mapUrl} onChange={(e) => set({ store: { ...d.store, mapUrl: e.target.value } })} /><span className="small muted">{L('من خرائط Google: شارك › انسخ الرابط. إذا فاضي، منفتّش عالعنوان.', 'From Google Maps: Share › Copy link. If empty, the address is searched.')}</span></Field>
+          <Field label={L('الخدمات (كل خدمة بسطر)', 'Services (one per line)')} wide><textarea className="in" rows={4} value={d.store.services} onChange={(e) => set({ store: { ...d.store, services: e.target.value } })} /></Field>
+          <Field label={L('الأدوية بالصفحة', 'Medicines on the page')} wide><div className="row" style={{ gap: 16 }}>
+            <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={d.store.showProducts !== false} onChange={(e) => set({ store: { ...d.store, showProducts: e.target.checked } })} />{L('اعرض الأدوية (بحث وسلة وطلب على واتساب)', 'Show medicines (search, basket, WhatsApp order)')}</label>
+            <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={d.store.showPrices !== false} onChange={(e) => set({ store: { ...d.store, showPrices: e.target.checked } })} />{L('اعرض الأسعار', 'Show prices')}</label>
+          </div><span className="small muted">{L('الصفحة بتاخد الأدوية والأسعار والتوفّر وقت ما تنزّل ملف الصفحة. نزّلو من جديد كل فترة مشان يضل محدّث.', 'The page takes medicines, prices and availability when you download the page file. Download it again now and then to keep it current.')}</span></Field>
+          <Field label={L('صورة الصيدلية من برّا', 'Photo of the pharmacy (outside)')} wide><div className="row" style={{ gap: 10 }}>
+            {d.store.shopPhoto && <img src={d.store.shopPhoto} alt="" style={{ width: 120, height: 72, objectFit: 'cover', borderRadius: 10 }} />}
+            <label className="btn sm"><Icon n="camera" />{d.store.shopPhoto ? L('غيّر الصورة', 'Change photo') : L('حط صورة', 'Add photo')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ store: { ...d.store, shopPhoto: await imageToDataURL(f, 1400, 0.76) } }); }} /></label>
+            {d.store.shopPhoto && <button type="button" className="btn sm ghost" onClick={() => set({ store: { ...d.store, shopPhoto: undefined } })}>{L('شيل', 'Remove')}</button>}
+          </div><span className="small muted">{L('صورة عرضية للواجهة. لحد ما تجهز، الصفحة بتطلع بالتصميم الأخضر.', 'A landscape photo of the front. Until then the page uses the green design.')}</span></Field>
+          <Field label={L('صورة الصيدلانية', 'Pharmacist photo')}><div className="row" style={{ gap: 10 }}>
+            {d.store.ownerPhoto && <img src={d.store.ownerPhoto} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: '50%' }} />}
+            <label className="btn sm"><Icon n="camera" />{d.store.ownerPhoto ? L('غيّر', 'Change') : L('حط صورة', 'Add photo')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ store: { ...d.store, ownerPhoto: await imageToDataURL(f, 480, 0.8) } }); }} /></label>
+            {d.store.ownerPhoto && <button type="button" className="btn sm ghost" onClick={() => set({ store: { ...d.store, ownerPhoto: undefined } })}>{L('شيل', 'Remove')}</button>}
+          </div></Field>
+          <Field label={L('اسم الصيدلانية', 'Pharmacist name')}><input className="in" value={d.store.ownerName || ''} onChange={(e) => set({ store: { ...d.store, ownerName: e.target.value } })} /></Field>
+          <Field label={L('الصفة', 'Title')}><input className="in" value={d.store.ownerTitle || ''} onChange={(e) => set({ store: { ...d.store, ownerTitle: e.target.value } })} /></Field>
+          <Field label={L('كلمة قصيرة منها (اختياري)', 'A short line from her (optional)')} wide><input className="in" value={d.store.ownerNote || ''} onChange={(e) => set({ store: { ...d.store, ownerNote: e.target.value } })} /></Field>
+        </div>
+        <div className="row">
+          <button className="btn pri" onClick={async () => { const w = window.open('', '_blank'); try { localStorage.setItem('storePreview', JSON.stringify(await fullCard())); } catch { /* full */ } if (w) { w.location.href = new URL('store.html#preview', location.href.split('#')[0]).href; return; } window.open(new URL('store.html#preview', location.href.split('#')[0]).href, '_blank'); }}>{L('افتح الصفحة', 'Open the page')}</button>
+          <button className="btn" onClick={async () => { const url = storeLink(card()); try { if (navigator.share) await navigator.share({ title: d.pharmacyName, url }); else { await navigator.clipboard.writeText(url); alert(L('انتسخ الرابط', 'Link copied')); } } catch { /* cancelled */ } }}>{L('شارك الرابط الطويل (بلا صور)', 'Share long link (no photos)')}</button>
+          <button className="btn" onClick={async () => downloadText('store.json', JSON.stringify(await fullCard()), 'application/json')}><Icon n="download" />{L('نزّل ملف الصفحة', 'Download page file')}</button>
+          <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(storeLink(card())); alert(L('انتسخ الرابط', 'Link copied')); } catch { prompt(L('انسخ الرابط:', 'Copy the link:'), storeLink(card())); } }}>{L('انسخ', 'Copy')}</button>
+        </div>
+        <div className="alert small" style={{ lineHeight: 1.9 }}><b>{L('الصفحة لحالها برابط قصير:', 'Stand-alone page with a short link:')}</b> <span dir="ltr" className="num">{new URL(/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname) ? 'store.html' : 'store', location.href.split('#')[0]).href}</span><br />
+          {L('هاي صفحة مستقلة عن التطبيق: خفيفة، بلا تسجيل دخول، وبتقرا معلوماتها من ملف store.json جنبها. كل ما تغيّر شي: اكبس "نزّل ملف الصفحة" وارفع store.json مع ملفات الموقع على Cloudflare (بدّل القديم). الرابط بيضل نفسو.', 'A separate light page with no login that reads store.json next to it. After changes: "Download page file" and upload store.json with the site files on Cloudflare (replacing the old one). The link stays the same.')}</div>
+      </section>
+
+      <section className="card col" data-tour="settings-lang"><h2>{L('اللغة والعملة', 'Language & currency')}<Help id="settings.lang" /></h2>
+        <div className="form">
+          <Field label={L('اللغة', 'Language')}><select className="in" value={d.lang} onChange={(e) => set({ lang: e.target.value })}>{LANG_CHOICES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></Field>
+          <Field label={L('العملة', 'Currency')}><select className="in" value={CURRENCY_PRESETS.some((c) => c.code === d.currency.code) ? d.currency.code : 'custom'} onChange={(e) => { const p = CURRENCY_PRESETS.find((c) => c.code === e.target.value); set({ currency: p || { ...d.currency, code: 'XXX' } }); }}>
+            {CURRENCY_PRESETS.map((c) => <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>)}<option value="custom">{L('عملة أخرى', 'Other')}</option></select></Field>
+          <Field label={L('رمز العملة', 'Symbol')}><input className="in" value={d.currency.symbol} onChange={(e) => set({ currency: { ...d.currency, symbol: e.target.value } })} /></Field>
+          <Field label={L('خانات بعد الفاصلة', 'Decimals')}><select className="in" value={d.currency.decimals} onChange={(e) => set({ currency: { ...d.currency, decimals: Number(e.target.value) } })}>{[0, 1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select></Field>
+          <label className="check"><input type="checkbox" checked={d.currency.symbolAfter} onChange={(e) => set({ currency: { ...d.currency, symbolAfter: e.target.checked } })} />{L('الرمز بعد الرقم', 'Symbol after the number')}</label>
+        </div>
+        <div className="small muted">{L('تغيير العملة بيغيّر طريقة العرض بس. إذا بدك تحوّل الأسعار نفسها (مثلاً حذف صفرين من الليرة = ضرب بـ 0.01) استعمل هاد:', 'Changing currency only changes display. To convert stored prices (e.g. ×0.01 after removing two zeros), use this:')}</div>
+        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('اضرب كل الأسعار بـ', 'Multiply all prices by')}><input className="in" dir="ltr" inputMode="decimal" placeholder="0.01" value={factor} onChange={(e) => setFactor(e.target.value)} style={{ width: 140 }} /></Field><button className="btn" onClick={convert}>{L('حوّل', 'Convert')}</button></div>
+      </section>
+
+      <section className="card col" data-tour="settings-ai"><h2>{L('الذكاء الاصطناعي', 'AI')}<Help id="settings.ai" /></h2>
+        <div className="form">
+          <Field label={L('المزوّد', 'Provider')}><select className="in" value={d.ai.provider} onChange={(e) => { const p = e.target.value as AIProvider; setAI({ provider: p, model: DEFAULT_MODELS[p], baseUrl: p === 'ollama' ? 'http://localhost:11434' : '' }); }}>
+            <option value="gemini">Google Gemini</option><option value="ollama">{L('Ollama (محلي بدون إنترنت)', 'Ollama (local, offline)')}</option><option value="openai">OpenAI / {L('متوافق', 'compatible')}</option><option value="anthropic">Anthropic Claude</option><option value="none">{L('إيقاف', 'Off')}</option></select></Field>
+          {d.ai.provider !== 'none' && <>
+            {d.ai.provider !== 'ollama' && <Field label={L('المفتاح (API key)', 'API key')}><input className="in" dir="ltr" type="password" autoComplete="off" value={d.ai.apiKey} onChange={(e) => setAI({ apiKey: e.target.value })} /></Field>}
+            <Field label={L('النموذج', 'Model')}><input className="in" dir="ltr" list="ai-models" value={d.ai.model} onChange={(e) => setAI({ model: e.target.value })} />
+              <datalist id="ai-models">{({ gemini: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'], openai: ['gpt-4.1-mini'], anthropic: ['claude-sonnet-5-5', 'claude-haiku-5-5'], ollama: ['qwen2.5vl:7b', 'gemma3:4b'], none: [] } as Record<string, string[]>)[d.ai.provider].map((m) => <option key={m} value={m} />)}</datalist>
+              {d.ai.provider === 'gemini' && <span className="small muted">{L('الأسرع والأرخص: gemini-3.5-flash-lite. لقراءة وصفات بخط صعب جرّب gemini-3.5-flash.', 'Fastest and cheapest: gemini-3.5-flash-lite. For hard-to-read prescriptions try gemini-3.5-flash.')}</span>}</Field>
+            <Field label={L('العنوان (اختياري)', 'Base URL (optional)')}><input className="in" dir="ltr" placeholder={d.ai.provider === 'ollama' ? 'http://192.168.1.10:11434' : ''} value={d.ai.baseUrl} onChange={(e) => setAI({ baseUrl: e.target.value })} /></Field>
+          </>}
+        </div>
+        <div className="small muted">{help[d.ai.provider]}</div>
+        <div className="small muted">{L('المفتاح بينحفظ على هالجهاز بس، والطلبات بتروح مباشرة من الجهاز للمزوّد. ما في سيرفر وسيط.', 'The key stays on this device; requests go straight from the device to the provider. No middle server.')}</div>
+        <div className="row"><button className="btn" onClick={testAI}><Icon n="spark" />{L('جرّب الاتصال', 'Test connection')}</button><span className="small" style={{ whiteSpace: 'pre-wrap' }}>{test === '…' ? <span className="spin" /> : test}</span></div>
+        <div className="small muted">{L('اضغط حفظ بعد ما تجرب.', 'Press Save after testing.')}</div>
+      </section>
+
+      <section className="card col"><h2>{L('ملاحظات التجربة', 'Test notes')}</h2>
+        <div className="form">
+          <label className="check"><input type="checkbox" checked={d.feedbackButton} onChange={(e) => set({ feedbackButton: e.target.checked })} />{L('أظهر زر الملاحظات بكل الصفحات', 'Show the notes button on every page')}</label>
+          <Field label={L('رقم واتساب اللي بتوصلو الملاحظات', 'WhatsApp number that receives notes')}><input className="in" dir="ltr" inputMode="tel" placeholder="+49…" value={d.feedbackPhone} onChange={(e) => set({ feedbackPhone: e.target.value })} /></Field>
+        </div>
+      </section>
+      <section className="card col"><h2>{L('نقاط الولاء', 'Loyalty points')}</h2>
+        <div className="small muted">{L('الزبون المسجّل بالفاتورة بيكسب نقاط على المبلغ المدفوع، وبيصرفها خصم بفاتورة جاية.', 'Customers on the invoice earn points on what they pay and spend them as a discount later.')}</div>
+        <div className="form">
+          <label className="check"><input type="checkbox" checked={d.loyalty.enabled} onChange={(e) => set({ loyalty: { ...d.loyalty, enabled: e.target.checked } })} />{L('شغّل نقاط الولاء', 'Enable loyalty points')}</label>
+          <Field label={L('نقطة وحدة عن كل (مبلغ مدفوع)', '1 point for every (amount paid)')}><input className="in" inputMode="decimal" value={d.loyalty.earnPer} onChange={(e) => set({ loyalty: { ...d.loyalty, earnPer: Number(e.target.value) || 1 } })} /></Field>
+          <Field label={L('قيمة النقطة', 'Value of 1 point')}><input className="in" inputMode="decimal" value={d.loyalty.pointValue} onChange={(e) => set({ loyalty: { ...d.loyalty, pointValue: Number(e.target.value) || 0 } })} /></Field>
+          <Field label={L('أقل عدد نقاط للصرف', 'Minimum points to redeem')}><input className="in" inputMode="numeric" value={d.loyalty.minRedeem} onChange={(e) => set({ loyalty: { ...d.loyalty, minRedeem: Number(e.target.value) || 0 } })} /></Field>
+        </div>
+        <div className="small muted">{L('مثال: نقطة عن كل ١٠٠، وقيمة النقطة ١ = يعني الزبون بيرجعلو ١٪ من مشترياته.', 'Example: 1 point per 100 and a point worth 1 = customers get 1% back.')}</div>
+      </section>
+      <Users />
+      <SyncSection />
+      <section className="card col" data-tour="settings-backup"><h2>{L('النسخ الاحتياطي', 'Backup')}<Help id="settings.backup" /></h2>
+        <div className="small muted">{L('كل البيانات محفوظة على هالجهاز. خود نسخة كل يوم وحطها على فلاشة أو ابعتها لحالك، وبتقدر تفتحها على جهاز تاني.', 'All data lives on this device. Take a backup daily and keep it on a USB stick or send it to yourself; you can open it on another device.')}</div>
+        <div className="row"><button className="btn pri" onClick={backup}><Icon n="download" />{L('نزّل نسخة احتياطية', 'Download backup')}</button>
+          <label className="btn"><Icon n="upload" />{L('استعادة من نسخة', 'Restore backup')}<input type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} /></label></div>
+      </section>
+
+      <section className="card col"><h2>{L('البداية من الصفر', 'Start fresh')}</h2>
+        <div className="small muted">{L('امسح البيانات التجريبية (أو كل البيانات) قبل ما تبلّش شغل حقيقي.', 'Delete the sample data (or all data) before real use.')}</div>
+        <div className="row">
+          <button className="btn danger" onClick={wipeSample}><Icon n="trash" />{L('امسح كل البيانات', 'Delete all data')}</button>
+          <button className="btn" onClick={async () => {
+            if ((await db.items.count()) > 0) { setMsg(L('في أصناف مسجّلة. البيانات التجريبية بتنعبّى بس إذا ما في ولا صنف، فامسح البيانات أول.', 'Items already exist. Sample data only loads into an empty pharmacy; delete all data first.')); return; }
+            await loadSample(); setMsg(L('انعبّت البيانات التجريبية', 'Sample data loaded')); location.hash = 'home';
+          }}>{L('عبّي بيانات تجريبية', 'Load sample data')}</button>
+        </div>
+      </section>
+
+      </>}
+      <NotifySection />
+      <section className="card col"><h2>{L('تثبيت التطبيق', 'Install the app')}<Help id="settings.install" /></h2>
+        {isInstalled() ? <div className="alert g small">{L('التطبيق مثبّت على هالجهاز.', 'The app is installed on this device.')}</div> : <InstallButton />}
+      </section>
+    </>
+  );
+}
+
+function OwnPin({ user }: { user: User }) {
+  const { L } = useSettings();
+  const [p1, setP1] = useState(''); const [p2, setP2] = useState(''); const [msg, setMsg] = useState('');
+  async function go() {
+    if (!/^\d{4,8}$/.test(p1)) return setMsg(L('الرمز لازم يكون من ٤ لـ ٨ أرقام', 'PIN must be 4–8 digits'));
+    if (p1 !== p2) return setMsg(L('الرمزين مش متطابقين', 'PINs do not match'));
+    await setPin(user, p1); setP1(''); setP2(''); setMsg(L('تغيّر الرمز', 'PIN changed'));
+  }
+  return (
+    <section className="card col"><h2>{L('حسابي', 'My account')}: {user.name}</h2>
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <Field label={L('رمز جديد', 'New PIN')}><input className="in" type="password" inputMode="numeric" autoComplete="new-password" value={p1} onChange={(e) => setP1(e.target.value)} style={{ width: 150 }} /></Field>
+        <Field label={L('أعد الرمز', 'Repeat')}><input className="in" type="password" inputMode="numeric" autoComplete="new-password" value={p2} onChange={(e) => setP2(e.target.value)} style={{ width: 150 }} /></Field>
+        <button className="btn" onClick={go}>{L('غيّر الرمز', 'Change PIN')}</button>
+      </div>
+      {msg && <div className="small">{msg}</div>}
+    </section>
+  );
+}
+
+function Users() {
+  const { L } = useSettings();
+  const { user: me } = useAuth();
+  const users = useLiveQuery(() => db.users.orderBy('name').toArray(), []) || [];
+  const [edit, setEdit] = useState<User | 'new' | null>(null);
+  return (
+    <section className="card col">
+      <div className="spread"><h2>{L('الموظفين والصلاحيات', 'Staff & permissions')}<Help id="settings.users" /></h2><button className="btn sm" onClick={() => setEdit('new')}><Icon n="plus" />{L('موظف', 'Staff')}</button></div>
+      <table className="tbl"><tbody>{users.map((u) => (
+        <tr key={u.id} className="click" onClick={() => setEdit(u)}><td><b>{u.name}</b>{u.id === me.id && <span className="small muted"> ({L('أنت', 'you')})</span>}</td><td>{roleLabel(u.role, L)}</td><td>{!u.active && <span className="pill r">{L('موقوف', 'Disabled')}</span>}</td></tr>))}</tbody></table>
+      <div className="small muted" style={{ lineHeight: 1.8 }}>
+        <div><b>{L('المالك', 'Owner')}:</b> {L('كل شي.', 'Everything.')}</div>
+        <div><b>{L('صيدلي', 'Pharmacist')}:</b> {L('بيع، خصم، مرتجعات، تعديل الأصناف، الموردين، التقارير بدون أرباح، المساعد الذكي كامل.', 'Sell, discounts, returns, edit items, suppliers, reports without profit, full AI assistant.')}</div>
+        <div><b>{L('كاشير', 'Cashier')}:</b> {L('بيع بدون خصم، الزبائن والدفعات، الوصفات، مساعد الصيدلي. ما بيشوف الأرباح ولا التقارير ولا الموردين.', 'Sell without discounts, customers and payments, prescriptions, pharmacist helper. No profit, reports or suppliers.')}</div>
+      </div>
+      {edit && <UserModal u={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+    </section>
+  );
+}
+
+function UserModal({ u, onClose }: { u: User | null; onClose: () => void }) {
+  const { L } = useSettings();
+  const { user: me } = useAuth();
+  const [name, setName] = useState(u?.name || ''); const [role, setRole] = useState<Role>(u?.role || 'cashier');
+  const [pin, setPinV] = useState(''); const [active, setActive] = useState(u?.active ?? true); const [err, setErr] = useState('');
+  const owners = useLiveQuery(() => db.users.filter((x) => x.role === 'owner' && x.active).count(), []) || 0;
+  async function save() {
+    if (!name.trim()) return setErr(L('اكتب الاسم', 'Enter a name'));
+    if ((!u || pin) && !/^\d{4,8}$/.test(pin)) return setErr(L('الرمز لازم يكون من ٤ لـ ٨ أرقام', 'PIN must be 4–8 digits'));
+    if (u && u.role === 'owner' && (role !== 'owner' || !active) && owners <= 1) return setErr(L('لازم يضل مالك واحد عالأقل', 'At least one owner must remain'));
+    if (!u) await createUser(name.trim(), role, pin);
+    else { await db.users.update(u.id, { name: name.trim(), role, active }); if (pin) await setPin(u, pin); }
+    audit('user', `${name.trim()} · ${role}${u && !active ? ' · disabled' : ''}${pin ? ' · PIN' : ''}`);
+    onClose();
+  }
+  return (
+    <Modal title={u ? u.name : L('موظف جديد', 'New staff member')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
+      <div className="form">
+        <Field label={L('الاسم', 'Name')}><input className="in" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!isTouch} /></Field>
+        <Field label={L('الدور', 'Role')}><select className="in" value={role} onChange={(e) => setRole(e.target.value as Role)}>{(['owner', 'pharmacist', 'cashier'] as Role[]).map((r) => <option key={r} value={r}>{roleLabel(r, L)}</option>)}</select></Field>
+        <Field label={u ? L('رمز جديد (اتركه فاضي إذا ما بدك تغيّره)', 'New PIN (leave empty to keep)') : L('رمز الدخول', 'PIN')}><input className="in" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPinV(e.target.value)} /></Field>
+        {u && u.id !== me.id && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />{L('الحساب فعّال', 'Account active')}</label>}
+      </div>
+      {err && <div className="alert r">{err}</div>}
+    </Modal>
+  );
+}
+
+function SyncSection() {
+  const { L } = useSettings();
+  const [c, setC] = useState<SyncConfig | null>(null);
+  const [st, setSt] = useState<SyncState>({ status: 'off' });
+  const [msg, setMsg] = useState(''); const [prefix, setPrefix] = useState('');
+  useEffect(() => { getConfig().then(setC); db.settings.get('devicePrefix').then((r) => setPrefix((r?.value as string) || '')); return onSyncState(setSt); }, []);
+  if (!c) return null;
+  const set = (p: Partial<SyncConfig>) => setC({ ...c, ...p });
+  async function test() { setMsg('…'); try { await testConnection(c!); setMsg('✓ ' + L('الاتصال شغّال والمفتاح صحيح', 'Connected and the key works')); } catch (e) { setMsg('⚠ ' + (e as Error).message); } }
+  async function saveIt() { await db.settings.put({ key: 'devicePrefix', value: prefix.trim().toUpperCase().slice(0, 4) }); await saveConfig(c!); setMsg(L('انحفظ', 'Saved')); }
+  return (
+    <section className="card col"><h2>{L('المزامنة بين الأجهزة', 'Sync between devices')}<Help id="settings.sync" /></h2>
+      <div className="small muted" style={{ lineHeight: 1.8 }}>{L('شغّل برنامج المزامنة (PocketBase) على كمبيوتر الصيدلية، وحط عنوانه ومفتاحه هون على كل جهاز. الأجهزة بتتبادل البيانات كل شوي، وكل جهاز بيضل يشتغل لحالو إذا انقطع الاتصال، وبيزامن لما يرجع.', 'Run the sync server (PocketBase) on the pharmacy PC and enter its address and key here on every device. Devices exchange data every few seconds; each keeps working on its own when the connection drops and catches up later.')}</div>
+      <div className="form">
+        <Field label={L('عنوان السيرفر', 'Server address')}><input className="in" dir="ltr" placeholder="http://192.168.1.10:8090" value={c.url} onChange={(e) => set({ url: e.target.value.trim() })} />{location.port === '8090' && !c.url && <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => set({ url: location.origin })}>{L('استعمل هالسيرفر', 'Use this server')}</button>}</Field>
+        <Field label={L('مفتاح المزامنة', 'Sync key')}><input className="in" dir="ltr" type="password" autoComplete="off" value={c.key} onChange={(e) => set({ key: e.target.value })} /></Field>
+        <Field label={L('كل كم ثانية', 'Every (seconds)')}><input className="in" inputMode="numeric" value={c.intervalSec} onChange={(e) => set({ intervalSec: Number(e.target.value) || 20 })} /></Field>
+        <Field label={L('رمز هالجهاز بالفواتير', 'Invoice prefix for this device')}><input className="in" dir="ltr" placeholder="A" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></Field>
+        <label className="check"><input type="checkbox" checked={c.enabled} onChange={(e) => set({ enabled: e.target.checked })} />{L('المزامنة شغّالة', 'Sync on')}</label>
+      </div>
+      <div className="row">
+        <button className="btn" onClick={test}>{L('جرّب الاتصال', 'Test connection')}</button>
+        <button className="btn pri" onClick={saveIt}>{L('احفظ وشغّل', 'Save & start')}</button>
+        <button className="btn" onClick={() => syncNow()} disabled={!c.enabled}>{L('زامن هلق', 'Sync now')}</button>
+        <button className="btn ghost sm" onClick={async () => { await resetPull(); syncNow(); }}>{L('نزّل كل شي من جديد', 'Re-download everything')}</button>
+      </div>
+      {msg && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{msg === '…' ? <span className="spin" /> : msg}</div>}
+      {st.status !== 'off' && <div className={'alert small ' + (st.status === 'error' ? 'r' : 'g')}>
+        {st.status === 'error' ? st.error : st.status === 'syncing' ? L('عم يزامن…', 'Syncing…') : st.lastOk ? L('آخر مزامنة', 'Last sync') + ' ' + new Date(st.lastOk).toLocaleTimeString() : ''}
+        {!!st.pending && <> · {L('تغييرات بانتظار الإرسال', 'Changes waiting')}: <span className="num">{st.pending}</span></>}
+      </div>}
+      <div className="small muted">{L('رمز الجهاز بيتحط قبل رقم الفاتورة (مثلاً A-15 و B-15) مشان ما يصير رقمين متشابهين من جهازين.', 'The device prefix goes before invoice numbers (e.g. A-15, B-15) so two devices never produce the same number.')}</div>
+    </section>
+  );
+}
+
+function NotifySection() {
+  const { L, s } = useSettings();
+  const on = useLiveQuery(async () => (await db.settings.get('dailyNotify'))?.value === true, []);
+  const [msg, setMsg] = useState('');
+  const supported = typeof Notification !== 'undefined' && isSecureContext;
+  async function toggle(v: boolean) {
+    if (v && supported && Notification.permission !== 'granted') {
+      const p = await Notification.requestPermission();
+      if (p !== 'granted') { setMsg(L('ما سمحت بالإشعارات. فعّلها من إعدادات المتصفح.', 'Notifications were not allowed. Enable them in the browser settings.')); return; }
+    }
+    await db.settings.put({ key: 'dailyNotify', value: v });
+  }
+  return (
+    <section className="card col"><h2>{L('إشعار الصبح', 'Morning notification')}</h2>
+      <div className="small muted">{L('كل يوم الساعة ٨ الصبح أو أول ما تفتح التطبيق بعدها: شو انتهى، وشو ناقص، ومين لازم تذكّره، وشو وصل من الطلبات.', 'Every day at 8am, or the first time you open the app after that: what expired, what is low, who needs a refill reminder, which requests arrived.')}</div>
+      {!supported && <div className="alert small">{L('الإشعارات بدها https أو تطبيق مثبّت. على عنوان http بالشبكة المحلية ما بتشتغل.', 'Notifications need https or an installed app; they do not work on a plain http LAN address.')}</div>}
+      <div className="row">
+        <label className="check"><input type="checkbox" checked={!!on} disabled={!supported} onChange={(e) => toggle(e.target.checked)} />{L('شغّل إشعار الصبح على هالجهاز', 'Morning notification on this device')}</label>
+        <button className="btn sm" onClick={async () => setMsg((await morningCheck(s, L, true)) || '')}>{L('جرّب هلق', 'Try now')}</button>
+      </div>
+      {msg && <div className="small">{msg}</div>}
+    </section>
+  );
+}

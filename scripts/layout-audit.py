@@ -1,0 +1,60 @@
+import json, sys
+from playwright.sync_api import sync_playwright
+ROUTES=['home','pos','cash','items','customers','rx','suppliers','reports','ai','settings','feedback','guide']
+CHECK = r"""() => {
+  const W = innerWidth, H = innerHeight, out = {overflow: [], covered: [], wide: []};
+  const de = document.documentElement, main = document.querySelector('.main');
+  if (de.scrollWidth > W + 1) out.overflow.push('document ' + de.scrollWidth);
+  if (main && main.scrollWidth > main.clientWidth + 1) out.overflow.push('main ' + main.scrollWidth + '>' + main.clientWidth);
+  const inScrollX = (el) => { for (let p = el.parentElement; p; p = p.parentElement) { const s = getComputedStyle(p); if ((s.overflowX === 'auto' || s.overflowX === 'scroll' || s.overflowX === 'hidden') && p !== main && p !== document.body) return true; } return false; };
+  for (const el of document.querySelectorAll('body *')) {
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    const s = getComputedStyle(el); if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) continue;
+    if ((r.right > W + 2 || r.left < -2) && r.bottom > 0 && r.top < H && !inScrollX(el) && !el.closest('.sheet,.shop3d,.hero3d,.ripple,.fly-dot,canvas')) out.wide.push((el.className && el.className.baseVal === undefined ? el.className : el.tagName) + ' ' + Math.round(r.left) + '..' + Math.round(r.right));
+  }
+  const sel = 'button, a.btn, label.btn, input, select, textarea';
+  for (const el of document.querySelectorAll(sel)) {
+    const r = el.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cx < 0 || cy < 0 || cx > W || cy > H) continue;
+    const s = getComputedStyle(el); if (s.visibility === 'hidden' || +s.opacity === 0 || el.closest('[aria-hidden=true]')) continue;
+    const top = document.elementFromPoint(cx, cy);
+    if (top && top !== el && !el.contains(top) && !top.contains(el) && !top.closest('label')?.contains(el)) {
+      const who = (top.closest('.fab,.cartbar,.topbar,.bottom,.callbar,.aipanel,.modal,.tour,.sheet,.store-bar,.modal-foot') || top);
+      out.covered.push(((el.textContent || el.getAttribute('aria-label') || el.placeholder || el.tagName) + '').trim().slice(0, 24) + ' ⟵ ' + (who.className || who.tagName).toString().slice(0, 30));
+    }
+  }
+  out.wide = [...new Set(out.wide)].slice(0, 6); out.covered = [...new Set(out.covered)].slice(0, 8);
+  return out;
+}"""
+errs=[]; report=[]
+def login(m):
+    m.goto("http://127.0.0.1:8090/"); m.wait_for_timeout(1000)
+    if m.locator("input.in").count()>=3:
+        ins=m.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); m.check("input[type=checkbox]"); m.click("button.btn.pri"); m.wait_for_timeout(1500)
+    if m.locator(".tour").count(): m.click("text=إنهاء الجولة")
+def check(m,label):
+    m.evaluate("document.documentElement.dataset.fx='on';document.documentElement.dataset.motion='on'")
+    m.wait_for_timeout(250)
+    r=m.evaluate(CHECK)
+    bad={k:v for k,v in r.items() if v}
+    if bad: report.append((label,bad))
+with sync_playwright() as p:
+    b=p.chromium.launch()
+    for vw,vh,tag,scheme,touch in [(390,844,'ph','dark',True),(360,740,'ph-s','light',True),(820,1180,'tab','light',True),(1366,860,'pc','light',False),(1366,860,'pc-d','dark',False)]:
+        ctx=b.new_context(viewport={'width':vw,'height':vh},color_scheme=scheme,has_touch=touch,is_mobile=touch and vw<500,device_scale_factor=1)
+        m=ctx.new_page(); m.on("pageerror",lambda e,t=tag:errs.append(t+": "+str(e)))
+        login(m)
+        for r in ROUTES:
+            m.evaluate(f"location.hash='{r}'"); m.wait_for_timeout(500); check(m,f"{tag}/{r}")
+            m.evaluate("(document.querySelector('.main')||document.scrollingElement).scrollTo(0,99999)"); m.wait_for_timeout(350); check(m,f"{tag}/{r}/bottom")
+            if tag in ('ph','pc'): m.screenshot(path=f"/tmp/au-{tag}-{r}.jpg",type="jpeg",quality=45)
+        # floating AI + call bar on top of the home page
+        m.evaluate("location.hash='home'"); m.wait_for_timeout(500)
+        if m.locator(".ai-fab").count():
+            m.click(".ai-fab"); m.wait_for_timeout(400); check(m,f"{tag}/aipanel")
+            if tag in ('ph','pc'): m.screenshot(path=f"/tmp/au-{tag}-aipanel.jpg",type="jpeg",quality=45)
+        ctx.close()
+    b.close()
+for l,bad in report: print(l, json.dumps(bad,ensure_ascii=False))
+print("errors",errs)

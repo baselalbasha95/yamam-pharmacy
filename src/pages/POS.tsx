@@ -1,0 +1,276 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { flyToCart } from '../fx';
+import { ItemPic } from '../components/ItemPic';
+import { takeCart } from '../cartQueue';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { db, uid, commitSale, returnSale, currentShift, offerDiscounts, type Item, type PayMethod, type Sale } from '../db';
+import { useSettings } from '../settings';
+import { Help } from '../components/Help';
+import { useNav } from '../App';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel } from '../components/ui';
+import { fmtDate, fmtTime, matches, startOfDay, today, addDays, isTouch } from '../util';
+import { aiChat, SAFETY_NOTE_AR } from '../ai';
+import { BarcodeScanner } from '../components/Scanner';
+import { useAuth } from '../auth';
+import { RequestModal } from './Shortages';
+import { MicButton } from '../components/Voice';
+import { waNumber } from './Customers';
+
+interface Line { item: Item; qty: number; price: number }
+
+/** Phones: while the cart's own pay button is on screen, hide the floating invoice bar (and feedback button) so they don't cover it. */
+function useCartInView(on: boolean) {
+  useEffect(() => {
+    const el = document.getElementById('cart-end');
+    if (!on || !el || !('IntersectionObserver' in window)) { document.body.classList.remove('cart-in'); return; }
+    const io = new IntersectionObserver(([e]) => document.body.classList.toggle('cart-in', e.isIntersecting), { rootMargin: '0px 0px 160px 0px' });
+    io.observe(el);
+    return () => { io.disconnect(); document.body.classList.remove('cart-in'); };
+  }, [on]);
+}
+
+export default function POS() {
+  const { L, s, money } = useSettings();
+  const { param } = useNav();
+  const [tab, setTab] = useState<'sell' | 'history'>('sell');
+  const [q, setQ] = useState('');
+  const [cart, setCart] = useState<Line[]>([]);
+  useCartInView(cart.length > 0);
+  const [discount, setDiscount] = useState(0);
+  const [customerId, setCustomerId] = useState('');
+  const [method, setMethod] = useState<PayMethod>('cash');
+  const [paidStr, setPaidStr] = useState('');
+  const [ref, setRef] = useState('');
+  const [rxId, setRxId] = useState<string | undefined>();
+  const [receipt, setReceipt] = useState<Sale | null>(null);
+  const [scan, setScan] = useState(false);
+  const [check, setCheck] = useState<string | null>(null);
+  const [req, setReq] = useState(false);
+  const inp = useRef<HTMLInputElement>(null);
+  const { can } = useAuth();
+
+  const items = useLiveQuery(() => db.items.toArray(), []) || [];
+  const stock = useLiveQuery(async () => { const m = new Map<string, number>(); (await db.batches.toArray()).forEach((b) => m.set(b.itemId, (m.get(b.itemId) || 0) + b.qty)); return m; }, []) || new Map();
+  const customers = useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || [];
+  const shift = useLiveQuery(() => currentShift().then((x) => x ?? null), []);
+
+  // Load a prescription into the cart (from the Prescriptions page)
+  useEffect(() => {
+    if (!param?.startsWith('rx:')) return;
+    db.prescriptions.get(param.slice(3)).then(async (rx) => {
+      if (!rx) return;
+      setRxId(rx.id); if (rx.customerId) setCustomerId(rx.customerId);
+      const lines: Line[] = [];
+      for (const l of rx.lines) { const it = l.itemId ? await db.items.get(l.itemId) : undefined; if (it) lines.push({ item: it, qty: l.qty || 1, price: it.price }); }
+      setCart(lines);
+    });
+  }, [param]);
+
+  const refHits = useLiveQuery(async () => (q.trim().length < 2 ? [] : (await db.drugref.toArray()).filter((r) => matches(q, r.name, r.nameAr, r.generic, r.barcode)).slice(0, 6)), [q]) || [];
+  const results = useMemo(() => (q ? items.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : items.slice(0, 12)), [q, items]);
+  const offers = useLiveQuery(() => db.offers.toArray(), []) || [];
+  const insurers = useLiveQuery(() => db.insurers.orderBy('name').toArray(), []) || [];
+  const [usePoints, setUsePoints] = useState(false);
+  const [insurerId, setInsurerId] = useState('');
+  const cust = customers.find((x) => x.id === customerId);
+  const sub = cart.reduce((a, l) => a + l.qty * l.price, 0);
+  const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, category: l.item.category })), offers, today());
+  const offerDisc = offerHits.reduce((a, d) => a + d.amount, 0);
+  const custDisc = cust?.discountPct ? Math.round(((sub - offerDisc) * cust.discountPct) / 100 * 100) / 100 : 0;
+  const beforePoints = Math.max(0, sub - offerDisc - custDisc - discount);
+  const lo = s.loyalty;
+  const canRedeem = !!(lo.enabled && cust && (cust.points || 0) >= lo.minRedeem && lo.pointValue > 0);
+  const pointsDisc = usePoints && canRedeem ? Math.min(beforePoints, (cust!.points || 0) * lo.pointValue) : 0;
+  const pointsUsed = pointsDisc ? Math.ceil(pointsDisc / lo.pointValue) : 0;
+  const total = Math.max(0, beforePoints - pointsDisc);
+  const insurer = insurers.find((x) => x.id === insurerId);
+  const insurerShare = insurer ? Math.round((total * insurer.coverPct) / 100) : 0;
+  const due = total - insurerShare;
+  const paid = method === 'debt' ? 0 : paidStr === '' ? due : Number(paidStr);
+  const change = paid - due;
+
+  function add(it: Item) {
+    setCart((c) => { const i = c.findIndex((l) => l.item.id === it.id); if (i >= 0) { const n = [...c]; n[i] = { ...n[i], qty: n[i].qty + 1 }; return n; } return [...c, { item: it, qty: 1, price: it.price }]; });
+    setQ(''); if (!isTouch) inp.current?.focus();
+  }
+  function onEnter() {
+    const exact = items.find((i) => i.barcode && i.barcode === q.trim());
+    if (exact) return add(exact);
+    if (results.length === 1) add(results[0]);
+  }
+  // items sent from the AI assistant ("بيعني حبتين بنادول")
+  useEffect(() => {
+    const drain = async () => {
+      const q = takeCart(); if (!q.length) return;
+      const got = await db.items.bulkGet(q.map((x) => x.itemId));
+      setCart((c) => {
+        const n = [...c];
+        q.forEach((x, k) => { const it = got[k]; if (!it) return; const i = n.findIndex((l) => l.item.id === it.id); if (i >= 0) n[i] = { ...n[i], qty: n[i].qty + x.qty }; else n.push({ item: it, qty: x.qty, price: it.price }); });
+        return n;
+      });
+      setTimeout(() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end' }), 120);
+    };
+    drain();
+    window.addEventListener('cart-queue', drain);
+    return () => window.removeEventListener('cart-queue', drain);
+  }, []);
+  const setQty = (id: string, qty: number) => setCart((c) => c.map((l) => (l.item.id === id ? { ...l, qty: Math.max(1, qty) } : l)));
+
+  async function checkout() {
+    if (!cart.length) return;
+    if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
+    const note = [...offerHits.map((d) => d.offer.name), custDisc ? `${L('خصم زبون', 'Customer discount')} ${cust?.discountPct}%` : '', pointsUsed ? `${L('نقاط', 'Points')} ${pointsUsed}` : ''].filter(Boolean).join(' · ') || undefined;
+    const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: l.item.name, qty: l.qty, price: l.price, cost: 0 })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: rxId, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
+    setUsePoints(false); setInsurerId('');
+    setReceipt(sale); setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setMethod('cash'); setCustomerId('');
+  }
+
+  async function aiCheck() {
+    const c = customers.find((x) => x.id === customerId);
+    setCheck('…');
+    try {
+      const out = await aiChat(s.ai, `You are a clinical pharmacist assistant. Reply in ${s.lang === 'ar' ? 'Arabic' : 'the language with code ' + s.lang}. Be concise. Flag only real, clinically relevant issues: drug-drug interactions, duplicate therapy, allergy conflicts, contraindications with the listed chronic conditions, and items that need a prescription. If nothing important, say so in one line. End with: "${SAFETY_NOTE_AR}"`,
+        [{ role: 'user', text: JSON.stringify({ cart: cart.map((l) => ({ name: l.item.name, generic: l.item.generic, form: l.item.form, strength: l.item.strength, qty: l.qty, needsPrescription: l.item.rx })), patient: c ? { allergies: c.allergies, chronic: c.chronic } : null, hasPrescription: !!rxId }) }]);
+      setCheck(out);
+    } catch (e) { setCheck('⚠ ' + (e as Error).message); }
+  }
+
+  return (
+    <>
+      <div className="head"><h1>{L('البيع', 'Sell')}<Help id="pos" /></h1>
+        <div className="tabs" data-tour="pos-tabs"><button className={'tab' + (tab === 'sell' ? ' on' : '')} onClick={() => setTab('sell')}>{L('فاتورة جديدة', 'New sale')}</button><button className={'tab' + (tab === 'history' ? ' on' : '')} onClick={() => setTab('history')}>{L('الفواتير والمرتجعات', 'Invoices & returns')}</button></div>
+      </div>
+      {shift === null && tab === 'sell' && <div className="alert small">{L('الصندوق مسكّر على هالجهاز. افتحه من صفحة "الصندوق" مشان ينحسب النقدي صح آخر النهار.', 'The cash drawer is closed on this device. Open it on the "Cash drawer" page so cash adds up at closing.')}</div>}
+      {tab === 'history' ? <History onShow={setReceipt} /> : (
+        <div className="pos">
+          <div className="col">
+            <div className="row" data-tour="pos-search" style={{ flexWrap: 'nowrap' }}>
+              <Help id="pos.scan" />
+              <input ref={inp} autoFocus={!isTouch} className="in" placeholder={L('ابحث بالاسم أو المادة الفعالة أو امسح الباركود…', 'Search by name, ingredient, or scan barcode…')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter()} aria-label={L('بحث', 'Search')} />
+              <MicButton append={false} onText={setQ} />
+              <button className="btn" onClick={() => setScan(true)} aria-label={L('مسح بالكاميرا', 'Scan with camera')}><Icon n="barcode" /></button>
+            </div>
+            <div className="results">
+              {results.map((i) => { const st = stock.get(i.id) || 0; return (
+                <button key={i.id} className="prod" onClick={(e) => { flyToCart(e.currentTarget); add(i); }}>
+                  <ItemPic item={i} size={40} />
+                  <b>{i.name}</b>
+                  <span className="small muted">{[i.generic, i.strength].filter(Boolean).join(' · ')}</span>
+                  <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{st}</span></span></span>
+                </button>); })}
+              {!results.length && <Empty>{L('ما في نتائج.', 'No results.')} <button className="btn sm" onClick={() => setReq(true)}>{L('سجّلو بدفتر النواقص', 'Add to shortages book')}</button></Empty>}
+              {!results.length && refHits.length > 0 && <div className="card col" style={{ gridColumn: '1 / -1' }}>
+                <b className="small">{L('موجود بدليل الأدوية (مش بأصنافك):', 'In the drug reference (not in your items):')}</b>
+                {refHits.map((r) => <div key={r.id} className="spread small"><span>{r.nameAr || r.name} <span className="muted">{r.strength}</span></span><span className="row" style={{ gap: 6 }}><Money v={r.price} />{can('items.edit') && <button className="btn sm" onClick={async () => { const id = uid(); await db.items.add({ id, name: r.nameAr || r.name, nameEn: r.nameAr ? r.name : undefined, strength: r.strength, form: r.form, barcode: r.barcode, company: r.company, price: r.price, officialPrice: r.price, minStock: 5, rx: false, createdAt: Date.now() }); const it = await db.items.get(id); if (it) add(it); }}>{L('أضف وبيع', 'Add & sell')}</button>}</span></div>)}
+                <span className="small muted">{L('المخزون صفر لحد ما تستلم بضاعة.', 'Stock stays zero until you receive goods.')}</span>
+              </div>}
+            </div>
+          </div>
+
+          {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end' })}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + l.qty, 0)}</span>)</span><Money v={total} /></button>}
+          <div id="cart" data-tour="pos-cart" className="card col" style={{ position: 'sticky', top: 0 }}>
+            <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}</div>
+            {!cart.length && <Empty>{L('اختار أصناف لتبدأ', 'Pick items to start')}</Empty>}
+            {cart.map((l) => { const st = stock.get(l.item.id) || 0; return (
+              <div key={l.item.id} className="cart-line">
+                <div className="col" style={{ gap: 2 }}>
+                  <b>{l.item.name}</b>
+                  <span className="small muted"><Money v={l.price} /> × <span className="num">{l.qty}</span> = <Money v={l.price * l.qty} /></span>
+                  {l.qty > st && <span className="pill r">{L('الكمية أكبر من المخزون', 'More than in stock')}</span>}
+                  {l.item.rx && !rxId && <span className="pill a">{L('يحتاج وصفة', 'Prescription item')}</span>}
+                </div>
+                <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
+                  <div className="qty"><button onClick={() => setQty(l.item.id, l.qty - 1)} aria-label="-">−</button><input inputMode="numeric" value={l.qty} onChange={(e) => setQty(l.item.id, Number(e.target.value) || 1)} aria-label={L('الكمية', 'Quantity')} /><button onClick={() => setQty(l.item.id, l.qty + 1)} aria-label="+">+</button></div>
+                  <button className="btn sm ghost danger" onClick={() => setCart((c) => c.filter((x) => x.item.id !== l.item.id))}>{L('حذف', 'Remove')}</button>
+                </div>
+              </div>); })}
+            {cart.length > 0 && <>
+              <button className="btn sm" onClick={aiCheck}><Icon n="spark" />{L('افحص التداخلات والتحذيرات', 'Check interactions & warnings')}</button>
+              <div className="spread small muted"><span>{L('الدفع', 'Payment')}</span><Help id="pos.payment" /></div>
+              {check && <div className={'alert small ' + (check === '…' ? 'g' : '')} style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{check === '…' ? <span className="spin" /> : check}</div>}
+              <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                <Field label={L('الزبون', 'Customer')}><select className="in" value={customerId} onChange={(e) => setCustomerId(e.target.value)}><option value="">{L('زبون عابر', 'Walk-in')}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+                {can('discount') && <Field label={L('الخصم', 'Discount')}><input className="in" inputMode="decimal" value={discount || ''} onChange={(e) => setDiscount(Number(e.target.value) || 0)} /></Field>}
+                <Field label={L('طريقة الدفع', 'Payment')}><select className="in" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}>{PAY_METHODS.map((m) => <option key={m} value={m}>{payLabel(m, L)}</option>)}</select></Field>
+                {method !== 'debt' && <Field label={L('المدفوع', 'Paid')}><input className="in" inputMode="decimal" placeholder={String(due)} value={paidStr} onChange={(e) => setPaidStr(e.target.value)} /></Field>}
+                {insurers.length > 0 && <Field label={L('تأمين صحي', 'Insurance')}><select className="in" value={insurerId} onChange={(e) => setInsurerId(e.target.value)}><option value="">—</option>{insurers.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.coverPct}%)</option>)}</select></Field>}
+                {['shamcash', 'syriatel', 'mtn', 'card'].includes(method) && <Field label={L('رقم العملية', 'Transaction no.')} wide><input className="in" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>}
+              </div>
+              {customerId && (() => { const c = customers.find((x) => x.id === customerId); return c && (c.allergies || c.balance > 0) ? <div className="alert small">{c.allergies && <div>{L('تحسس', 'Allergies')}: {c.allergies}</div>}{c.balance > 0 && <div>{L('عليه دين سابق', 'Previous debt')}: {money(c.balance)}</div>}</div> : null; })()}
+              {offerHits.map((d) => <div key={d.itemId} className="spread small" style={{ color: 'var(--green)' }}><span>{L('عرض', 'Offer')}: {d.offer.name}</span><span>−<Money v={d.amount} /></span></div>)}
+              {custDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('خصم الزبون', 'Customer discount')} <span className="num">{cust?.discountPct}%</span></span><span>−<Money v={custDisc} /></span></div>}
+              {canRedeem && <label className="check small"><input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />{L('استعمل نقاط الولاء', 'Use loyalty points')} (<span className="num">{cust!.points}</span> = <Money v={(cust!.points || 0) * lo.pointValue} />)</label>}
+              {pointsDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('نقاط', 'Points')} <span className="num">{pointsUsed}</span></span><span>−<Money v={pointsDisc} /></span></div>}
+              <div className="spread"><span className="muted">{L('المجموع', 'Total')}</span><span className="total tick" key={total}><Money v={total} /></span></div>
+              {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
+              {lo.enabled && cust && <div className="small muted">{L('رح يكسب', 'Will earn')} <span className="num">{Math.floor(Math.min(paid, due) / lo.earnPer)}</span> {L('نقطة', 'points')} · {L('رصيده', 'balance')} <span className="num">{cust.points || 0}</span></div>}
+              {method !== 'debt' && paidStr !== '' && <div className="spread small"><span>{change >= 0 ? L('الباقي للزبون', 'Change') : L('يُسجّل ديناً', 'Goes on account')}</span><Money v={Math.abs(change)} /></div>}
+              <button className="btn pri" style={{ minHeight: 54, fontSize: 18 }} onClick={checkout}>{L('إتمام البيع', 'Complete sale')}</button>
+              <div id="cart-end" style={{ height: 1, scrollMarginBottom: 110 }} />
+            </>}
+          </div>
+        </div>
+      )}
+      {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(code) => { setScan(false); const it = items.find((i) => i.barcode === code); if (it) add(it); else setQ(code); }} />}
+      {receipt && <Receipt sale={receipt} onClose={() => setReceipt(null)} />}
+      {req && <RequestModal initialName={q} onClose={() => setReq(false)} />}
+    </>
+  );
+}
+
+function History({ onShow }: { onShow: (s: Sale) => void }) {
+  const { L } = useSettings();
+  const [day, setDay] = useState(today());
+  const sales = useLiveQuery(() => db.sales.where('at').between(startOfDay(day), startOfDay(addDays(day, 1))).reverse().toArray(), [day]) || [];
+  return (
+    <div className="card col">
+      <div className="row"><Field label={L('اليوم', 'Day')}><input type="date" className="in" value={day} onChange={(e) => setDay(e.target.value)} /></Field></div>
+      <div className="scroll"><table className="tbl stack"><thead><tr><th>#</th><th>{L('الوقت', 'Time')}</th><th>{L('الأصناف', 'Items')}</th><th>{L('المجموع', 'Total')}</th><th>{L('الدفع', 'Payment')}</th><th></th></tr></thead>
+        <tbody>{sales.map((x) => (
+          <tr key={x.id} className="click" onClick={() => onShow(x)}>
+            <td data-l="#"><span className="num">{x.no}</span></td><td data-l={L('الوقت', 'Time')}><span className="num">{fmtTime(x.at)}</span></td>
+            <td data-l={L('الأصناف', 'Items')}>{x.lines.map((l) => l.name).join('، ')}</td><td data-l={L('المجموع', 'Total')}><Money v={x.total} /></td>
+            <td data-l={L('الدفع', 'Payment')}>{payLabel(x.method, L)}</td><td>{x.returned && <span className="pill r">{L('مرتجع', 'Returned')}</span>}</td>
+          </tr>))}</tbody></table></div>
+      {!sales.length && <Empty>{L('ما في فواتير بهاليوم', 'No invoices on this day')}</Empty>}
+    </div>
+  );
+}
+
+export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) {
+  const { L, s, money } = useSettings();
+  const cust = useLiveQuery(() => (sale.customerId ? db.customers.get(sale.customerId) : undefined), [sale.customerId]);
+  const seller = useLiveQuery(() => (sale.userId ? db.users.get(sale.userId) : undefined), [sale.userId]);
+  const { can } = useAuth();
+  const [phone, setPhone] = useState('');
+  function receiptText() {
+    const lines = sale.lines.map((l) => `• ${l.name} ×${l.qty} = ${money(l.qty * l.price)}`).join('\n');
+    return `${s.pharmacyName}\n${L('فاتورة', 'Invoice')} #${sale.no} · ${fmtDate(sale.at)} ${fmtTime(sale.at)}\n${lines}${sale.discount ? `\n${L('خصم', 'Discount')}: ${money(sale.discount)}` : ''}\n${L('المجموع', 'Total')}: ${money(sale.total)}\n${L('مدفوع', 'Paid')}: ${money(sale.paid)}${sale.total > sale.paid ? `\n${L('على الحساب', 'On account')}: ${money(sale.total - sale.paid)}` : ''}\n${s.receiptFooter}`;
+  }
+  async function doReturn() { if (confirm(L('متأكد بدك ترجع كل الفاتورة؟ الأصناف بترجع للمخزون.', 'Return the whole invoice? Items go back to stock.'))) { await returnSale(sale.id); onClose(); } }
+  return (
+    <Modal title={`${L('فاتورة', 'Invoice')} #${sale.no}`} onClose={onClose} footer={<>
+      {!sale.returned && can('returns') && <button className="btn danger" onClick={doReturn}>{L('مرتجع', 'Return')}</button>}
+      <button className="btn" onClick={() => window.print()}><Icon n="print" />{L('طباعة', 'Print')}</button>
+      <a className="btn" href={`https://wa.me/${waNumber(phone || cust?.phone || '')}?text=${encodeURIComponent(receiptText())}`} target="_blank" rel="noreferrer"><Icon n="whatsapp" />{L('واتساب', 'WhatsApp')}</a>
+      <button className="btn pri" onClick={onClose}>{L('تم', 'Done')}</button></>}>
+      {!cust?.phone && <input className="in" dir="ltr" inputMode="tel" placeholder={L('رقم الزبون لإرسال الفاتورة واتساب', 'Customer phone to send the receipt on WhatsApp')} value={phone} onChange={(e) => setPhone(e.target.value)} />}
+      <div className="print-area col" style={{ gap: 6 }}>
+        <div style={{ textAlign: 'center' }}><b style={{ fontSize: 18 }}>{s.pharmacyName}</b>{s.address && <div className="small">{s.address}</div>}{s.phone && <div className="small num">{s.phone}</div>}</div>
+        <div className="spread small"><span className="num">{fmtDate(sale.at)} {fmtTime(sale.at)}</span><span>#<span className="num">{sale.no}</span></span></div>
+        {cust && <div className="small">{L('الزبون', 'Customer')}: {cust.name}</div>}
+        {seller && <div className="small">{L('البائع', 'Served by')}: {seller.name}</div>}
+        <table className="tbl"><tbody>{sale.lines.map((l, i) => <tr key={i}><td>{l.name}</td><td><span className="num">{l.qty}</span></td><td style={{ textAlign: 'end' }}><Money v={l.qty * l.price} /></td></tr>)}</tbody></table>
+        {sale.discount > 0 && <div className="spread"><span>{L('خصم', 'Discount')}</span><Money v={sale.discount} /></div>}
+        <div className="spread" style={{ fontSize: 18, fontWeight: 800 }}><span>{L('المجموع', 'Total')}</span><Money v={sale.total} /></div>
+        <div className="spread small"><span>{payLabel(sale.method, L)}{sale.ref ? ` · ${sale.ref}` : ''}</span><span>{L('مدفوع', 'Paid')} <Money v={sale.paid} /></span></div>
+        {sale.note && <div className="small muted">{sale.note}</div>}
+        {!!sale.insurerShare && <div className="spread small"><span>{L('على التأمين', 'Insurance pays')}</span><Money v={sale.insurerShare} /></div>}
+        {sale.total - sale.paid - (sale.insurerShare || 0) > 0 && <div className="spread small"><span>{L('على الحساب', 'On account')}</span><Money v={sale.total - sale.paid - (sale.insurerShare || 0)} /></div>}
+        {!!sale.pointsEarned && <div className="small">{L('كسبت', 'Points earned')}: <span className="num">{sale.pointsEarned}</span> {L('نقطة', 'points')}</div>}
+        {sale.returned && <div className="pill r">{L('هذه الفاتورة مرتجعة', 'This invoice was returned')}</div>}
+        {s.receiptFooter && <div style={{ textAlign: 'center' }} className="small">{s.receiptFooter}</div>}
+      </div>
+    </Modal>
+  );
+}

@@ -1,0 +1,15 @@
+import { useSettings } from '../settings';
+import { Help } from '../components/Help';
+import { useNav } from '../App';
+import { ChatPanel } from '../components/AIChat';
+
+export default function Assistant() {
+  const { L } = useSettings();
+  const { go } = useNav();
+  return (
+    <>
+      <div className="head"><h1>{L('المساعد الذكي', 'AI assistant')}<Help id="ai" /></h1></div>
+      <ChatPanel onSettings={() => go('settings')} onShortages={() => go('customers', 'shortages')} />
+    </>
+  );
+}

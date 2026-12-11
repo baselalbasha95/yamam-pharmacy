@@ -1,0 +1,298 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { ItemPic } from '../components/ItemPic';
+import { makeIcon, queueIcons, iconQueue } from '../icons';
+import { useEffect, useState } from 'react';
+import { db, uid, audit, adjustStock, addBatch, disposeExpired, deleteItem, type Item, type Batch, type DrugRef } from '../db';
+import { useAuth } from '../auth';
+import { useSettings } from '../settings';
+import { Help } from '../components/Help';
+import { useNav } from '../App';
+import { D, Empty, Field, Icon, Modal, Money, PhotoPick } from '../components/ui';
+import { daysUntil, downloadText, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
+import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
+import { OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
+import { readTable, findColumns, normDate, fileKind, readDocxText, ANY_FILE_ACCEPT } from '../tables';
+
+type Filter = 'all' | 'low' | 'expiring' | 'expired' | 'new' | 'nobarcode';
+
+export default function Inventory() {
+  const { L, s } = useSettings();
+  const { param } = useNav();
+  const [f, setF] = useState<Filter>((['low', 'expiring', 'expired', 'new', 'nobarcode'].includes(param || '') ? param : 'all') as Filter);
+  const [q, setQ] = useState('');
+  const [edit, setEdit] = useState<Item | 'new' | null>(null);
+  const [imp, setImp] = useState(false);
+  const { can } = useAuth();
+  const canEdit = can('items.edit');
+  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref'>(param === 'ref' ? 'ref' : 'items');
+  const [prices, setPrices] = useState(false); const [labels, setLabels] = useState(false);
+
+  const rows = useLiveQuery(async () => {
+    const [items, batches] = await Promise.all([db.items.orderBy('name').toArray(), db.batches.toArray()]);
+    return items.map((i) => {
+      const bs = batches.filter((b) => b.itemId === i.id && b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
+      const stock = batches.filter((b) => b.itemId === i.id).reduce((a, b) => a + b.qty, 0);
+      const exp = bs.filter((b) => daysUntil(b.expiry) < 0).reduce((a, b) => a + b.qty, 0);
+      const next = bs.find((b) => daysUntil(b.expiry) >= 0)?.expiry;
+      return { i, stock, exp, next, value: bs.reduce((a, b) => a + b.qty * b.cost, 0) };
+    });
+  }, []) || [];
+
+  const list = rows.filter((r) => matches(q, r.i.name, r.i.generic, r.i.barcode, r.i.company, r.i.category)).filter((r) =>
+    f === 'low' ? r.stock <= r.i.minStock : f === 'expired' ? r.exp > 0 : f === 'expiring' ? !!r.next && daysUntil(r.next) <= s.expiryWarnDays : f === 'new' ? r.i.createdAt >= Date.now() - 7 * 864e5 : f === 'nobarcode' ? !r.i.barcode : true);
+
+  function exportCSV() {
+    downloadText(`stock-${today()}.csv`, toCSV([['name', 'generic', 'barcode', 'category', 'price', 'stock', 'next_expiry', 'expired_qty', 'cost_value'], ...rows.map((r) => [r.i.name, r.i.generic || '', r.i.barcode || '', r.i.category || '', r.i.price, r.stock, r.next || '', r.exp, Math.round(r.value)])]), 'text/csv');
+  }
+
+  return (
+    <>
+      <div className="head"><h1>{L('الأدوية والمخزون', 'Medicines & stock')}<Help id="items" /></h1>
+        <div className="row" data-tour="items-tools">{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}<button className="btn" onClick={() => setLabels(true)}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}</div>
+      </div>
+      {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
+      {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
+      {view === 'offers' ? <OffersTab /> : view === 'count' ? <CountTab /> : view === 'ref' ? <DrugRefTab /> : <>
+      <div className="tabs">
+        {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')]] as [Filter, string][]).map(([k, t]) => <button key={k} className={'tab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{t}</button>)}
+      </div>
+      <input className="in" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
+      <div className="card scroll" data-tour="items-list">
+        <table className="tbl stack"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المادة الفعالة', 'Ingredient')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('السعر', 'Price')}</th><th>{L('أقرب انتهاء', 'Next expiry')}</th><th></th></tr></thead>
+          <tbody>{list.map((r) => (
+            <tr key={r.i.id} className={canEdit ? 'click' : ''} onClick={() => canEdit && setEdit(r.i)}>
+              <td data-l={L('الصنف', 'Item')}><span className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}><ItemPic item={r.i} size={38} /><span><b>{r.i.name}</b> <span className="small muted">{r.i.strength}</span>{r.i.barcode ? <div className="small muted"><span className="num">{r.i.barcode}</span></div> : <div className="small" style={{ color: 'var(--amber, #b7791f)' }}>{L('بلا باركود', 'No barcode')}</div>}</span></span></td>
+              <td data-l={L('المادة الفعالة', 'Ingredient')} className="muted">{r.i.generic}</td>
+              <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><span className="num">{r.stock}</span></span></td>
+              <td data-l={L('السعر', 'Price')}><Money v={r.i.price} />{r.i.officialPrice != null && r.i.price > r.i.officialPrice && <span className="pill r" title={L('أعلى من السعر الرسمي', 'Above official price')}>{L('فوق الرسمي', 'Above official')}</span>}</td>
+              <td data-l={L('أقرب انتهاء', 'Next expiry')}>{r.next ? <span className={'pill ' + (daysUntil(r.next) <= s.expiryWarnDays ? 'a' : '')}><D v={r.next} /></span> : '—'}</td>
+              <td>{r.exp > 0 && <span className="pill r">{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span>}</td>
+            </tr>))}</tbody></table>
+        {!list.length && <Empty>{L('ما في أصناف هون', 'Nothing here')}</Empty>}
+      </div>
+      </>}
+      {prices && <PriceImportModal onClose={() => setPrices(false)} />}
+      {labels && <LabelsModal onClose={() => setLabels(false)} />}
+      {edit && <ItemModal item={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {imp && <ImportModal onClose={() => setImp(false)} />}
+    </>
+  );
+}
+
+/** Make AI icons for every item that has no photo and no icon yet (runs in the background, one by one). */
+function IconsButton({ items }: { items: Item[] }) {
+  const { L, s } = useSettings();
+  const [left, setLeft] = useState(iconQueue.left);
+  useEffect(() => { const f = () => setLeft(iconQueue.left); iconQueue.listeners.add(f); return () => { iconQueue.listeners.delete(f); }; }, []);
+  const missing = items.filter((i) => !i.image && !i.icon);
+  if (left > 0) return <span className="pill"><span className="spin" /> {L('عم ارسم أيقونات', 'Drawing icons')} <span className="num">{left}</span></span>;
+  if (!missing.length) return null;
+  return <button className="btn" onClick={() => queueIcons(missing.map((i) => i.id), s.ai)} title={L('أيقونات صغيرة بالذكاء الاصطناعي للأصناف اللي ما إلها صورة', 'Small AI icons for items without a picture')}><Icon n="spark" />{L('أيقونات AI', 'AI icons')} (<span className="num">{missing.length}</span>)</button>;
+}
+
+function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }) {
+  const { L, s } = useSettings();
+  const [it, setIt] = useState<Item>(item || { id: uid(), name: '', price: 0, minStock: 5, rx: false, createdAt: Date.now() });
+  const [qty, setQty] = useState(''); const [exp, setExp] = useState(''); const [cost, setCost] = useState('');
+  const [adj, setAdj] = useState(''); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false);
+  const batches = useLiveQuery(() => (item ? db.batches.where('itemId').equals(item.id).toArray() : Promise.resolve([] as Batch[])), [item?.id]) || [];
+  const refs = useLiveQuery(() => (item ? Promise.resolve([] as DrugRef[]) : db.drugref.toArray()), [item?.id]) || [];
+  const set = (p: Partial<Item>) => setIt({ ...it, ...p });
+
+  async function save() {
+    if (!it.name.trim()) return;
+    if (item && Number(it.price) !== item.price) audit('price', `${it.name}: ${item.price} → ${Number(it.price) || 0}`);
+    await db.items.put({ ...it, price: Number(it.price) || 0, minStock: Number(it.minStock) || 0 });
+    if (!it.image && !it.icon) queueIcons([it.id], s.ai);
+    if (!item && Number(qty) > 0) await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: it.id, qty: Number(qty), expiry: exp || '9999-12-31', cost: Number(cost) || 0 }, 'opening'));
+    onClose();
+  }
+  const { can } = useAuth();
+  async function del() { if (confirm(L('حذف الصنف وكل دفعاته؟', 'Delete item and all its batches?'))) { await deleteItem(it.id); onClose(); } }
+  async function aiFill() {
+    setBusy(true);
+    try {
+      const out = parseJSON<Partial<Item>>(await aiChat(s.ai, 'You fill medicine catalogue fields. Return only JSON with keys: nameEn, generic, form, strength, category, company, rx (boolean: usually needs a prescription). Use Arabic for form and category. Leave a key out if unsure.', [{ role: 'user', text: `Medicine as typed in a Syrian pharmacy: "${it.name}" ${it.strength || ''}` }], { json: true }));
+      setIt((p) => ({ ...p, ...Object.fromEntries(Object.entries(out).filter(([k, v]) => v !== '' && v != null && !(p as unknown as Record<string, unknown>)[k])) }));
+    } catch (e) { setAi('⚠ ' + (e as Error).message); }
+    setBusy(false);
+  }
+  async function aiAlt() {
+    setBusy(true); setAi('');
+    try {
+      const all = await db.items.toArray();
+      const same = all.filter((x) => x.id !== it.id && it.generic && x.generic && x.generic.toLowerCase() === it.generic.toLowerCase()).map((x) => x.name);
+      const out = await aiChat(s.ai, `You help a pharmacist. Reply in ${s.lang === 'ar' ? 'Arabic' : s.lang}. Be concise. End with: "${SAFETY_NOTE_AR}"`,
+        [{ role: 'user', text: `Medicine: ${it.name} (${it.generic || '?'} ${it.strength || ''} ${it.form || ''}). Items in my pharmacy with the same ingredient: ${same.join(', ') || 'none'}. My other items: ${all.slice(0, 300).map((x) => `${x.name}[${x.generic || ''}]`).join('; ')}.\nGive: 1) the usual adult dose and key warnings in 3 lines, 2) equivalent alternatives I have in stock, 3) common alternatives by ingredient if I have none.` }]);
+      setAi(out);
+    } catch (e) { setAi('⚠ ' + (e as Error).message); }
+    setBusy(false);
+  }
+
+  return (
+    <Modal title={item ? it.name : L('صنف جديد', 'New item')} onClose={onClose} footer={<>{item && can('delete') && <button className="btn danger" onClick={del}><Icon n="trash" />{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
+      <div className="form">
+        <Field label={L('الاسم التجاري', 'Trade name')}><input className="in" list="drugref-names" value={it.name} onChange={(e) => {
+          const v = e.target.value; const r = !item ? refs.find((x) => (x.nameAr || x.name) === v) : undefined;
+          set(r ? { name: v, nameEn: r.nameAr ? r.name : it.nameEn, strength: r.strength || it.strength, form: r.form || it.form, barcode: r.barcode || it.barcode, company: r.company || it.company, generic: r.generic || it.generic, price: r.price, officialPrice: r.price } : { name: v });
+        }} autoFocus={!item && !isTouch} />
+          {!item && <datalist id="drugref-names">{refs.slice(0, 400).map((r) => <option key={r.id} value={r.nameAr || r.name}>{[r.name, r.strength, r.price].filter(Boolean).join(' · ')}</option>)}</datalist>}</Field>
+        <Field label={L('المادة الفعالة', 'Active ingredient')}><input className="in" dir="ltr" value={it.generic || ''} onChange={(e) => set({ generic: e.target.value })} /></Field>
+        <Field label={L('الشكل', 'Form')}><input className="in" value={it.form || ''} onChange={(e) => set({ form: e.target.value })} /></Field>
+        <Field label={L('التركيز', 'Strength')}><input className="in" dir="ltr" value={it.strength || ''} onChange={(e) => set({ strength: e.target.value })} /></Field>
+        <Field label={L('الشركة', 'Company')}><input className="in" value={it.company || ''} onChange={(e) => set({ company: e.target.value })} /></Field>
+        <Field label={L('التصنيف', 'Category')}><input className="in" value={it.category || ''} onChange={(e) => set({ category: e.target.value })} /></Field>
+        <Field label={L('الصورة', 'Picture')} wide><div className="row" style={{ gap: 10 }}>
+          <ItemPic item={it} size={64} />
+          <PhotoPick small onFile={async (f) => set({ image: await imageToDataURL(f, 320, 0.8) })} camLabel={L('صوّر', 'Camera')} pickLabel={L('من الصور', 'Gallery')} />
+          <button type="button" className="btn sm" disabled={busy} onClick={async () => { setBusy(true); try { set({ icon: await makeIcon(it, s.ai) }); } catch (e) { alert((e as Error).message); } setBusy(false); }}><Icon n="spark" />{it.icon ? L('أيقونة AI جديدة', 'New AI icon') : L('ولّد أيقونة بالـ AI', 'Make an AI icon')}</button>
+          {(it.image || it.icon) && <button type="button" className="btn sm ghost" onClick={() => set({ image: undefined, icon: undefined })}>{L('شيل الصورة', 'Remove picture')}</button>}
+        </div><span className="small muted">{L('إذا ما في صورة أو ما تحمّلت، بتطلع أيقونة مرسومة بالذكاء الاصطناعي وعليها علامة AI.', 'With no photo (or one that fails to load) an AI-drawn icon is shown, marked AI.')}</span></Field>
+        <Field label={L('الباركود', 'Barcode')}><input className="in" dir="ltr" value={it.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} /></Field>
+        <Field label={L('سعر المبيع', 'Sell price')}><input className="in" inputMode="decimal" value={it.price || ''} onChange={(e) => set({ price: Number(e.target.value) })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
+        <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><input className="in" inputMode="numeric" value={it.minStock} onChange={(e) => set({ minStock: Number(e.target.value) })} /></Field>
+        <Field label={L('مكانه بالرفوف', 'Shelf')}><input className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })} /></Field>
+        <label className="check"><input type="checkbox" checked={it.rx} onChange={(e) => set({ rx: e.target.checked })} />{L('يحتاج وصفة', 'Needs prescription')}</label>
+      </div>
+      <div className="row"><button className="btn sm" onClick={aiFill} disabled={busy || !it.name}><Icon n="spark" />{L('عبّي التفاصيل بالذكاء الاصطناعي', 'Fill details with AI')}</button><button className="btn sm" onClick={aiAlt} disabled={busy || !it.name}><Icon n="spark" />{L('البدائل والجرعة', 'Alternatives & dose')}</button>{busy && <span className="spin" />}</div>
+      {ai && <div className="alert g small" style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{ai}</div>}
+
+      {!item ? (
+        <div className="form"><b className="wide">{L('الكمية الأولى (اختياري)', 'Opening stock (optional)')}</b>
+          <Field label={L('الكمية', 'Qty')}><input className="in" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
+          <Field label={L('تاريخ الانتهاء', 'Expiry')}><input className="in" type="date" value={exp} onChange={(e) => setExp(e.target.value)} /></Field>
+          <Field label={L('سعر الكلفة', 'Unit cost')}><input className="in" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>
+        </div>
+      ) : (
+        <div className="col">
+          <div className="spread"><h3>{L('الدفعات', 'Batches')}<Help id="items.batches" /></h3>{batches.some((b) => b.qty > 0 && daysUntil(b.expiry) < 0) && <button className="btn sm danger" onClick={() => disposeExpired(it.id)}>{L('إتلاف المنتهي', 'Dispose expired')}</button>}</div>
+          <table className="tbl"><thead><tr><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('الكلفة', 'Cost')}</th><th>{L('رقم الدفعة', 'Batch')}</th></tr></thead>
+            <tbody>{batches.filter((b) => b.qty !== 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => <tr key={b.id}><td><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : daysUntil(b.expiry) <= s.expiryWarnDays ? 'a' : '')}><D v={b.expiry === '9999-12-31' ? '—' : b.expiry} /></span></td><td><span className="num">{b.qty}</span></td><td><Money v={b.cost} /></td><td className="small muted">{b.batchNo}</td></tr>)}</tbody></table>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <Field label={L('تعديل جرد (+ أو −)', 'Stock count adjustment (+/−)')}><input className="in" inputMode="numeric" value={adj} onChange={(e) => setAdj(e.target.value)} style={{ width: 140 }} /></Field>
+            <button className="btn" onClick={async () => { const d = Number(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } }}>{L('تطبيق', 'Apply')}</button>
+          </div>
+          <div className="small muted">{L('لإضافة بضاعة جديدة مع تاريخ انتهاء استعمل "استلام بضاعة" من صفحة الموردين.', 'To add new stock with an expiry date, use "Receive stock" on the Suppliers page.')}</div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+interface ImpRow { name: string; nameEn?: string; generic?: string; barcode?: string; category?: string; form?: string; strength?: string; company?: string; price: number; qty: number; expiry: string; cost: number; rx?: boolean; image?: string; pick: boolean; existingId?: string }
+
+const ITEM_PROMPT = 'You read a pharmacy stock list or product catalogue (any layout, Arabic or English). Return only JSON: {"pages": total pages if PDF, "rows": [{"name": trade name as printed, "nameEn": Latin name if also printed, "generic": active ingredient, "barcode": digits, "form": dosage form, "strength": strength or pack size, "company": manufacturer, "category": therapeutic category if printed, "price": public/consumer sell price as a number, "qty": quantity in stock as a number, "expiry": expiry date as YYYY-MM-DD (end of month if only month/year), "cost": purchase/pharmacist price per unit as a number}]}. Leave out anything not printed. Never invent rows.';
+
+function ImportModal({ onClose }: { onClose: () => void }) {
+  const { L, s } = useSettings();
+  const [rows, setRows] = useState<ImpRow[] | null>(null);
+  const [msg, setMsg] = useState(''); const [progress, setProgress] = useState('');
+  const num = (v: unknown) => Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0;
+
+  async function withExisting(raw: Omit<ImpRow, 'pick' | 'existingId'>[]) {
+    const items = await db.items.toArray();
+    const n = (x?: string) => norm(x || '').replace(/\s+/g, ' ');
+    setRows(raw.filter((r) => r.name).map((r) => {
+      const ex = (r.barcode && items.find((i) => i.barcode === r.barcode)) || items.find((i) => n(i.name) === n(r.name) && (!r.strength || !i.strength || n(i.strength) === n(r.strength)));
+      return { ...r, pick: true, existingId: ex?.id };
+    }));
+    setProgress('');
+  }
+
+  async function fromTable(f: File) {
+    const t = await readTable(f);
+    const cols = findColumns(t, norm, {
+      name: ['name', 'trade', 'الاسم التجاري', 'اسم المادة', 'اسم الدواء', 'المستحضر', 'الصنف', 'الاسم', 'اسم'],
+      generic: ['generic', 'المادة الفعالة', 'التركيب', 'scientific', 'العلمي'],
+      barcode: ['barcode', 'باركود', 'gtin', 'ean'],
+      category: ['category', 'التصنيف', 'الزمرة'], form: ['form', 'الشكل'], strength: ['strength', 'التركيز', 'العبوه', 'pack'],
+      company: ['company', 'الشركة', 'manufacturer', 'المصنع'],
+      price: ['للعموم', 'المستهلك', 'سعر المبيع', 'sell', 'public', 'price', 'السعر'],
+      cost: ['cost', 'الكلفة', 'التكلفة', 'للصيدلي', 'الشراء', 'pharmacist'],
+      qty: ['qty', 'quantity', 'الكمية', 'العدد', 'المخزون', 'stock'],
+      expiry: ['expiry', 'exp', 'الانتهاء', 'الصلاحية', 'تاريخ'],
+      rx: ['rx', 'وصفة', 'prescription'],
+      image: ['image', 'img', 'photo', 'picture', 'صورة', 'الصورة', 'رابط الصورة'],
+    });
+    if (!cols || cols.idx.name < 0) throw new Error(L('ما لقيت عمود اسم الصنف بأول الجدول.', 'Could not find an item name column at the top of the table.'));
+    const { header, idx } = cols;
+    if (idx.cost === idx.price) idx.cost = -1;
+    const g = (r: string[], k: string) => (idx[k] >= 0 ? (r[idx[k]] || '').trim() : '');
+    await withExisting(t.slice(header + 1).map((r) => ({ image: /^(https?:|data:image)/i.test(g(r, 'image')) ? g(r, 'image') : undefined, name: g(r, 'name'), generic: g(r, 'generic') || undefined, barcode: g(r, 'barcode').replace(/\D/g, '') || undefined, category: g(r, 'category') || undefined, form: g(r, 'form') || undefined, strength: g(r, 'strength') || undefined, company: g(r, 'company') || undefined, price: num(g(r, 'price')), cost: num(g(r, 'cost')), qty: num(g(r, 'qty')), expiry: normDate(g(r, 'expiry')), rx: /^(1|yes|نعم|y|✓)$/i.test(g(r, 'rx')) })));
+  }
+
+  async function fromAI(f: File, kind: 'pdf' | 'image' | 'docx' | 'text') {
+    if (s.ai.provider === 'none' || (s.ai.provider === 'ollama' && kind === 'pdf')) throw new Error(L('هالنوع من الملفات بيقراه الذكاء الاصطناعي، فلازم تحط Gemini أو Claude بالإعدادات.', 'This kind of file is read by the AI; set Gemini or Claude in Settings.'));
+    const raw: Omit<ImpRow, 'pick' | 'existingId'>[] = [];
+    const push = (out: { rows?: Record<string, unknown>[] }) => { for (const r of out.rows || []) raw.push({ name: String(r.name || ''), nameEn: r.nameEn ? String(r.nameEn) : undefined, generic: r.generic ? String(r.generic) : undefined, barcode: String(r.barcode || '').replace(/\D/g, '') || undefined, form: r.form ? String(r.form) : undefined, strength: r.strength ? String(r.strength) : undefined, company: r.company ? String(r.company) : undefined, category: r.category ? String(r.category) : undefined, price: num(r.price), cost: num(r.cost), qty: num(r.qty), expiry: normDate(String(r.expiry || '')) }); };
+    if (kind === 'image') {
+      setProgress(L('عم نقرأ الصورة…', 'Reading the photo…'));
+      push(parseJSON(await aiChat(s.ai, ITEM_PROMPT, [{ role: 'user', text: 'Extract every product row in this photo.', image: await imageToDataURL(f, 2200, 0.85) }], { json: true })));
+    } else if (kind === 'pdf') {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const dataUrl = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(f); });
+      const m = new TextDecoder('latin1').decode(bytes).match(/\/Type\s*\/Page(?![a-zA-Z])/g); let pages = m ? m.length : 0;
+      for (let a = 1; pages === 0 || a <= pages; a += 4) {
+        const b = pages ? Math.min(pages, a + 3) : a + 3;
+        setProgress(L(`عم نقرأ الصفحات ${a}–${b}${pages ? ` من ${pages}` : ''}… (${raw.length} صنف)`, `Reading pages ${a}–${b}${pages ? ` of ${pages}` : ''}… (${raw.length} rows)`));
+        const out = parseJSON<{ pages?: number; rows?: Record<string, unknown>[] }>(await aiChat(s.ai, ITEM_PROMPT, [{ role: 'user', text: `Extract only the rows printed on pages ${a} to ${b}.`, file: dataUrl }], { json: true }));
+        if (!pages && out.pages) pages = out.pages;
+        push(out);
+        if (!pages && (!(out.rows || []).length || a > 400)) break;
+      }
+    } else {
+      const text = kind === 'docx' ? await readDocxText(await f.arrayBuffer()) : await f.text();
+      const chunks = text.match(/[\s\S]{1,24000}/g) || [];
+      for (let i = 0; i < chunks.length; i++) {
+        setProgress(L(`عم نقرأ الملف (${i + 1}/${chunks.length})…`, `Reading the file (${i + 1}/${chunks.length})…`));
+        push(parseJSON(await aiChat(s.ai, ITEM_PROMPT, [{ role: 'user', text: 'Extract every product row from this text:\n\n' + chunks[i] }], { json: true })));
+      }
+    }
+    await withExisting(raw);
+  }
+
+  async function onFile(f: File) {
+    setMsg(''); setRows(null);
+    try {
+      const k = fileKind(f);
+      if (k === 'table') await fromTable(f); else await fromAI(f, k);
+    } catch (e) { setProgress(''); setMsg('⚠ ' + (e as Error).message); }
+  }
+
+  async function doImport() {
+    const pick = (rows || []).filter((r) => r.pick);
+    let created = 0, stocked = 0;
+    const needIcon: string[] = [];
+    for (const r of pick) {
+      let id = r.existingId;
+      if (id && r.image) { const old = await db.items.get(id); if (old && !old.image) await db.items.update(id, { image: r.image }); }
+      if (!id) {
+        id = uid(); created++;
+        needIcon.push(id);
+        await db.items.add({ id, image: r.image, name: r.name, nameEn: r.nameEn, generic: r.generic, barcode: r.barcode, category: r.category, form: r.form, strength: r.strength, company: r.company, price: r.price, minStock: 5, rx: !!r.rx, createdAt: Date.now() });
+      }
+      if (r.qty > 0) { stocked++; await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: id!, qty: r.qty, expiry: r.expiry || '9999-12-31', cost: r.cost || 0 }, 'import')); }
+    }
+    await audit('import', `${created} new items, ${stocked} with stock`);
+    queueIcons(needIcon, s.ai); // photos that fail to load fall back to these too
+    setRows(null);
+    setMsg(L(`تم: ${created} صنف جديد، و${stocked} صنف انضافلو مخزون.`, `Done: ${created} new items, ${stocked} items got stock.`));
+  }
+
+  return (
+    <Modal title={L('استيراد أصناف من ملف', 'Import items from a file')} onClose={onClose} footer={rows?.length ? <><button className="btn" onClick={() => setRows(null)}>{L('رجوع', 'Back')}</button><button className="btn pri" onClick={doImport} disabled={!rows.some((r) => r.pick)}>{L('استورد المختار', 'Import selected')} (<span className="num">{rows.filter((r) => r.pick).length}</span>)</button></> : undefined}>
+      {!rows && <>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>{L('ارفع أي ملف فيه أصناف: Excel، أو CSV، أو PDF، أو Word، أو صورة، أو نص. ملفات Excel وCSV بتنقرأ مباشرة (أسماء الأعمدة بالعربي أو الإنكليزي، متل الاسم، الباركود، السعر، الكمية، الانتهاء). باقي الأنواع بيقراها الذكاء الاصطناعي. قبل الاستيراد بتشوف كل شي وبتختار.', 'Upload any file with items: Excel, CSV, PDF, Word, a photo or text. Excel/CSV are read directly (Arabic or English column names such as name, barcode, price, quantity, expiry); other types are read by the AI. You review everything before importing.')}</p>
+        {!progress && <input type="file" accept={ANY_FILE_ACCEPT} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />}
+        {progress && <div className="alert g row"><span className="spin" />{progress}</div>}
+      </>}
+      {msg && <div className={'alert ' + (msg.startsWith('⚠') ? 'r' : 'g')}>{msg}</div>}
+      {rows && (rows.length ? <>
+        <div className="small"><span className="num">{rows.length}</span> {L('سطر', 'rows')} · {L('جديد', 'new')} <span className="num">{rows.filter((r) => !r.existingId).length}</span> · {L('موجود عندك', 'already in catalogue')} <span className="num">{rows.filter((r) => r.existingId).length}</span></div>
+        <div className="scroll" style={{ maxHeight: 380 }}><table className="tbl"><thead><tr><th><input type="checkbox" checked={rows.every((r) => r.pick)} onChange={(e) => setRows(rows.map((r) => ({ ...r, pick: e.target.checked })))} aria-label={L('الكل', 'All')} /></th><th>{L('الصنف', 'Item')}</th><th>{L('السعر', 'Price')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('الانتهاء', 'Expiry')}</th></tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}><td><input type="checkbox" checked={r.pick} onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, pick: e.target.checked } : x)))} aria-label={r.name} /></td><td>{r.name} <span className="small muted">{r.strength}</span>{r.existingId && <span className="pill">{L('موجود', 'exists')}</span>}</td><td>{r.price ? <Money v={r.price} /> : '—'}</td><td><span className="num">{r.qty || '—'}</span></td><td><span className="num small">{r.expiry || '—'}</span></td></tr>)}</tbody></table></div>
+        <div className="small muted">{L('الصنف الموجود ما بيتكرر: إذا السطر فيه كمية، بتنضاف دفعة جديدة على الصنف الموجود. راجع الأسعار والتواريخ، خصوصاً إذا الملف انقرأ بالذكاء الاصطناعي.', 'Existing items are not duplicated: a row with a quantity adds a new batch to it. Check prices and dates, especially when the AI read the file.')}</div>
+      </> : <div className="alert">{L('ما لقينا أصناف بالملف.', 'No items found in the file.')}</div>)}
+    </Modal>
+  );
+}

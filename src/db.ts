@@ -1,0 +1,446 @@
+import Dexie, { type EntityTable } from 'dexie';
+
+// =====================================================================================
+// Data model
+//
+// Sync-safe design (several devices can sell at the same time):
+//  * Stock is never "set": every change is an insert-only row in `moves` (batchId, delta).
+//    batches.qty is a CACHE = sum of its moves; recomputeCaches() rebuilds it after a sync.
+//  * Customer / supplier balances work the same way through insert-only `ledger` rows.
+//  * Every synced row carries updatedAt (ms) and _dirty (1 = not pushed yet). Hooks in
+//    sync.ts set them automatically; pages never touch them.
+// =====================================================================================
+
+export type PayMethod = 'cash' | 'shamcash' | 'syriatel' | 'mtn' | 'card' | 'debt';
+export type Role = 'owner' | 'pharmacist' | 'cashier';
+
+interface Synced { updatedAt?: number; _dirty?: number }
+
+export interface Item extends Synced {
+  id: string; name: string; nameEn?: string; generic?: string; company?: string; form?: string; strength?: string;
+  barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; shelf?: string; createdAt: number;
+  image?: string;   // photo: small data URL (camera/file) or a web address from an imported list
+  icon?: string;    // AI-made SVG icon (data URL), shown with an "AI" mark when there is no photo or it fails to load
+}
+export interface Batch extends Synced { id: string; itemId: string; qty: number /* cache */; expiry: string; cost: number; batchNo?: string; supplierId?: string; purchaseId?: string; createdAt: number; }
+export interface Move extends Synced { id: string; at: number; batchId: string; itemId: string; delta: number; ref: string; userId?: string; }
+export interface SaleLine { itemId: string; name: string; qty: number; price: number; cost: number; }
+export interface Sale extends Synced { id: string; no: string; at: number; lines: SaleLine[]; discount: number; total: number; paid: number; method: PayMethod; ref?: string; customerId?: string; prescriptionId?: string; returned?: boolean; returnedAt?: number; returnDevice?: string; note?: string; pointsUsed?: number; pointsEarned?: number; insurerId?: string; insurerShare?: number; userId?: string; device?: string; }
+export interface Refill { itemId?: string; name: string; everyDays: number; last?: string /* YYYY-MM-DD last bought */; remindedAt?: string; }
+export interface Customer extends Synced { id: string; name: string; phone?: string; notes?: string; allergies?: string; chronic?: string; balance: number /* cache: + = owes us */; points?: number /* cache: loyalty points */; discountPct?: number; refills?: Refill[]; createdAt: number; }
+export interface Supplier extends Synced { id: string; name: string; phone?: string; rep?: string; notes?: string; balance: number /* cache: + = we owe */; createdAt: number; }
+export interface Ledger extends Synced { id: string; at: number; partyId: string; party: 'customer' | 'supplier' | 'points' | 'insurer'; delta: number; ref: string; userId?: string; }
+export interface Payment extends Synced { id: string; at: number; customerId?: string; supplierId?: string; insurerId?: string; amount: number; method: PayMethod; note?: string; userId?: string; device?: string; }
+export interface Expense extends Synced { id: string; at: number; amount: number; reason: string; userId?: string; device: string; }
+export interface Offer extends Synced { id: string; name: string; type: 'bxgy' | 'pct'; itemIds: string[]; category?: string; buy?: number; free?: number; pct?: number; active: boolean; from?: string; to?: string; createdAt: number; }
+export interface Insurer extends Synced { id: string; name: string; phone?: string; coverPct: number; balance: number /* cache: + = they owe us */; notes?: string; createdAt: number; }
+export interface CountLine { itemId: string; name: string; expected: number; counted: number }
+export interface StockCount extends Synced { id: string; at: number; userId?: string; status: 'open' | 'applied'; lines: CountLine[]; appliedAt?: number; }
+export interface Feedback extends Synced { id: string; at: number; userId?: string; device?: string; route: string; kind: 'problem' | 'idea' | 'question'; text: string; image?: string; status: 'new' | 'sent'; }
+export interface DrugRef extends Synced { id: string; name: string; nameAr?: string; strength?: string; form?: string; barcode?: string; company?: string; generic?: string; price: number; pharmacistPrice?: number; source: string; updatedOn: string; }
+export interface Audit extends Synced { id: string; at: number; userId?: string; device: string; action: string; detail: string; }
+export interface Request extends Synced { id: string; at: number; name: string; itemId?: string; customerName?: string; phone?: string; qty?: number; status: 'open' | 'arrived' | 'done'; arrivedAt?: number; userId?: string; }
+export interface Shift extends Synced { id: string; device: string; userId?: string; openedAt: number; openingCash: number; closedAt?: number; closedBy?: string; counted?: number; expected?: number; notes?: string; }
+export interface RxLine { name: string; dose?: string; qty?: number; itemId?: string; }
+export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; }
+export interface PurchaseLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchNo?: string; }
+export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; image?: string; userId?: string; }
+export interface Adjust extends Synced { id: string; at: number; itemId: string; batchId?: string; delta: number; reason: string; userId?: string; }
+export interface User extends Synced { id: string; name: string; role: Role; pinHash: string; salt: string; active: boolean; createdAt: number; }
+export interface Shared extends Synced { key: string; value: unknown; } // settings shared by all devices
+export interface Setting { key: string; value: unknown; }                 // this device only
+export interface ChatAction { type: 'add_shortage' | 'add_to_cart'; name: string; itemId?: string; qty?: number; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
+export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
+export interface Tombstone { id: string; table: string; key: string; at: number; }
+
+export const db = new Dexie('pharmacy') as Dexie & {
+  items: EntityTable<Item, 'id'>; batches: EntityTable<Batch, 'id'>; moves: EntityTable<Move, 'id'>;
+  sales: EntityTable<Sale, 'id'>; customers: EntityTable<Customer, 'id'>; suppliers: EntityTable<Supplier, 'id'>;
+  ledger: EntityTable<Ledger, 'id'>; payments: EntityTable<Payment, 'id'>; prescriptions: EntityTable<Prescription, 'id'>;
+  purchases: EntityTable<Purchase, 'id'>; adjusts: EntityTable<Adjust, 'id'>; users: EntityTable<User, 'id'>;
+  shared: EntityTable<Shared, 'key'>; settings: EntityTable<Setting, 'key'>; chats: EntityTable<ChatMsg, 'id'>;
+  tombstones: EntityTable<Tombstone, 'id'>; expenses: EntityTable<Expense, 'id'>; shifts: EntityTable<Shift, 'id'>;
+  audit: EntityTable<Audit, 'id'>; requests: EntityTable<Request, 'id'>;
+  offers: EntityTable<Offer, 'id'>; insurers: EntityTable<Insurer, 'id'>; counts: EntityTable<StockCount, 'id'>;
+  feedback: EntityTable<Feedback, 'id'>;
+  drugref: EntityTable<DrugRef, 'id'>;
+};
+
+db.version(1).stores({
+  items: 'id, name, generic, barcode, category', batches: 'id, itemId, expiry', sales: 'id, no, at, customerId',
+  customers: 'id, name, phone', payments: 'id, at, customerId, supplierId', prescriptions: 'id, at, customerId, status',
+  suppliers: 'id, name', purchases: 'id, at, supplierId', adjusts: 'id, at, itemId', settings: 'key', chats: 'id, at, thread',
+});
+
+db.version(2).stores({
+  items: 'id, name, generic, barcode, category, _dirty',
+  batches: 'id, itemId, expiry, _dirty',
+  moves: 'id, at, batchId, itemId, _dirty',
+  sales: 'id, no, at, customerId, userId, _dirty',
+  customers: 'id, name, phone, _dirty',
+  suppliers: 'id, name, _dirty',
+  ledger: 'id, at, partyId, _dirty',
+  payments: 'id, at, customerId, supplierId, _dirty',
+  prescriptions: 'id, at, customerId, status, _dirty',
+  purchases: 'id, at, supplierId, _dirty',
+  adjusts: 'id, at, itemId, _dirty',
+  users: 'id, name, _dirty',
+  shared: 'key, _dirty',
+  settings: 'key',
+  chats: 'id, at, thread',
+  tombstones: 'id, table',
+}).upgrade(async (tx) => {
+  // v1 -> v2: turn stored quantities and balances into opening moves / ledger rows; invoice numbers become strings.
+  const now = Date.now();
+  await tx.table('batches').toCollection().each((b: Batch) => { if (b.qty) tx.table('moves').add({ id: uid(), at: now, batchId: b.id, itemId: b.itemId, delta: b.qty, ref: 'opening', _dirty: 1, updatedAt: now }); });
+  await tx.table('customers').toCollection().each((c: Customer) => { if (c.balance) tx.table('ledger').add({ id: uid(), at: now, partyId: c.id, party: 'customer', delta: c.balance, ref: 'opening', _dirty: 1, updatedAt: now }); });
+  await tx.table('suppliers').toCollection().each((s: Supplier) => { if (s.balance) tx.table('ledger').add({ id: uid(), at: now, partyId: s.id, party: 'supplier', delta: s.balance, ref: 'opening', _dirty: 1, updatedAt: now }); });
+  await tx.table('sales').toCollection().modify((s: Sale) => { s.no = String(s.no); });
+  for (const t of ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared']) await tx.table(t).toCollection().modify((r: Synced) => { r._dirty = 1; r.updatedAt = r.updatedAt || now; });
+});
+
+db.version(3).stores({
+  expenses: 'id, at, device, _dirty',
+  shifts: 'id, device, openedAt, _dirty',
+});
+db.version(4).stores({
+  audit: 'id, at, userId, action, _dirty',
+  requests: 'id, at, itemId, status, _dirty',
+});
+db.version(5).stores({
+  offers: 'id, active, _dirty',
+  insurers: 'id, name, _dirty',
+  counts: 'id, at, status, _dirty',
+});
+db.version(6).stores({ feedback: 'id, at, status, _dirty' });
+db.version(7).stores({ drugref: 'id, name, barcode, source, _dirty' });
+
+/** Tables copied between devices. chats, settings and tombstones stay on the device. */
+export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref'] as const;
+export type SyncTable = (typeof SYNC_TABLES)[number];
+
+export const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto && typeof crypto.randomUUID === 'function' && isSecureContext ? crypto.randomUUID() : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+
+// ---------- current user / device (set by auth.tsx and sync.ts) ----------
+let currentUserId: string | undefined;
+export const setCurrentUser = (id?: string) => { currentUserId = id; };
+export const getCurrentUser = () => currentUserId;
+export function deviceId() {
+  try { let d = localStorage.getItem('deviceId'); if (!d) { d = 'D' + Math.random().toString(36).slice(2, 7).toUpperCase(); localStorage.setItem('deviceId', d); } return d; } catch { return 'D0'; }
+}
+
+/** Owner's activity log: who did what (price changes, deletions, returns, discounts, adjustments, cash differences…). */
+/** Add a line to the shortages / order notebook (requests). Used by the Shortages page and by AI actions after the user confirms. */
+export async function addShortage(r: { name: string; itemId?: string; qty?: number; customerName?: string; phone?: string }) {
+  const name = r.name.trim();
+  const itemId = r.itemId || (await db.items.toArray()).find((i) => normName(i.name) === normName(name))?.id;
+  await db.requests.add({ id: uid(), at: Date.now(), name, itemId, customerName: r.customerName, phone: r.phone, qty: r.qty || 1, status: 'open', userId: currentUserId });
+  await audit('shortage', `${name} × ${r.qty || 1}`);
+}
+
+export async function audit(action: string, detail: string) {
+  try { await db.audit.add({ id: uid(), at: Date.now(), userId: currentUserId, device: deviceId(), action, detail }); } catch { /* never block the real action */ }
+}
+
+// ---------- low-level movers (always inside a transaction that includes their tables) ----------
+async function move(batch: Batch, delta: number, ref: string) {
+  await db.moves.add({ id: uid(), at: Date.now(), batchId: batch.id, itemId: batch.itemId, delta, ref, userId: currentUserId });
+  await db.batches.update(batch.id, { qty: (batch.qty || 0) + delta });
+}
+async function ledgerAdd(party: Ledger['party'], partyId: string, delta: number, ref: string) {
+  if (!delta) return;
+  await db.ledger.add({ id: uid(), at: Date.now(), partyId, party, delta, ref, userId: currentUserId });
+  if (party === 'points') { const c = await db.customers.get(partyId); if (c) await db.customers.update(partyId, { points: (c.points || 0) + delta }); return; }
+  const t = party === 'customer' ? db.customers : party === 'supplier' ? db.suppliers : db.insurers;
+  const p = await (t as typeof db.customers).get(partyId);
+  if (p) await (t as typeof db.customers).update(partyId, { balance: (p.balance || 0) + delta });
+}
+/** Create a batch with its opening move. */
+export async function addBatch(b: Omit<Batch, 'id' | 'createdAt' | 'qty'> & { qty: number }, ref: string) {
+  const batch: Batch = { ...b, id: uid(), qty: 0, createdAt: Date.now() };
+  await db.batches.add(batch);
+  await move(batch, b.qty, ref);
+  return batch;
+}
+
+// ---------- reads ----------
+export async function stockMap(): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  for (const b of await db.batches.toArray()) m.set(b.itemId, (m.get(b.itemId) || 0) + b.qty);
+  return m;
+}
+
+/** Rebuild batch quantities and balances from moves/ledger (after a sync pull, or to repair). */
+export async function recomputeCaches() {
+  await db.transaction('rw', [db.batches, db.moves, db.customers, db.suppliers, db.insurers, db.ledger], async () => {
+    const q = new Map<string, number>();
+    for (const m of await db.moves.toArray()) q.set(m.batchId, (q.get(m.batchId) || 0) + m.delta);
+    const bal = new Map<string, number>(), pts = new Map<string, number>();
+    for (const l of await db.ledger.toArray()) { const m = l.party === 'points' ? pts : bal; m.set(l.partyId, (m.get(l.partyId) || 0) + l.delta); }
+    for (const c of await db.customers.toArray()) { const v = pts.get(c.id) || 0; if (v !== (c.points || 0)) await db.customers.update(c.id, { points: v, __r: 1 } as Partial<Customer>); }
+    for (const i of await db.insurers.toArray()) { const v = bal.get(i.id) || 0; if (v !== i.balance) await db.insurers.update(i.id, { balance: v, __r: 1 } as Partial<Insurer>); }
+    // caches are written with the "remote" marker so they don't count as local edits to push
+    for (const b of await db.batches.toArray()) { const v = q.get(b.id) || 0; if (v !== b.qty) await db.batches.update(b.id, { qty: v, __r: 1 } as Partial<Batch>); }
+    for (const c of await db.customers.toArray()) { const v = bal.get(c.id) || 0; if (v !== c.balance) await db.customers.update(c.id, { balance: v, __r: 1 } as Partial<Customer>); }
+    for (const s of await db.suppliers.toArray()) { const v = bal.get(s.id) || 0; if (v !== s.balance) await db.suppliers.update(s.id, { balance: v, __r: 1 } as Partial<Supplier>); }
+  });
+}
+
+// ---------- business operations ----------
+/** Take qty from batches, earliest expiry first (FEFO), skipping expired ones unless nothing else is left. Returns average unit cost. */
+async function takeFEFO(itemId: string, qty: number, ref: string): Promise<number> {
+  const today = new Date().toISOString().slice(0, 10);
+  const all = (await db.batches.where('itemId').equals(itemId).toArray()).sort((a, b) => a.expiry.localeCompare(b.expiry));
+  const pos = all.filter((b) => b.qty > 0);
+  const order = [...pos.filter((b) => b.expiry >= today), ...pos.filter((b) => b.expiry < today)];
+  let left = qty, costSum = 0;
+  for (const b of order) {
+    if (left <= 0) break;
+    const take = Math.min(b.qty, left);
+    await move(b, -take, ref);
+    costSum += take * b.cost; left -= take;
+  }
+  if (left > 0) {
+    // Sold more than recorded: take it from the latest batch (goes negative) so the gap shows in the count.
+    const b = all[all.length - 1] || (await addBatch({ itemId, qty: 0, expiry: '9999-12-31', cost: 0, batchNo: 'NEG' }, ref));
+    const fresh = (await db.batches.get(b.id))!;
+    await move(fresh, -left, ref);
+    costSum += left * fresh.cost;
+  }
+  return qty ? costSum / qty : 0;
+}
+
+/** Invoice numbers: per-device prefix + counter, so two offline devices never clash (e.g. "A-105"). */
+async function nextSaleNo() {
+  const key = 'saleCounter';
+  const cur = Number((await db.settings.get(key))?.value || 0) + 1;
+  await db.settings.put({ key, value: cur });
+  const prefix = ((await db.settings.get('devicePrefix'))?.value as string) || deviceId().slice(1, 3);
+  return `${prefix}-${cur}`;
+}
+
+export async function commitSale(s: Omit<Sale, 'id' | 'no' | 'at' | 'userId' | 'device' | 'pointsEarned'>, loyalty?: { earnPer: number }): Promise<Sale> {
+  return db.transaction('rw', [db.sales, db.batches, db.moves, db.customers, db.insurers, db.ledger, db.prescriptions, db.settings], async () => {
+    const id = uid();
+    const lines: SaleLine[] = [];
+    for (const l of s.lines) lines.push({ ...l, cost: await takeFEFO(l.itemId, l.qty, 'sale:' + id) });
+    const earned = loyalty && s.customerId && loyalty.earnPer > 0 ? Math.floor(s.paid / loyalty.earnPer) : 0;
+    const sale: Sale = { ...s, lines, id, no: await nextSaleNo(), at: Date.now(), userId: currentUserId, device: deviceId(), pointsEarned: earned || undefined };
+    await db.sales.add(sale);
+    if (s.customerId && earned) await ledgerAdd('points', s.customerId, earned, 'sale:' + id);
+    if (s.customerId && s.pointsUsed) await ledgerAdd('points', s.customerId, -s.pointsUsed, 'redeem:' + id);
+    if (s.insurerId && s.insurerShare) await ledgerAdd('insurer', s.insurerId, s.insurerShare, 'sale:' + id);
+    if (sale.customerId) {
+      await ledgerAdd('customer', sale.customerId, sale.total - sale.paid - (sale.insurerShare || 0), 'sale:' + id);
+      // chronic medicines: remember when the customer last bought each one
+      const c = await db.customers.get(sale.customerId);
+      if (c?.refills?.length) {
+        const day = localDay();
+        const ids = new Set(lines.map((l) => l.itemId));
+        const refills = c.refills.map((r) => (r.itemId && ids.has(r.itemId) ? { ...r, last: day, remindedAt: undefined } : r));
+        if (JSON.stringify(refills) !== JSON.stringify(c.refills)) await db.customers.update(c.id, { refills });
+      }
+    }
+    if (sale.prescriptionId) await db.prescriptions.update(sale.prescriptionId, { status: 'dispensed' });
+    return sale;
+  }).then(async (sale) => { if (sale.discount > 0) await audit('discount', `#${sale.no} · ${sale.discount}`); return sale; });
+}
+
+export async function returnSale(id: string) {
+  return db.transaction('rw', [db.sales, db.batches, db.moves, db.customers, db.insurers, db.ledger], async () => {
+    const s = await db.sales.get(id);
+    if (!s || s.returned) return;
+    if (s.customerId && s.pointsEarned) await ledgerAdd('points', s.customerId, -s.pointsEarned, 'return:' + id);
+    if (s.customerId && s.pointsUsed) await ledgerAdd('points', s.customerId, s.pointsUsed, 'return:' + id);
+    if (s.insurerId && s.insurerShare) await ledgerAdd('insurer', s.insurerId, -s.insurerShare, 'return:' + id);
+    for (const l of s.lines) {
+      // put it back into the batch with the latest expiry of that item, or a new batch
+      const bs = (await db.batches.where('itemId').equals(l.itemId).toArray()).sort((a, b) => b.expiry.localeCompare(a.expiry));
+      if (bs[0]) await move(bs[0], l.qty, 'return:' + id);
+      else await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: '9999-12-31', batchNo: 'RET-' + s.no }, 'return:' + id);
+    }
+    if (s.customerId) await ledgerAdd('customer', s.customerId, -(s.total - s.paid - (s.insurerShare || 0)), 'return:' + id);
+    await db.sales.update(id, { returned: true, returnedAt: Date.now(), returnDevice: deviceId() });
+  }).then(async () => { const s = await db.sales.get(id); if (s) await audit('return', `#${s.no} · ${s.total}`); });
+}
+
+export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId'>) {
+  return db.transaction('rw', [db.purchases, db.batches, db.moves, db.suppliers, db.ledger, db.requests], async () => {
+    const pur: Purchase = { ...p, id: uid(), at: Date.now(), userId: currentUserId };
+    await db.purchases.add(pur);
+    for (const l of p.lines) await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo, supplierId: p.supplierId, purchaseId: pur.id }, 'purchase:' + pur.id);
+    if (p.supplierId) await ledgerAdd('supplier', p.supplierId, p.total - p.paid, 'purchase:' + pur.id);
+    // shortages book: customer requests for these items have arrived
+    const ids = new Set(p.lines.map((l) => l.itemId)); const names = p.lines.map((l) => normName(l.name));
+    for (const r of await db.requests.where('status').equals('open').toArray())
+      if ((r.itemId && ids.has(r.itemId)) || names.some((n) => n && (n.includes(normName(r.name)) || normName(r.name).includes(n)))) await db.requests.update(r.id, { status: 'arrived', arrivedAt: Date.now() });
+    return pur;
+  });
+}
+
+export async function recordPayment(p: Omit<Payment, 'id' | 'at' | 'userId'>) {
+  return db.transaction('rw', [db.payments, db.customers, db.suppliers, db.insurers, db.ledger], async () => {
+    const id = uid();
+    await db.payments.add({ ...p, id, at: Date.now(), userId: currentUserId, device: deviceId() });
+    if (p.customerId) await ledgerAdd('customer', p.customerId, -p.amount, 'payment:' + id);
+    if (p.supplierId) await ledgerAdd('supplier', p.supplierId, -p.amount, 'payment:' + id);
+    if (p.insurerId) await ledgerAdd('insurer', p.insurerId, -p.amount, 'payment:' + id);
+  });
+}
+
+export async function adjustStock(itemId: string, delta: number, reason: string) {
+  audit('adjust', `${(await db.items.get(itemId))?.name || itemId}: ${delta > 0 ? '+' : ''}${delta} (${reason})`);
+  return db.transaction('rw', [db.batches, db.moves, db.adjusts], async () => {
+    const id = uid();
+    if (delta > 0) {
+      const bs = (await db.batches.where('itemId').equals(itemId).toArray()).sort((a, b) => b.expiry.localeCompare(a.expiry));
+      if (bs[0]) await move(bs[0], delta, 'adjust:' + id);
+      else await addBatch({ itemId, qty: delta, expiry: '9999-12-31', cost: 0, batchNo: 'ADJ' }, 'adjust:' + id);
+    } else if (delta < 0) await takeFEFO(itemId, -delta, 'adjust:' + id);
+    await db.adjusts.add({ id, at: Date.now(), itemId, delta, reason, userId: currentUserId });
+  });
+}
+
+/** Write off every expired unit of an item. */
+export async function disposeExpired(itemId: string) {
+  audit('dispose', (await db.items.get(itemId))?.name || itemId);
+  const today = new Date().toISOString().slice(0, 10);
+  return db.transaction('rw', [db.batches, db.moves, db.adjusts], async () => {
+    for (const b of await db.batches.where('itemId').equals(itemId).toArray()) {
+      if (b.qty > 0 && b.expiry < today) {
+        const id = uid();
+        await move(b, -b.qty, 'expired:' + id);
+        await db.adjusts.add({ id, at: Date.now(), itemId, batchId: b.id, delta: -b.qty, reason: 'expired', userId: currentUserId });
+      }
+    }
+  });
+}
+
+/** Delete a customer/supplier/item and everything that only makes sense with it. */
+export async function deleteItem(id: string) {
+  audit('delete-item', (await db.items.get(id))?.name || id);
+  await db.transaction('rw', [db.items, db.batches, db.moves], async () => {
+    await db.moves.where('itemId').equals(id).delete();
+    await db.batches.where('itemId').equals(id).delete();
+    await db.items.delete(id);
+  });
+}
+
+// ---------- offers ----------
+/** Discount from active offers for a cart. bxgy: every (buy+free) units, `free` are free. pct: percentage off listed items or a category. */
+export function offerDiscounts(lines: { itemId: string; qty: number; price: number; category?: string }[], offers: Offer[], day: string) {
+  const out: { offer: Offer; itemId: string; amount: number }[] = [];
+  for (const o of offers) {
+    if (!o.active || (o.from && day < o.from) || (o.to && day > o.to)) continue;
+    for (const l of lines) {
+      const hit = o.itemIds.includes(l.itemId) || (!!o.category && o.category === l.category);
+      if (!hit) continue;
+      let amount = 0;
+      if (o.type === 'bxgy' && o.buy && o.free) amount = Math.floor(l.qty / (o.buy + o.free)) * o.free * l.price;
+      if (o.type === 'pct' && o.pct) amount = (l.qty * l.price * o.pct) / 100;
+      if (amount > 0) out.push({ offer: o, itemId: l.itemId, amount: Math.round(amount * 100) / 100 });
+    }
+  }
+  // one offer per line: keep the best
+  const best = new Map<string, { offer: Offer; itemId: string; amount: number }>();
+  for (const d of out) if (!best.has(d.itemId) || best.get(d.itemId)!.amount < d.amount) best.set(d.itemId, d);
+  return [...best.values()];
+}
+
+/** Apply an official price list: rows already matched to items. */
+export async function applyPriceList(rows: { itemId: string; official: number; setPrice: boolean }[]) {
+  await db.transaction('rw', db.items, async () => {
+    for (const r of rows) await db.items.update(r.itemId, r.setPrice ? { officialPrice: r.official, price: r.official } : { officialPrice: r.official });
+  });
+  await audit('price-import', `${rows.length} items, ${rows.filter((r) => r.setPrice).length} prices changed`);
+}
+
+// ---------- drug reference (every price list ever imported) ----------
+const refKey = (r: { barcode?: string; name: string; strength?: string }) => r.barcode ? 'b' + r.barcode : 'n' + normName(r.name + ' ' + (r.strength || '')).replace(/\s+/g, '_').slice(0, 90);
+/** Save price-list rows into the drug reference (newer list wins for the same barcode / name+strength). */
+export async function saveDrugRefs(rows: { name: string; nameAr?: string; strength?: string; form?: string; barcode?: string; company?: string; generic?: string; price: number; pharmacistPrice?: number }[], source: string) {
+  const day = localDay();
+  const out = new Map<string, DrugRef>();
+  for (const r of rows) if (r.name && r.price) { const id = refKey(r); out.set(id, { ...r, id, source, updatedOn: day }); }
+  await db.drugref.bulkPut([...out.values()]);
+  return out.size;
+}
+
+// ---------- stock count ----------
+export async function applyCount(c: StockCount) {
+  // counted = -1 means "not counted": those items are left alone
+  const counted = c.lines.filter((l) => l.counted >= 0);
+  const diffs = counted.filter((l) => l.counted !== l.expected);
+  for (const l of diffs) await adjustStock(l.itemId, l.counted - l.expected, 'count');
+  await db.counts.update(c.id, { status: 'applied', appliedAt: Date.now() });
+  await audit('count', `${counted.length} items counted, ${diffs.length} differences`);
+}
+
+// ---------- cash drawer ----------
+const normName = (s: string) => (s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+export async function openShift(openingCash: number) {
+  const s: Shift = { id: uid(), device: deviceId(), userId: currentUserId, openedAt: Date.now(), openingCash };
+  await db.shifts.add(s);
+  return s;
+}
+export async function currentShift() {
+  return (await db.shifts.where('device').equals(deviceId()).toArray()).find((s) => !s.closedAt);
+}
+export async function addExpense(amount: number, reason: string) {
+  await db.expenses.add({ id: uid(), at: Date.now(), amount, reason, userId: currentUserId, device: deviceId() });
+}
+export interface ShiftSummary { opening: number; cashSales: number; walletSales: Record<string, number>; debtSales: number; refunds: number; collections: number; supplierPaid: number; expenses: number; expected: number; count: number }
+/** Cash that should be in this device's drawer: opening + cash sales + cash collections − cash refunds − cash paid out. */
+export async function shiftSummary(s: Shift): Promise<ShiftSummary> {
+  const end = s.closedAt || Date.now();
+  const inRange = (t?: number) => !!t && t >= s.openedAt && t <= end;
+  const [sales, pays, exps] = await Promise.all([
+    db.sales.where('at').between(s.openedAt - 864e5 * 30, end, true, true).toArray(),
+    db.payments.where('at').between(s.openedAt, end, true, true).toArray(),
+    db.expenses.where('at').between(s.openedAt, end, true, true).toArray(),
+  ]);
+  const mine = sales.filter((x) => x.device === s.device && inRange(x.at));
+  const r: ShiftSummary = { opening: s.openingCash, cashSales: 0, walletSales: {}, debtSales: 0, refunds: 0, collections: 0, supplierPaid: 0, expenses: 0, expected: 0, count: mine.length };
+  for (const x of mine) {
+    if (x.method === 'cash') r.cashSales += x.paid;
+    else if (x.method !== 'debt') r.walletSales[x.method] = (r.walletSales[x.method] || 0) + x.paid;
+    r.debtSales += x.total - x.paid - (x.insurerShare || 0);
+  }
+  // refunds paid back in cash from this drawer (the sale may be older than the shift)
+  for (const x of sales) if (x.returned && x.returnDevice === s.device && inRange(x.returnedAt) && x.method === 'cash') r.refunds += x.paid;
+  for (const p of pays) if (p.device === s.device && p.method === 'cash') { if (p.customerId) r.collections += p.amount; if (p.supplierId) r.supplierPaid += p.amount; }
+  for (const e of exps) if (e.device === s.device) r.expenses += e.amount;
+  r.expected = r.opening + r.cashSales + r.collections - r.refunds - r.supplierPaid - r.expenses;
+  return r;
+}
+export async function closeShift(s: Shift, counted: number, notes: string) {
+  const sum = await shiftSummary(s);
+  if (Math.abs(counted - sum.expected) >= 0.01) audit('cash-diff', `${s.device}: ${counted - sum.expected}${notes ? ' · ' + notes : ''}`);
+  await db.shifts.update(s.id, { closedAt: Date.now(), closedBy: currentUserId, counted, expected: sum.expected, notes });
+}
+
+// ---------- backup ----------
+const BACKUP_TABLES = [...SYNC_TABLES, 'settings', 'chats'] as const;
+export async function exportAll() {
+  const out: Record<string, unknown[]> = {};
+  for (const t of BACKUP_TABLES) out[t] = await db.table(t).toArray();
+  return { app: 'pharmacy', version: 2, exportedAt: new Date().toISOString(), data: out };
+}
+export async function importAll(json: { version?: number; data: Record<string, unknown[]> }) {
+  if ((json.version || 1) < 2) throw new Error('Backup from version 1: open it in the old version first, or ask for a converter.');
+  await db.transaction('rw', BACKUP_TABLES.map((t) => db.table(t)), async () => {
+    for (const t of BACKUP_TABLES) {
+      await db.table(t).clear();
+      const rows = (json.data[t] || []).map((r) => (SYNC_TABLES.includes(t as SyncTable) ? { ...(r as object), _dirty: 1 } : r));
+      if (rows.length) await db.table(t).bulkAdd(rows);
+    }
+  });
+}
+export async function wipeData() {
+  await db.transaction('rw', [...SYNC_TABLES.filter((t) => t !== 'users' && t !== 'shared'), 'chats', 'tombstones'].map((t) => db.table(t)), async () => {
+    for (const t of SYNC_TABLES) if (t !== 'users' && t !== 'shared') await db.table(t).clear();
+    await db.table('chats').clear();
+  });
+}

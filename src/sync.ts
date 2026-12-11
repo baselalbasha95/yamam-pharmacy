@@ -1,0 +1,184 @@
+// Sync between devices through a PocketBase server running on the pharmacy PC (or anywhere).
+// - Hooks stamp every local write with updatedAt + _dirty=1, and record deletions as tombstones.
+// - push(): sends dirty rows and tombstones; pull(): fetches rows changed on the server since the last pull.
+// - Conflicts: last writer wins per row (by updatedAt). Stock and balances can't conflict because
+//   they are rebuilt from insert-only `moves` / `ledger` rows (see db.ts).
+import { db, SYNC_TABLES, deviceId, recomputeCaches, type SyncTable } from './db';
+
+export interface SyncConfig { enabled: boolean; url: string; key: string; intervalSec: number }
+export interface SyncState { status: 'off' | 'idle' | 'syncing' | 'error' | 'offline'; lastOk?: number; error?: string; pending?: number }
+
+const R = '__r'; // marker on writes that come from the server (or cache rebuilds): don't stamp, don't mark dirty
+const remoteDeletes = new Set<string>();
+
+// ---------- change tracking ----------
+export function installHooks() {
+  for (const t of SYNC_TABLES) {
+    const table = db.table(t);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    table.hook('creating', (_pk: unknown, obj: any) => {
+      if (obj[R]) { delete obj[R]; return; }
+      obj.updatedAt = Date.now(); obj._dirty = 1;
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    table.hook('updating', (mods: any) => {
+      if (mods[R]) return { [R]: undefined };
+      return { updatedAt: Date.now(), _dirty: 1 };
+    });
+    table.hook('deleting', function (pk) {
+      const k = `${t}:${pk}`;
+      if (remoteDeletes.has(k)) { remoteDeletes.delete(k); return; }
+      this.onsuccess = () => { setTimeout(() => db.tombstones.put({ id: k, table: t, key: String(pk), at: Date.now() }), 0); };
+    });
+  }
+}
+
+// ---------- config & state ----------
+export async function getConfig(): Promise<SyncConfig> {
+  const v = (await db.settings.get('sync'))?.value as Partial<SyncConfig> | undefined;
+  return { enabled: false, url: '', key: '', intervalSec: 20, ...v };
+}
+export async function saveConfig(c: SyncConfig) { await db.settings.put({ key: 'sync', value: c }); restart(); }
+
+let state: SyncState = { status: 'off' };
+const listeners = new Set<(s: SyncState) => void>();
+export const onSyncState = (f: (s: SyncState) => void) => { listeners.add(f); f(state); return () => { listeners.delete(f); }; };
+const setState = (p: Partial<SyncState>) => { state = { ...state, ...p }; listeners.forEach((f) => f(state)); };
+
+// ---------- server calls ----------
+async function pbId(table: string, key: string) {
+  // deterministic 15-char id [a-f0-9] from table+key (PocketBase ids are 15 chars a-z0-9)
+  const s = `${table}:${key}`;
+  if (globalThis.crypto?.subtle) {
+    const h = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s));
+    return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 15);
+  }
+  // plain-http LAN fallback: two 32-bit FNV-1a hashes
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < s.length; i++) { h1 = Math.imul(h1 ^ s.charCodeAt(i), 16777619); h2 = Math.imul(h2 ^ s.charCodeAt(i), 2246822519); }
+  return ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0')).slice(0, 15);
+}
+
+async function api(c: SyncConfig, path: string, init: RequestInit = {}) {
+  const res = await fetch(c.url.replace(/\/$/, '') + path, { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', 'X-Sync-Key': c.key, ...(init.headers || {}) } });
+  return res;
+}
+
+async function upsert(c: SyncConfig, table: string, key: string, data: unknown, updatedAt: number, deleted: boolean) {
+  const id = await pbId(table, key);
+  const body = { data, updatedAt, deleted, device: deviceId() };
+  let res = await api(c, `/api/collections/records/records/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+  if (res.status === 404) res = await api(c, '/api/collections/records/records', { method: 'POST', body: JSON.stringify({ id, table, key, ...body }) });
+  if (!res.ok) throw new Error(`Server ${res.status}: ${(await res.text()).slice(0, 160)}`);
+}
+
+async function pool<T>(xs: T[], n: number, f: (x: T) => Promise<void>) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, xs.length) }, async () => { while (i < xs.length) await f(xs[i++]); }));
+}
+
+// ---------- push / pull ----------
+async function push(c: SyncConfig) {
+  for (const t of SYNC_TABLES) {
+    const table = db.table(t);
+    const pk = table.schema.primKey.keyPath as string;
+    const rows = await table.where('_dirty').equals(1).toArray();
+    await pool(rows, 4, async (row: Record<string, unknown>) => {
+      const { _dirty, ...data } = row; void _dirty;
+      await upsert(c, t, String(row[pk]), data, Number(row.updatedAt) || Date.now(), false);
+      // mark clean only if nobody changed it meanwhile
+      await db.transaction('rw', table, async () => {
+        const cur = await table.get(row[pk] as string);
+        if (cur && cur.updatedAt === row.updatedAt) await table.update(row[pk] as string, { _dirty: 0, [R]: 1 });
+      });
+    });
+  }
+  const tombs = await db.tombstones.toArray();
+  await pool(tombs, 4, async (tb) => { await upsert(c, tb.table, tb.key, null, tb.at, true); await db.tombstones.delete(tb.id); });
+}
+
+interface PBRec { id: string; table: string; key: string; data: Record<string, unknown> | null; updatedAt: number; deleted: boolean; updated: string }
+
+async function pull(c: SyncConfig) {
+  let since = ((await db.settings.get('syncSince'))?.value as string) || '2000-01-01 00:00:00.000Z';
+  let changed = 0;
+  // ">=" plus the ids already seen at exactly `since`, so rows sharing a millisecond are never skipped
+  let seen = new Set<string>(((await db.settings.get('syncSeen'))?.value as string[]) || []);
+  for (;;) {
+    const q = new URLSearchParams({ filter: `updated >= '${since}'`, sort: 'updated,id', perPage: '500', skipTotal: '1' });
+    const res = await api(c, `/api/collections/records/records?${q}`);
+    if (!res.ok) throw new Error(`Server ${res.status}: ${(await res.text()).slice(0, 160)}`);
+    const all = ((await res.json()).items || []) as PBRec[];
+    const items = all.filter((r) => !(r.updated === since && seen.has(r.id)));
+    for (const r of items) {
+      if (!(SYNC_TABLES as readonly string[]).includes(r.table)) continue;
+      const table = db.table(r.table as SyncTable);
+      await db.transaction('rw', table, async () => {
+        const local = await table.get(r.key) as Record<string, unknown> | undefined;
+        if (local && local._dirty === 1 && Number(local.updatedAt) > r.updatedAt) return; // our newer edit wins; it will be pushed
+        if (r.deleted) { if (local) { remoteDeletes.add(`${r.table}:${r.key}`); await table.delete(r.key); changed++; } return; }
+        if (local && Number(local.updatedAt) === r.updatedAt && local._dirty !== 1) return; // already have it
+        await table.put({ ...(r.data || {}), updatedAt: r.updatedAt, _dirty: 0, [R]: 1 });
+        changed++;
+      });
+    }
+    if (all.length) {
+      const last = all[all.length - 1].updated;
+      if (last !== since) { since = last; seen = new Set(); }
+      all.filter((r) => r.updated === since).forEach((r) => seen.add(r.id));
+      await db.settings.bulkPut([{ key: 'syncSince', value: since }, { key: 'syncSeen', value: [...seen] }]);
+    }
+    if (all.length < 500 || !items.length) break;
+  }
+  if (changed) await recomputeCaches();
+  return changed;
+}
+
+let running = false;
+export async function syncNow(): Promise<void> {
+  const c = await getConfig();
+  if (!c.enabled || !c.url) { setState({ status: 'off' }); return; }
+  if (running) return;
+  if (!navigator.onLine && !/^(http:\/\/)?(localhost|127\.|192\.168\.|10\.|172\.)/.test(c.url)) { setState({ status: 'offline' }); return; }
+  running = true; setState({ status: 'syncing', error: undefined });
+  try {
+    await push(c);
+    await pull(c);
+    setState({ status: 'idle', lastOk: Date.now(), pending: await pendingCount() });
+  } catch (e) {
+    setState({ status: 'error', error: (e as Error).message, pending: await pendingCount() });
+  } finally { running = false; }
+}
+
+export async function pendingCount() {
+  let n = await db.tombstones.count();
+  for (const t of SYNC_TABLES) n += await db.table(t).where('_dirty').equals(1).count();
+  return n;
+}
+
+export async function testConnection(c: SyncConfig) {
+  const res = await api(c, '/api/collections/records/records?perPage=1&skipTotal=1');
+  if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 160)}`);
+  // a wrong key gives an empty list on read, so also try a write
+  await upsert(c, '_ping', deviceId(), { at: Date.now() }, Date.now(), false);
+  return true;
+}
+
+/** Forget the pull position so everything is downloaded again (e.g. a new device). */
+export async function resetPull() { await db.settings.bulkDelete(['syncSince', 'syncSeen']); }
+
+let timer: ReturnType<typeof setInterval> | undefined;
+export async function restart() {
+  if (timer) clearInterval(timer);
+  const c = await getConfig();
+  if (!c.enabled) { setState({ status: 'off' }); return; }
+  setState({ status: 'idle', pending: await pendingCount() });
+  syncNow();
+  timer = setInterval(syncNow, Math.max(5, c.intervalSec) * 1000);
+}
+
+export function startSync() {
+  restart();
+  window.addEventListener('online', () => syncNow());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+}

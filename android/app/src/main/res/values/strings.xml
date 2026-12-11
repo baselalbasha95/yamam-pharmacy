@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">صيدلية يمام الباشا</string>
+    <string name="title_activity_main">صيدلية يمام الباشا</string>
+    <string name="package_name">com.yamam.pharmacy</string>
+    <string name="custom_url_scheme">com.yamam.pharmacy</string>
+</resources>

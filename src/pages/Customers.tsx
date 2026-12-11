@@ -1,0 +1,86 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
+import { db, uid, recordPayment, type Customer, type PayMethod, type Sale, type Payment } from '../db';
+import { useSettings } from '../settings';
+import { Help } from '../components/Help';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel } from '../components/ui';
+import { fmtDate, matches, isTouch } from '../util';
+import { useAuth } from '../auth';
+import RefillsTab, { RefillEditor, dueRefills } from './Refills';
+import ShortagesTab from './Shortages';
+import { audit } from '../db';
+import { useNav } from '../App';
+
+/** Syrian mobile 09xxxxxxxx -> 9639xxxxxxxx for WhatsApp links */
+export const waNumber = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return d.startsWith('09') ? '963' + d.slice(1) : d.startsWith('00') ? d.slice(2) : d; };
+
+export default function Customers() {
+  const { L, s } = useSettings();
+  const { param } = useNav();
+  const [tab, setTab] = useState<'list' | 'refills' | 'shortages'>(param === 'refills' ? 'refills' : param === 'shortages' ? 'shortages' : 'list');
+  const arrived = useLiveQuery(() => db.requests.where('status').equals('arrived').count(), []) || 0;
+  const all = useLiveQuery(() => db.customers.toArray(), []) || [];
+  const dueN = dueRefills(all, s.refillDaysBefore).length;
+  const [q, setQ] = useState(''); const [onlyDebt, setOnlyDebt] = useState(false);
+  const [edit, setEdit] = useState<Customer | 'new' | null>(null);
+  const list = (useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || []).filter((c) => matches(q, c.name, c.phone) && (!onlyDebt || c.balance > 0));
+  const totalDebt = list.reduce((a, c) => a + Math.max(0, c.balance), 0);
+  return (
+    <>
+      <div className="head"><h1>{L('الزبائن والديون', 'Customers & debts')}<Help id="customers" /></h1><button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('زبون جديد', 'New customer')}</button></div>
+      <div className="tabs" data-tour="customers-tabs"><button className={'tab' + (tab === 'list' ? ' on' : '')} onClick={() => setTab('list')}>{L('الزبائن', 'Customers')}</button><button className={'tab' + (tab === 'refills' ? ' on' : '')} onClick={() => setTab('refills')}>{L('تذكير الأدوية المزمنة', 'Refill reminders')}{dueN > 0 && <> (<span className="num">{dueN}</span>)</>}</button><button className={'tab' + (tab === 'shortages' ? ' on' : '')} onClick={() => setTab('shortages')}>{L('النواقص المطلوبة', 'Requested shortages')}{arrived > 0 && <> (<span className="num">{arrived}</span>)</>}</button></div>
+      {tab === 'refills' ? <RefillsTab /> : tab === 'shortages' ? <ShortagesTab /> : <>
+      <div className="row"><input className="in" style={{ flex: 1 }} placeholder={L('بحث بالاسم أو الرقم', 'Search name or phone')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
+        <label className="check"><input type="checkbox" checked={onlyDebt} onChange={(e) => setOnlyDebt(e.target.checked)} />{L('اللي عليهم دين بس', 'Only with debt')}</label></div>
+      <div className="card spread"><span className="muted">{L('مجموع الديون', 'Total debts')}<Help id="customers.debt" /></span><span className="big"><Money v={totalDebt} /></span></div>
+      <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('الاسم', 'Name')}</th><th>{L('الهاتف', 'Phone')}</th><th>{L('أمراض مزمنة', 'Chronic')}</th><th>{L('الرصيد', 'Balance')}</th></tr></thead>
+        <tbody>{list.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td data-l={L('الاسم', 'Name')}><b>{c.name}</b></td><td data-l={L('الهاتف', 'Phone')}><span className="num">{c.phone}</span></td><td data-l={L('أمراض مزمنة', 'Chronic')} className="muted">{c.chronic}</td><td data-l={L('الرصيد', 'Balance')}>{c.balance > 0 ? <span className="pill r"><Money v={c.balance} /></span> : <span className="pill g">{L('ما عليه شي', 'Clear')}</span>}</td></tr>)}</tbody></table>
+        {!list.length && <Empty>{L('ما في زبائن', 'No customers')}</Empty>}</div>
+      </>}
+      {edit && <CustomerModal c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+    </>
+  );
+}
+
+function CustomerModal({ c, onClose }: { c: Customer | null; onClose: () => void }) {
+  const { L, s, money } = useSettings();
+  const [x, setX] = useState<Customer>(c || { id: uid(), name: '', balance: 0, createdAt: Date.now() });
+  const [amt, setAmt] = useState(''); const [m, setM] = useState<PayMethod>('cash');
+  const live = useLiveQuery(() => (c ? db.customers.get(c.id) : undefined), [c?.id]);
+  const sales = useLiveQuery(() => (c ? db.sales.where('customerId').equals(c.id).reverse().sortBy('at') : Promise.resolve([] as Sale[])), [c?.id]) || [];
+  const pays = useLiveQuery(() => (c ? db.payments.where('customerId').equals(c.id).toArray() : Promise.resolve([] as Payment[])), [c?.id]) || [];
+  const { can } = useAuth();
+  const set = (p: Partial<Customer>) => setX({ ...x, ...p });
+  const balance = live?.balance ?? x.balance;
+  async function save() { if (!x.name.trim()) return; await db.customers.put({ ...x, balance, points: live?.points ?? x.points, refills: live?.refills ?? x.refills }); onClose(); }
+  async function pay() { const a = Number(amt); if (!a || !c) return; await recordPayment({ customerId: c.id, amount: a, method: m === 'debt' ? 'cash' : m }); setAmt(''); }
+  const reminder = encodeURIComponent(L(`مرحباً ${x.name}، تذكير لطيف من ${s.pharmacyName}: الرصيد المتبقي ${money(balance)}. شكراً لك.`, `Hello ${x.name}, a friendly reminder from ${s.pharmacyName}: your balance is ${money(balance)}. Thank you.`));
+  return (
+    <Modal title={c ? x.name : L('زبون جديد', 'New customer')} onClose={onClose} footer={<>{c && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف الزبون؟', 'Delete customer?'))) { await db.customers.delete(x.id); audit('delete-customer', x.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
+      <div className="form">
+        <Field label={L('الاسم', 'Name')}><input className="in" value={x.name} onChange={(e) => set({ name: e.target.value })} autoFocus={!c && !isTouch} /></Field>
+        <Field label={L('الهاتف', 'Phone')}><input className="in" dir="ltr" inputMode="tel" value={x.phone || ''} onChange={(e) => set({ phone: e.target.value })} /></Field>
+        <Field label={L('أمراض مزمنة', 'Chronic conditions')}><input className="in" value={x.chronic || ''} onChange={(e) => set({ chronic: e.target.value })} /></Field>
+        <Field label={L('تحسس من أدوية', 'Drug allergies')}><input className="in" value={x.allergies || ''} onChange={(e) => set({ allergies: e.target.value })} /></Field>
+        {can('discount') && <Field label={L('خصم دائم % (كبار السن، أمراض مزمنة…)', 'Permanent discount % (elderly, chronic…)')}><input className="in" inputMode="decimal" value={x.discountPct || ''} onChange={(e) => set({ discountPct: Number(e.target.value) || undefined })} /></Field>}
+        <Field label={L('ملاحظات', 'Notes')} wide><textarea className="in" value={x.notes || ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
+      </div>
+      {c && s.loyalty.enabled && <div className="card spread"><span>{L('نقاط الولاء', 'Loyalty points')}</span><span><b className="num">{live?.points || 0}</b> = <Money v={(live?.points || 0) * s.loyalty.pointValue} /></span></div>}
+      {c && <>
+        <RefillEditor c={c} />
+        <div className="card spread"><span>{L('الرصيد عليه', 'Balance owed')}</span><span className="big"><Money v={balance} /></span></div>
+        {balance > 0 && x.phone && <a className="btn" href={`https://wa.me/${waNumber(x.phone)}?text=${reminder}`} target="_blank" rel="noreferrer">{L('تذكير بالدين على واتساب', 'Send WhatsApp reminder')}</a>}
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <Field label={L('استلام دفعة', 'Receive payment')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ width: 160 }} /></Field>
+          <Field label={L('الطريقة', 'Method')}><select className="in" value={m} onChange={(e) => setM(e.target.value as PayMethod)}>{PAY_METHODS.filter((p) => p !== 'debt').map((p) => <option key={p} value={p}>{payLabel(p, L)}</option>)}</select></Field>
+          <button className="btn pri" onClick={pay}>{L('سجّل', 'Record')}</button>
+        </div>
+        <h3>{L('السجل', 'History')}</h3>
+        <table className="tbl"><tbody>
+          {[...sales.map((x) => ({ at: x.at, t: `${L('فاتورة', 'Invoice')} #${x.no}: ${x.lines.map((l) => l.name).join('، ')}`, v: x.total, owe: x.total - x.paid })), ...pays.map((p) => ({ at: p.at, t: L('دفعة', 'Payment') + ' · ' + payLabel(p.method, L), v: -p.amount, owe: -p.amount }))].sort((a, b) => b.at - a.at).slice(0, 40).map((r, i) => (
+            <tr key={i}><td><span className="num small">{fmtDate(r.at)}</span></td><td>{r.t}</td><td>{r.owe !== 0 && <span className={'pill ' + (r.owe > 0 ? 'r' : 'g')}><Money v={Math.abs(r.owe)} /></span>}</td></tr>))}
+        </tbody></table>
+      </>}
+    </Modal>
+  );
+}

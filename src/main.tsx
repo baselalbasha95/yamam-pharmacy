@@ -1,0 +1,43 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import './styles.css';
+import App from './App';
+import { SettingsProvider } from './settings';
+import Dexie from 'dexie';
+import { db } from './db';
+import { installHooks, startSync } from './sync';
+import { DEMO, demoResetIfNeeded } from './demo';
+import { loadSample } from './seed';
+import { AuthGate } from './auth';
+import './install'; // start listening for the browser's install offer as early as possible
+import { watchViewport } from './viewport';
+import { applyFx, startTilt, startRipple, startReveal, watchTopbar } from './fx';
+watchViewport();
+applyFx('auto'); // until settings load
+startTilt(); startRipple(); startReveal(); watchTopbar();
+
+// Ask the browser to keep the local database even when storage is low.
+navigator.storage?.persist?.().catch(() => {});
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && import.meta.env.PROD) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+import Store, { readStoreLink } from './pages/Store';
+
+// customer page: everything is inside the link, so it opens without login, data or server
+const storeCard = readStoreLink();
+if (storeCard) {
+  createRoot(document.getElementById('root')!).render(<StrictMode><Store card={storeCard} /></StrictMode>);
+} else (async () => {
+  // demo builds: wipe the device once per reset id, then load sample data on a fresh device
+  await demoResetIfNeeded(async () => { db.close(); await Dexie.delete('pharmacy'); await db.open(); });
+  installHooks();
+  if (DEMO && (await db.items.count()) === 0 && !(await db.settings.get('sampleLoaded'))) { await loadSample(); await db.settings.put({ key: 'sampleLoaded', value: true }); }
+  createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <SettingsProvider><AuthGate><App /></AuthGate></SettingsProvider>
+  </StrictMode>,
+  );
+  startSync();
+})();

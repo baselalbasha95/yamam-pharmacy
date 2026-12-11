@@ -19,10 +19,24 @@ export function Help({ id }: { id: string }) {
   );
 }
 
+const shown = (e: HTMLElement) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.tour'); // fixed elements have no offsetParent
+const label = (e: HTMLElement) => ((e.getAttribute('aria-label') || '') + ' ' + (e.innerText || '')).replace(/\s+/g, ' ');
+/** The element a step points at: first visible match of sel, narrowed by its text when given. */
+function findStep(step: NewsStep): HTMLElement | undefined {
+  if (!step.sel) return undefined;
+  return [...document.querySelectorAll<HTMLElement>(step.sel)].find((e) => shown(e) && (!step.text || label(e).includes(step.text)));
+}
+/** Open the tab whose label contains `text` (page tours use it to show what is inside each tab). */
+function clickTab(text: string) {
+  const b = [...document.querySelectorAll<HTMLElement>('.main .tabs button, .main .tab')].find((e) => shown(e) && label(e).includes(text));
+  if (b && !b.classList.contains('on')) b.click();
+}
+
 /** Guided tour: highlights one element per step and explains it. Steps without a visible element show a centred card. */
-export function Tour({ go, onClose, steps }: { go: (r: string) => void; onClose: () => void; steps?: NewsStep[] }) {
+export function Tour({ go, onClose, steps, skipMissing }: { go: (r: string) => void; onClose: () => void; steps?: NewsStep[]; skipMissing?: boolean }) {
   const { L, s } = useSettings();
   const [i, setI] = useState(0);
+  const dir = useRef(1); // which way to skip a missing element
   const [rect, setRect] = useState<DOMRect | null>(null);
   const list: NewsStep[] = steps || TOUR;
   const step = list[i];
@@ -33,14 +47,17 @@ export function Tour({ go, onClose, steps }: { go: (r: string) => void; onClose:
   useLayoutEffect(() => {
     let alive = true;
     const find = () => {
-      const el = !step.sel ? undefined : [...document.querySelectorAll<HTMLElement>(step.sel)].find((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'); // fixed elements have no offsetParent
+      const el = findStep(step);
       if (!alive) return;
-      if (el) { el.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); setRect(el.getBoundingClientRect()); } else setRect(null);
+      if (el) { el.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); setRect(el.getBoundingClientRect()); }
+      else if (skipMissing && step.sel) { const n = i + dir.current; if (n < 0 || n >= list.length) onClose(); else setI(n); } // not on this screen / role: skip
+      else setRect(null);
     };
-    const t = setTimeout(find, 350);
+    if (step.click) clickTab(step.click);
+    const t = setTimeout(find, step.click ? 500 : 350);
     window.addEventListener('resize', find);
     return () => { alive = false; clearTimeout(t); window.removeEventListener('resize', find); };
-  }, [i, step.sel]);
+  }, [i, step.sel, step.text]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
 
   const pad = 6;
@@ -66,8 +83,8 @@ export function Tour({ go, onClose, steps }: { go: (r: string) => void; onClose:
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <button className="btn sm ghost" onClick={onClose}>{L('إنهاء الجولة', 'End tour')}</button>
           <div className="row" style={{ gap: 6 }}>
-            {i > 0 && <button className="btn sm" onClick={() => setI(i - 1)}>{L('السابق', 'Back')}</button>}
-            <button className="btn sm pri" onClick={() => (last ? onClose() : setI(i + 1))}>{last ? L('خلصنا', 'Finish') : L('التالي', 'Next')}</button>
+            {i > 0 && <button className="btn sm" onClick={() => { dir.current = -1; setI(i - 1); }}>{L('السابق', 'Back')}</button>}
+            <button className="btn sm pri" onClick={() => { dir.current = 1; if (last) onClose(); else setI(i + 1); }}>{last ? L('خلصنا', 'Finish') : L('التالي', 'Next')}</button>
           </div>
         </div>
       </div>

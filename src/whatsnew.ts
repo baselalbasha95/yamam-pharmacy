@@ -3,7 +3,8 @@
 // with steps that point at the changed element (data-tour / CSS selector) or a centred card when there is nothing to point at.
 // Steps can use an existing HELP topic, or their own title/body.
 export type T = [string, string];
-export interface NewsStep { sel?: string; route?: string; topic?: string; t?: T; b?: T }
+/** text: pick the element (matching sel) whose text or aria-label contains this. click: first open the tab whose label contains this. */
+export interface NewsStep { sel?: string; text?: string; click?: string; route?: string; topic?: string; t?: T; b?: T }
 export interface News { id: string; steps: NewsStep[] }
 
 /** How test notes work. Shown in the 2026-12-11d news AND right after the first-run tour, so every tester sees it once. */
@@ -15,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-11e', steps: [
+    { sel: '[data-tour="page-tour"]', route: 'home', topic: 'pagetour' },
+  ] },
   { id: '2026-12-11d', steps: [
     { t: ['شو الجديد', "What's new"], b: ['صار في تحديث. أهم شي فيه: ملاحظاتك صارت توصل وتنعمل لحالها. رح فرجيكي كيف.', 'The app was updated. Most important: your notes now reach the developer and get applied by themselves. Here is how.'] },
     ...NOTES_TOUR,

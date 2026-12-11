@@ -20,6 +20,7 @@ import FeedbackPage, { FeedbackFab, NoteModal } from './pages/Feedback';
 import Guide from './pages/Guide';
 import { startFeedbackSync } from './feedbackRemote';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { PAGE_TOURS } from './pageTours';
 import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 
@@ -43,6 +44,7 @@ export default function App() {
   const [tour, setTour] = useState(false);
   const [note, setNote] = useState(false);
   const [news, setNews] = useState<NewsStep[] | null>(null);
+  const [pageTour, setPageTour] = useState(false);
   useEffect(() => { startFeedbackSync(); }, []);
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone).toArray(), []) || [];
   useEffect(() => {
@@ -105,6 +107,7 @@ export default function App() {
             </div>
             <div className="topbar-end" data-tour="topbar">
               {sync.status !== 'off' && <button className="topbar-chip" onClick={() => syncNow()} title={sync.error || syncText}><span style={{ width: 8, height: 8, borderRadius: 4, background: syncDot }} /><span className="hide-sm">{syncText}</span></button>}
+              {PAGE_TOURS[route] && <button className="topbar-icon" data-tour="page-tour" onClick={() => setPageTour(true)} aria-label={L('جولة على هالصفحة', 'Tour of this page')} title={L('جولة على هالصفحة', 'Tour of this page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg></button>}
               {s.feedbackButton && route !== 'feedback' && <button className="topbar-icon only-sm" data-tour="topbar-note" onClick={() => setNote(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')} title={L('ملاحظة', 'Note')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg></button>}
               {route !== 'pos' && <button className="btn sm pri topbar-sell" onClick={() => go('pos')}><Icon n="cart" /><span className="hide-sm">{L('بيع', 'Sell')}</span></button>}
               <span className="topbar-user" title={user.name}>{user.name.trim().charAt(0)}</span>
@@ -121,6 +124,7 @@ export default function App() {
         {note && <NoteModal route={route} onClose={() => setNote(false)} onList={() => { setNote(false); go('feedback'); }} />}
         {tour && <Tour go={(r) => go(r as Route)} onClose={endTour} />}
         {!tour && news && <Tour go={(r) => go(r as Route)} onClose={endNews} steps={news} />}
+        {pageTour && !tour && !news && <Tour key={route} go={() => {}} onClose={() => setPageTour(false)} steps={PAGE_TOURS[route]} skipMissing />}
         {more && (
           <Modal title={L('المزيد', 'More')} onClose={() => setMore(false)}>
             <div className="col">{items.filter((i) => !mobile.includes(i.r)).map((i) => <button key={i.r} className={'nav' + (route === i.r ? ' on' : '')} onClick={() => go(i.r)}><Icon n={i.icon} />{i.label}</button>)}<button className="nav" onClick={() => { setMore(false); setTour(true); }}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button><UserBox /></div>

@@ -632,3 +632,19 @@ html[data-fx=on] .callbar{-webkit-backdrop-filter:blur(5px) saturate(1.2);backdr
 .modal .btn,.photo-pick .btn{white-space:normal;text-align:center;line-height:1.35}
 .photo-pick{flex-wrap:wrap}
 .photo-pick .btn{flex:1 1 140px}
+
+/* ===== printing the receipt: always white paper, black ink, at the top of the page =====
+   (dark mode, the glass effects and the bottom-sheet position used to print it dark or off the page) */
+@media print{
+  @page{margin:4mm}
+  html,body,#root{background:#fff!important;color:#000!important;color-scheme:light!important;height:auto!important;overflow:visible!important}
+  html[data-fx] body{background:#fff!important}
+  *,*::before,*::after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important}
+  .app,.main{display:block!important;height:auto!important;overflow:visible!important}
+  .modal-bg{position:static!important;background:none!important;height:auto!important;padding:0!important;display:block!important}
+  .modal{position:static!important;max-height:none!important;overflow:visible!important;background:none!important;border:0!important;transform:none!important}
+  .print-area{position:absolute!important;top:0!important;inset-inline-start:0!important;inset-inline-end:auto!important;bottom:auto!important;width:72mm!important;background:#fff!important;color:#000!important;padding:0 2mm!important}
+  .print-area.wide{width:auto!important;inset-inline-end:0!important}
+  .print-area *{color:#000!important;background:transparent!important;border-color:#000!important}
+  .topbar,.bottom,.side,.fab,.callbar,.aipanel,.sheet,.sheet-bg{display:none!important}
+}

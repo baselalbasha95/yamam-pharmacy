@@ -16,6 +16,11 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-11i', steps: [
+    { sel: '[data-tour="settings-look"]', route: 'settings', t: ['ألوان أكتر', 'More colours'], b: ['انضافوا ٦ ألوان، منهن غامقين: فيروزي، كحلي، زيتي، خمري، برقوقي، فحمي. اللون بيمشي على التطبيق وصفحة الزبائن.', 'Six more colours, some deep: teal, navy, olive, burgundy, plum, charcoal.'] },
+    { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', t: ['الملاحظة صارت أبسط', 'Simpler notes'], b: ['ما عاد في "مشكلة / اقتراح / مش واضح": بس احكي شو بدك، والذكاء الاصطناعي بيفهم. والمايك صار يستنى وانتي عم تفكري: بيوقف بعد ٤ ثواني سكوت أو لما تكبسيه.', 'No more problem/idea/unclear: just say it. The mic now waits through pauses and stops after 4 seconds of silence or a tap.'] },
+    { route: 'feedback', t: ['عدد الملاحظات وحالتها', 'Counts and states'], b: ['بتبويب "انبعتت" صار في عدد، وفلاتر بالحالة: وصلت، عم ينشغل عليها، عند باسل، انعملت.', 'The Sent tab now has counts and state filters.'] },
+  ] },
   { id: '2026-12-11h', steps: [
     { sel: '[data-tour="settings-store-link"]', route: 'settings', t: ['صفحة الزبائن بتتحدّث لحالها', 'The customer page updates itself'], b: ['ما عاد في ملف تنزّليه أو ترفعيه. التطبيق بينشر صفحة الزبائن لحالو بكل الأدوية والأسعار والتوفّر، وبيحدّثها كل ما يتغيّر شي. هاد رابطها، اكبسي "شارك الرابط" لتبعتيه للزبائن، وطلباتهم بتوصل للوصفات.', 'No more files to download or upload: the app publishes the customer page with all medicines, prices and stock, and keeps it updated. Share this link with customers; their orders reach Prescriptions.'] },
   ] },

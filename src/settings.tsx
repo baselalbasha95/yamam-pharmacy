@@ -20,7 +20,7 @@ export interface AppSettings {
   autoLockMin: number;          // 0 = never
   effects: 'auto' | 'on' | 'off'; // glass + motion on this device (auto: off on weak phones / reduced motion)
   scheme: 'auto' | 'light' | 'dark'; // light/dark on this device
-  theme: 'green' | 'rose' | 'blue' | 'violet' | 'amber'; // accent colours, shared by all devices and the customer page
+  theme: 'green' | 'rose' | 'blue' | 'violet' | 'amber' | 'teal' | 'navy' | 'olive' | 'burgundy' | 'plum' | 'charcoal'; // accent colours, shared by all devices and the customer page
   refillMsg: string;            // WhatsApp refill reminder; {name} {med} {pharmacy} {date}
   refillDaysBefore: number;     // remind this many days before the medicine runs out
   feedbackPhone: string;        // WhatsApp number that receives in-app feedback (the developer)

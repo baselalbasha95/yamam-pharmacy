@@ -29,7 +29,7 @@ function ZoomImg({ src, style }: { src: string; style: CSSProperties }) {
   </>;
 }
 
-export const kindLabel = (k: Feedback['kind'], L: (a: string, e: string) => string) => ({ problem: L('مشكلة', 'Problem'), idea: L('اقتراح', 'Idea'), question: L('مش واضح', 'Unclear') })[k];
+export const kindLabel = (k: Feedback['kind'], L: (a: string, e: string) => string) => ({ problem: L('مشكلة', 'Problem'), idea: L('اقتراح', 'Idea'), question: L('مش واضح', 'Unclear'), note: L('ملاحظة', 'Note') })[k];
 const pageName = (r: string, L: (a: string, e: string) => string) => ({ home: L('الرئيسية', 'Home'), pos: L('البيع', 'Sell'), cash: L('الصندوق', 'Cash'), items: L('الأدوية', 'Medicines'), customers: L('الزبائن', 'Customers'), rx: L('الوصفات', 'Prescriptions'), suppliers: L('الموردين', 'Suppliers'), reports: L('التقارير', 'Reports'), ai: L('المساعد', 'Assistant'), settings: L('الإعدادات', 'Settings'), feedback: L('الملاحظات', 'Feedback') } as Record<string, string>)[r] || r;
 
 /** Floating button + note form, shown on every page. */
@@ -51,7 +51,6 @@ export function FeedbackFab({ route, onList }: { route: string; onList: () => vo
 
 export function NoteModal({ route, onClose, onList }: { route: string; onClose: () => void; onList: () => void }) {
   const { L } = useSettings();
-  const [kind, setKind] = useState<Feedback['kind']>('problem');
   const [text, setText] = useState(''); const [image, setImage] = useState<string>(); const [saved, setSaved] = useState(false);
   const [sent, setSent] = useState<'' | 'sending' | 'ok' | 'later'>('');
   const [shooting, setShooting] = useState(route !== 'feedback');
@@ -60,7 +59,7 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
   async function save() {
     if (!text.trim() && !image) return;
     try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission(); } catch { /* not supported */ }
-    const f: Feedback = { id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route, kind, text: text.trim(), image, status: 'new' };
+    const f: Feedback = { id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route, kind: 'note', text: text.trim(), image, status: 'new' };
     await db.feedback.add(f);
     setSaved(true); setText(''); setImage(undefined); setSent('sending');
     const u = await db.users.get(f.userId || '');
@@ -69,8 +68,7 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
   return (
     <Modal title={L('ملاحظة عن صفحة', 'Note about page') + ': ' + pageName(route, L)} onClose={onClose} footer={<><button className="btn ghost" onClick={onList}>{L('كل الملاحظات', 'All notes')}</button><button className="btn pri" onClick={save} disabled={!text.trim() && !image}>{L('احفظ الملاحظة', 'Save note')}</button></>}>
       {saved && <div className="alert g">{sent === 'sending' ? L('عم تنبعت للمطوّر…', 'Sending to the developer…') : sent === 'ok' ? L('وصلت للمطوّر ✓. إذا كانت تعديل صغير بينعمل لحالو، وبيطلعلك "انعمل" بصفحة الملاحظات. فيك تكتب وحدة تانية.', 'Delivered ✓. Small fixes are applied automatically and you will see "done" on the notes page. Write another one if you like.') : (navigator.onLine ? L('انحفظت عندك، بس ما قدرنا نوصلها للمطوّر هلق. رح نرجع نجرّب لحالنا كل شوي، وما رح تضيع. فيك تكتب وحدة تانية.', 'Saved here, but it could not reach the developer right now. It will retry by itself and will not be lost.') : L('انحفظت، ورح تنبعت لحالها أول ما يرجع النت. فيك تكتب وحدة تانية.', 'Saved; it will be sent when you are back online.'))}{sent === 'later' && lastSendError && <div className="small muted" dir="ltr" style={{ marginTop: 4, wordBreak: 'break-all' }}>{lastSendError}</div>}</div>}
-      <div className="tabs">{(['problem', 'idea', 'question'] as const).map((k) => <button key={k} className={'tab' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{kindLabel(k, L)}</button>)}</div>
-      <Field label={kind === 'problem' ? L('شو صار؟ وشو كنتي متوقعة يصير؟', 'What happened, and what did you expect?') : kind === 'idea' ? L('شو بدك نضيف أو نغيّر؟', 'What should we add or change?') : L('شو الشي اللي مش واضح؟', 'What is unclear?')}>
+      <Field label={L('شو صار، أو شو بدك نغيّر أو نضيف؟ احكي متل ما بدك، والذكاء الاصطناعي بيفهم إذا مشكلة أو اقتراح.', 'What happened, or what should we change or add? Write it any way; the AI works out if it is a problem or an idea.')}>
         <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
           <textarea className="in" rows={4} value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} />
           <MicButton current={text} onText={(t) => { setText(t); setSaved(false); }} />
@@ -92,10 +90,13 @@ export default function FeedbackPage() {
   const all = useLiveQuery(() => db.feedback.orderBy('at').reverse().toArray(), []) || [];
   const users = useLiveQuery(() => db.users.toArray(), []) || [];
   const [show, setShow] = useState<'new' | 'sent'>('new');
+  const [st, setSt] = useState<'' | 'open' | 'working' | 'review' | 'done'>('');
   const [phone, setPhone] = useState(s.feedbackPhone);
   const [summary, setSummary] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const [add, setAdd] = useState(false);
-  const list = all.filter((f) => f.status === show);
+  const stateOf = (f: Feedback) => (f.remoteState === 'done' || f.remoteState === 'review' || f.remoteState === 'working' ? f.remoteState : 'open');
+  const sentAll = all.filter((f) => f.status === 'sent');
+  const list = all.filter((f) => f.status === show && (show !== 'sent' || !st || stateOf(f) === st));
   const who = (id?: string) => users.find((u) => u.id === id)?.name || '';
 
   const asText = (fs: Feedback[]) => `${L('ملاحظات على تطبيق', 'Notes on the app of')} ${s.pharmacyName}\n\n` + fs.map((f, i) => `${i + 1}. [${kindLabel(f.kind, L)} · ${pageName(f.route, L)}] ${f.text || L('(صورة)', '(picture)')}${f.image ? ` ${L('📷 صورة', '📷 picture')}` : ''}\n   ${who(f.userId)} ${fmtDate(f.at)} ${fmtTime(f.at)}`).join('\n\n');
@@ -128,12 +129,13 @@ export default function FeedbackPage() {
   return (
     <>
       <div className="head"><h1>{L('ملاحظات التجربة', 'Test notes')}<Help id="feedback" /></h1><button className="btn pri" onClick={() => setAdd(true)}><Icon n="plus" />{L('ملاحظة', 'Note')}</button></div>
-      <div className="tabs"><button className={'tab' + (show === 'new' ? ' on' : '')} onClick={() => setShow('new')}>{L('جديدة', 'New')} (<span className="num">{all.filter((f) => f.status === 'new').length}</span>)</button><button className={'tab' + (show === 'sent' ? ' on' : '')} onClick={() => setShow('sent')}>{L('انبعتت', 'Sent')}</button></div>
+      <div className="tabs"><button className={'tab' + (show === 'new' ? ' on' : '')} onClick={() => setShow('new')}>{L('جديدة', 'New')} (<span className="num">{all.filter((f) => f.status === 'new').length}</span>)</button><button className={'tab' + (show === 'sent' ? ' on' : '')} onClick={() => setShow('sent')}>{L('انبعتت', 'Sent')} (<span className="num">{sentAll.length}</span>)</button></div>
+      {show === 'sent' && sentAll.length > 0 && <div className="chips" data-tour="fb-states">{([['', L('الكل', 'All')], ['open', L('وصلت', 'Delivered')], ['working', L('عم ينشغل عليها', 'In progress')], ['review', L('عند باسل', 'With Basel')], ['done', L('انعملت ✓', 'Done ✓')]] as const).map(([k, t]) => <button key={k} className={'chip' + (st === k ? ' on' : '')} onClick={() => setSt(k)}>{t} <span className="num">{k ? sentAll.filter((f) => stateOf(f) === k).length : sentAll.length}</span></button>)}</div>}
       <div className="card col">
         {list.map((f) => (
           <div key={f.id} className="cart-line">
             <div className="col" style={{ gap: 4 }}>
-              <div className="row" style={{ gap: 6 }}><span className={'pill ' + (f.kind === 'problem' ? 'r' : f.kind === 'idea' ? 'g' : 'a')}>{kindLabel(f.kind, L)}</span><span className="pill">{pageName(f.route, L)}</span><span className="small muted">{who(f.userId)} · <span className="num">{fmtDate(f.at)} {fmtTime(f.at)}</span></span></div>
+              <div className="row" style={{ gap: 6 }}>{f.kind !== 'note' && <span className={'pill ' + (f.kind === 'problem' ? 'r' : f.kind === 'idea' ? 'g' : 'a')}>{kindLabel(f.kind, L)}</span>}<span className="pill">{pageName(f.route, L)}</span><span className="small muted">{who(f.userId)} · <span className="num">{fmtDate(f.at)} {fmtTime(f.at)}</span></span></div>
               {f.issue && <div className="row" style={{ gap: 6 }}><span className={'pill ' + (f.remoteState === 'done' ? 'g' : f.remoteState === 'review' ? 'a' : '')}>{f.remoteState === 'done' ? L('انعمل ✓ حدّثي الصفحة', 'Done ✓ refresh the page') : f.remoteState === 'review' ? L('عند باسل للمراجعة', 'With Basel for review') : f.remoteState === 'working' ? L('عم ينشغل عليها', 'Being worked on') : L('وصلت للمطوّر', 'Delivered')}</span></div>}
               {f.reply && <div className="small" style={{ color: 'var(--green)', whiteSpace: 'pre-wrap' }}>{f.reply}</div>}
               {f.text && <div style={{ whiteSpace: 'pre-wrap' }}>{f.text}</div>}

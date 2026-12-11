@@ -35,7 +35,7 @@ async function ensureAssetsBranch(env: Env) {
   await gh(env, '/git/refs', { method: 'POST', body: JSON.stringify({ ref: 'refs/heads/feedback-assets', sha: main.object.sha }) });
 }
 
-const KIND: Record<string, string> = { problem: 'مشكلة', idea: 'اقتراح', question: 'مش واضح' };
+const KIND: Record<string, string> = { problem: 'مشكلة', idea: 'اقتراح', question: 'مش واضح', note: 'ملاحظة' };
 
 async function createNote(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.FEEDBACK_KEY || !env.REPO) return json({ error: 'not configured' }, 503);

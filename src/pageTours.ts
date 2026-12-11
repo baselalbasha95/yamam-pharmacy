@@ -149,7 +149,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('حفظ', ['حفظ', 'بيحفظ التغييرات.'], ['Save', 'Saves changes.']),
     { sel: 'h2', text: 'حسابي', t: ['حسابي', 'My account'], b: ['غيّري رمز الدخول (PIN) تبعك.', 'Change your PIN.'] },
     { sel: 'h2', text: 'الصيدلية', t: ['الصيدلية', 'Pharmacy'], b: ['الاسم والعنوان والهاتف (بيطلعوا عالفاتورة)، وقبل قديش ينبّهك عالصلاحية وتذكير الدوا، ونص رسالة التذكير، والقفل التلقائي، والمؤثرات.', 'Name, address and phone (on receipts), warning days, reminder text, auto-lock and effects.'] },
-    s('[data-tour="settings-look"]', ['الألوان والمظهر', 'لون التطبيق للكل، وفاتح أو غامق لهالجهاز بس.'], ['Colours', 'App colour for everyone; light/dark per device.']),
+    s('[data-tour="settings-look"]', ['الألوان والمظهر', '١١ لون للتطبيق وصفحة الزبائن، منهن غامقين متل الكحلي والخمري والفحمي. اللون للكل، والفاتح أو الغامق لهالجهاز بس.'], ['Colours', '11 colours for the app and the customer page, some deep ones. Colour for everyone; light/dark per device.']),
     s('[data-tour="settings-store"]', ['صفحة الزبائن', 'صفحة للمرضى: الدوام، والخدمات، والموقع، وصورتك، والأدوية مع السلة. بتتحدّث لحالها. "افتح الصفحة" لتشوفيها، و"شارك الرابط" لتبعتيها للزبائن.'], ['Customer page', 'Hours, services, location, your photo and the catalogue.']),
     s('[data-tour="settings-store-link"]', ['رابط صفحتك', 'هاد الرابط اللي بتبعتيه للزبائن. تحتو بتشوفي إذا الصفحة محدّثة.'], ['Your page link', 'The link to send to customers, and whether the page is up to date.']),
     s('[data-tour="settings-lang"]', ['اللغة والعملة', 'لغة التطبيق والعملة ورمزها، و"اضرب كل الأسعار" إذا تغيّر سعر الصرف.'], ['Language & currency', 'Language, currency and bulk price change.']),
@@ -163,7 +163,8 @@ export const PAGE_TOURS: Record<string, S[]> = {
   feedback: [
     s('h1', ['ملاحظات التجربة', 'كل ملاحظاتك وحالة كل وحدة.'], ['Test notes', 'All your notes and their status.']),
     tx('ملاحظة', ['ملاحظة جديدة', 'اكتبي أو احكي ملاحظة، وفيكي ترفقي صورة. بتوصل للمطوّر لحالها.'], ['New note', 'Write or say a note, attach a picture; it reaches the developer.']),
-    s('.tabs', ['التبويبات', 'الجديدة، واللي انبعتت مع حالتها: "وصلت"، "عم ينشغل عليها"، "انعمل ✓".'], ['Tabs', 'New and sent notes with their status.']),
+    s('.tabs', ['التبويبات', 'الجديدة (لسا ما انبعتت)، واللي انبعتت، وجنب كل وحدة عددها.'], ['Tabs', 'New (not sent yet) and sent, each with its count.']),
+    s('[data-tour="fb-states"]', ['حالة الملاحظات', 'فلتر حسب الحالة مع العدد: وصلت، عم ينشغل عليها، عند باسل، انعملت.'], ['Note states', 'Filter by state, with counts: delivered, in progress, with Basel, done.'], tab('انبعتت')),
     s('.main img', ['الصورة', 'اكبسي على الصورة لتكبر.'], ['Picture', 'Tap a picture to enlarge it.']),
   ],
   guide: [

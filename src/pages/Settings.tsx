@@ -84,7 +84,7 @@ export default function Settings() {
 
       <section className="card col" data-tour="settings-look"><h2>{L('الألوان والمظهر', 'Colours & look')}</h2>
         <div className="theme-swatches" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>
-          {([['green', L('أخضر', 'Green'), '#0f6b4f'], ['rose', L('زهري', 'Rose'), '#d63a74'], ['blue', L('أزرق', 'Blue'), '#1f6fd1'], ['violet', L('بنفسجي', 'Violet'), '#6d4bd8'], ['amber', L('عسلي', 'Amber'), '#b26a00']] as const).map(([k, t, c]) => (
+          {([['green', L('أخضر', 'Green'), '#0f6b4f'], ['rose', L('زهري', 'Rose'), '#d63a74'], ['blue', L('أزرق', 'Blue'), '#1f6fd1'], ['violet', L('بنفسجي', 'Violet'), '#6d4bd8'], ['amber', L('عسلي', 'Amber'), '#b26a00'], ['teal', L('فيروزي', 'Teal'), '#0e7c7b'], ['navy', L('كحلي', 'Navy'), '#1e3a6e'], ['olive', L('زيتي', 'Olive'), '#4d6b2f'], ['burgundy', L('خمري', 'Burgundy'), '#8e2a3b'], ['plum', L('برقوقي', 'Plum'), '#6a2c70'], ['charcoal', L('فحمي', 'Charcoal'), '#37474f']] as const).map(([k, t, c]) => (
             <button key={k} type="button" role="radio" aria-checked={d.theme === k} className={'theme-sw' + (d.theme === k ? ' on' : '')} onClick={() => { set({ theme: k }); document.documentElement.dataset.theme = k; }}><i style={{ background: c }} />{t}</button>
           ))}
         </div>

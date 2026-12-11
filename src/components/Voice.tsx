@@ -13,7 +13,7 @@ export function MicButton({ onText, append = true, current = '' }: { onText: (t:
     if (on) { ref.current?.stop(); return; }
     setErr(''); setOn(true);
     const base = append && current ? current.trim() + ' ' : '';
-    const l = listen({ lang: s.lang, ai: s.ai, onInterim: (t) => onText(base + t) });
+    const l = listen({ lang: s.lang, ai: s.ai, long: true, onInterim: (t) => onText(base + t) });
     ref.current = l;
     try { const t = await l.done; if (t) onText(base + t); }
     catch (e) { setErr((e as Error).message); setTimeout(() => setErr(''), 4000); }

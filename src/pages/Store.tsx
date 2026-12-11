@@ -2,10 +2,42 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { flyToCart } from '../fx';
 import { startMesh } from '../meshBg';
 import type { StoreInfo } from '../settings';
+import { fingerprint, sealFor, type WebOrder } from '../orderCrypto';
+
+/** Send an order straight to the pharmacy app (encrypted on this phone). Returns false if it could not (no key, offline, no server). */
+async function sendOrder(pub: string, o: Omit<WebOrder, 'id' | 'at'>, image?: string): Promise<boolean> {
+  try {
+    if (!crypto.subtle) return false;
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const te = new TextEncoder();
+    const body = { to: await fingerprint(pub), id, blob: await sealFor(pub, te.encode(JSON.stringify({ ...o, id, at: Date.now(), hasImage: !!image }))), image: image ? await sealFor(pub, te.encode(image)) : undefined };
+    const r = await fetch('./api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam-store' }, body: JSON.stringify(body) });
+    return r.ok;
+  } catch { return false; }
+}
+/** Shrink a photo before sending (max 1280px JPEG). */
+function shrink(file: File): Promise<string> {
+  return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src); res(c.toDataURL('image/jpeg', 0.8)); }; img.onerror = rej; img.src = URL.createObjectURL(file); });
+}
+
+/** Name + phone, remembered on this phone for next time. */
+function useContact() {
+  const [c, setC] = useState<{ name: string; phone: string }>(() => { try { return JSON.parse(localStorage.getItem('storeContact') || '') || { name: '', phone: '' }; } catch { return { name: '', phone: '' }; } });
+  const set = (x: Partial<typeof c>) => setC((o) => { const n = { ...o, ...x }; try { localStorage.setItem('storeContact', JSON.stringify(n)); } catch { /* private mode */ } setTimeout(() => dispatchEvent(new CustomEvent('storeContact', { detail: n })), 0); return n; });
+  useEffect(() => { const f = (e: Event) => setC((e as CustomEvent).detail); addEventListener('storeContact', f); return () => removeEventListener('storeContact', f); }, []); // basket and prescription forms share it
+  return [c, set] as const;
+}
+function ContactFields({ c, set, L }: { c: { name: string; phone: string }; set: (x: Partial<{ name: string; phone: string }>) => void; L: (a: string, e: string) => string }) {
+  return <div className="row" style={{ gap: 8 }}>
+    <input className="in" style={{ flex: 1, minWidth: 0 }} placeholder={L('اسمك', 'Your name')} value={c.name} onChange={(e) => set({ name: e.target.value })} autoComplete="name" />
+    <input className="in" style={{ flex: 1, minWidth: 0 }} placeholder={L('رقم تلفونك', 'Your phone')} inputMode="tel" dir="ltr" value={c.phone} onChange={(e) => set({ phone: e.target.value })} autoComplete="tel" />
+  </div>;
+}
+const phoneOk = (p: string) => p.replace(/[^\d]/g, '').length >= 7;
 
 /** What the customer link carries. Everything travels inside the link, so the page works on any phone with no server and no login. */
 export interface StoreProduct { id: string; name: string; generic?: string; form?: string; strength?: string; cat?: string; price?: number; rx?: boolean; inStock: boolean; pic?: string; ai?: boolean }
-export interface StoreCard extends StoreInfo { name: string; address: string; phone: string; lang: string; cur?: { symbol: string; decimals: number; after: boolean }; products?: StoreProduct[]; updated?: string; theme?: string; }
+export interface StoreCard extends StoreInfo { name: string; address: string; phone: string; lang: string; cur?: { symbol: string; decimals: number; after: boolean }; products?: StoreProduct[]; updated?: string; theme?: string; orderKey?: string; }
 
 const enc = (o: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const dec = (t: string) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
@@ -115,6 +147,15 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
     const msg = [L('مرحبا، بدي اطلب من الصيدلية:', 'Hello, I would like to order:'), ...lines.map((l) => `• ${l.p.name}${l.p.strength ? ' ' + l.p.strength : ''} × ${l.qty}`), card.showPrices !== false && total ? `${L('المجموع التقريبي', 'Approx. total')}: ${total.toLocaleString('en-US')} ${card.cur?.symbol || ''}` : '', lines.some((l) => l.p.rx) ? L('(في أدوية بدها وصفة، رح ابعت صورتها)', '(some items need a prescription; I will send it)') : ''].filter(Boolean).join('\n');
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, '_blank');
   };
+  // straight to the pharmacy app (Prescriptions › to dispense), when the page carries the pharmacy's key
+  const [who, setWho] = useContact(); const [note, setNote] = useState(''); const [state, setState] = useState<'' | 'sending' | 'ok' | 'fail'>('');
+  const sendDirect = async () => {
+    if (!card.orderKey || !who.name.trim() || !phoneOk(who.phone)) { setState('fail'); return; }
+    setState('sending');
+    const ok = await sendOrder(card.orderKey, { kind: 'basket', name: who.name.trim(), phone: who.phone.trim(), note: note.trim() || undefined, total: total || undefined, lines: lines.map((l) => ({ id: l.p.id, name: [l.p.name, l.p.strength].filter(Boolean).join(' '), qty: l.qty })) });
+    setState(ok ? 'ok' : 'fail');
+    if (ok) { setLines(() => []); setNote(''); }
+  };
   return (
     <>
       {products.length > 0 && (
@@ -141,7 +182,8 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
       <div className={'sheet-bg' + (cartOpen || rxOpen ? ' on' : '')} onClick={() => { setCartOpen(false); setRxOpen(false); }} />
       <aside className={'sheet cart-sheet' + (cartOpen ? ' on' : '')} aria-hidden={!cartOpen} aria-label={L('السلة', 'Basket')}>
         <div className="spread"><h2>{L('سلّتك', 'Your basket')}</h2><button className="sheet-x" onClick={() => setCartOpen(false)} aria-label={L('سكّر', 'Close')}>×</button></div>
-        {!lines.length ? <div className="muted" style={{ padding: '24px 0', textAlign: 'center' }}>{L('السلة فاضية', 'Your basket is empty')}</div> : (
+        {state === 'ok' && <div className="order-ok"><b>{L('وصل طلبك للصيدلية ✓', 'Your order reached the pharmacy ✓')}</b><span className="small">{L('رح نتواصل معك على رقمك لنأكد الطلب والسعر.', 'We will contact you on your number to confirm it.')}</span></div>}
+        {!lines.length ? (state !== 'ok' && <div className="muted" style={{ padding: '24px 0', textAlign: 'center' }}>{L('السلة فاضية', 'Your basket is empty')}</div>) : (
           <div className="col" style={{ gap: 10 }}>
             {lines.map((l) => (
               <div key={l.p.id} className="sheet-line">
@@ -151,24 +193,40 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
             ))}
             {card.showPrices !== false && total > 0 && <div className="spread" style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}><span>{L('المجموع التقريبي', 'Approx. total')}</span><b className="tick" key={total}>{money(total)}</b></div>}
             {lines.some((l) => l.p.rx) && <div className="small" style={{ color: 'var(--amber)' }}>{L('بعض الأدوية بدها وصفة. ابعتلنا صورتها.', 'Some items need a prescription. Please send it.')} <button className="linkbtn" onClick={() => { setCartOpen(false); setRxOpen(true); }}>{L('ارفع الوصفة', 'Upload prescription')}</button></div>}
-            {wa ? <button className="btn pri" style={{ minHeight: 52 }} onClick={order}>{L('اطلب على واتساب', 'Order on WhatsApp')}</button> : <div className="small muted">{L('اتصل فينا لتطلب.', 'Call us to order.')}</div>}
+            {card.orderKey && <>
+              <ContactFields c={who} set={setWho} L={L} />
+              <input className="in" placeholder={L('ملاحظة (اختياري): توصيل، عنوان، وقت…', 'Note (optional): delivery, address, time…')} value={note} onChange={(e) => setNote(e.target.value)} />
+              <button className="btn pri" style={{ minHeight: 52 }} disabled={state === 'sending'} onClick={sendDirect}>{state === 'sending' ? L('عم نبعت…', 'Sending…') : L('ابعت الطلب للصيدلية', 'Send order to the pharmacy')}</button>
+              {state === 'fail' && <div className="small" style={{ color: 'var(--red)' }}>{!who.name.trim() || !phoneOk(who.phone) ? L('اكتب اسمك ورقم تلفونك لنقدر نتواصل معك.', 'Write your name and phone so we can reach you.') : L('ما قدرنا نبعت هلق. جرّب واتساب.', 'Could not send now. Try WhatsApp.')}</div>}
+            </>}
+            {wa ? <button className={card.orderKey ? 'btn' : 'btn pri'} style={{ minHeight: card.orderKey ? 44 : 52 }} onClick={order}>{L('اطلب على واتساب', 'Order on WhatsApp')}</button> : !card.orderKey && <div className="small muted">{L('اتصل فينا لتطلب.', 'Call us to order.')}</div>}
             <span className="small muted" style={{ textAlign: 'center' }}>{L('الصيدلية بتأكدلك الطلب والسعر النهائي.', 'The pharmacy confirms your order and final price.')}</span>
           </div>
         )}
       </aside>
-      <RxSheet open={rxOpen} onClose={() => setRxOpen(false)} L={L} wa={wa} name={card.name} />
+      <RxSheet open={rxOpen} onClose={() => setRxOpen(false)} L={L} wa={wa} name={card.name} orderKey={card.orderKey} />
     </>
   );
 }
 
 /** Prescription upload: pick or take a photo, then send it to the pharmacy (share sheet with the photo, or WhatsApp). */
-function RxSheet({ open, onClose, L, wa, name }: { open: boolean; onClose: () => void; L: (a: string, e: string) => string; wa: string; name: string }) {
+function RxSheet({ open, onClose, L, wa, name, orderKey }: { open: boolean; onClose: () => void; L: (a: string, e: string) => string; wa: string; name: string; orderKey?: string }) {
+  const [who, setWho] = useContact(); const [state, setState] = useState<'' | 'sending' | 'ok' | 'fail'>('');
   const [file, setFile] = useState<File | null>(null); const [url, setUrl] = useState(''); const [note, setNote] = useState(''); const [hint, setHint] = useState('');
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const pick = (f?: File) => { if (!f) return; setFile(f); setUrl(URL.createObjectURL(f)); setHint(''); };
   const text = `${L('مرحبا، هي وصفتي', 'Hello, here is my prescription')}${note ? '\n' + note : ''}`;
   const send = async () => {
     if (!file) return;
+    if (orderKey) {
+      if (!who.name.trim() || !phoneOk(who.phone)) { setState('fail'); return; }
+      setState('sending');
+      let img = ''; try { img = await shrink(file); } catch { /* not an image */ }
+      const ok = !!img && await sendOrder(orderKey, { kind: 'rx', name: who.name.trim(), phone: who.phone.trim(), note: note.trim() || undefined, lines: [] }, img);
+      setState(ok ? 'ok' : 'fail');
+      if (ok) { setFile(null); setUrl(''); setNote(''); return; }
+      setState('fail');
+    }
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     const data = { files: [file], text, title: name } as ShareData;
     try { if (nav.canShare?.(data)) { await navigator.share(data); onClose(); return; } } catch { return; }
@@ -185,8 +243,11 @@ function RxSheet({ open, onClose, L, wa, name }: { open: boolean; onClose: () =>
         <label className="btn" style={{ flex: 1 }}>{L('صوّر بالكاميرا', 'Use the camera')}<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} /></label>
         <label className="btn" style={{ flex: 1 }}>{L('من الصور', 'From gallery')}<input type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} /></label>
       </div>
-      <input className="in" placeholder={L('ملاحظة (اختياري): الاسم، العمر، تحسس…', 'Note (optional): name, age, allergies…')} value={note} onChange={(e) => setNote(e.target.value)} />
-      <button className="btn pri" style={{ minHeight: 52 }} disabled={!file} onClick={send}>{L('ابعت للصيدلية', 'Send to the pharmacy')}</button>
+      {state === 'ok' && <div className="order-ok"><b>{L('وصلت وصفتك للصيدلية ✓', 'Your prescription reached the pharmacy ✓')}</b><span className="small">{L('رح نتواصل معك على رقمك لما نجهّزها.', 'We will contact you when it is ready.')}</span></div>}
+      {orderKey && <ContactFields c={who} set={setWho} L={L} />}
+      <input className="in" placeholder={L('ملاحظة (اختياري): العمر، تحسس، توصيل…', 'Note (optional): age, allergies, delivery…')} value={note} onChange={(e) => setNote(e.target.value)} />
+      <button className="btn pri" style={{ minHeight: 52 }} disabled={!file || state === 'sending'} onClick={send}>{state === 'sending' ? L('عم نبعت…', 'Sending…') : L('ابعت للصيدلية', 'Send to the pharmacy')}</button>
+      {state === 'fail' && <div className="small" style={{ color: 'var(--red)' }}>{!who.name.trim() || !phoneOk(who.phone) ? L('اكتب اسمك ورقم تلفونك لنقدر نتواصل معك.', 'Write your name and phone so we can reach you.') : L('ما قدرنا نبعت هلق. جرّب مرة تانية أو واتساب.', 'Could not send now. Try again or WhatsApp.')}</div>}
       {hint && <div className="small" style={{ color: 'var(--green)' }}>{hint}</div>}
     </aside>
   );

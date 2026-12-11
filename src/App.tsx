@@ -21,6 +21,7 @@ import Guide from './pages/Guide';
 import { startFeedbackSync } from './feedbackRemote';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { PAGE_TOURS } from './pageTours';
+import { startOrderSync } from './orders';
 import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 
@@ -45,7 +46,7 @@ export default function App() {
   const [note, setNote] = useState(false);
   const [news, setNews] = useState<NewsStep[] | null>(null);
   const [pageTour, setPageTour] = useState(false);
-  useEffect(() => { startFeedbackSync(); }, []);
+  useEffect(() => { startFeedbackSync(); startOrderSync(); }, []);
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone).toArray(), []) || [];
   useEffect(() => {
     (async () => {

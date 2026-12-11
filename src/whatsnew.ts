@@ -16,6 +16,11 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-11f', steps: [
+    { route: 'rx', t: ['طلبات الزبائن بتوصل لهون', 'Customer orders arrive here'], b: ['الزبون بيختار أدويته من صفحة الزبائن (أو بيصوّر وصفته)، وبيكتب اسمو ورقمو وبيكبس "ابعت للصيدلية". الطلب بيوصل لهون لحالو تحت "بانتظار الصرف" وعليه "طلب أونلاين"، وبيجيكي إشعار.', 'Customers send orders or prescription photos from the customer page; they land here under To dispense, marked Online order.'] },
+    { sel: '[data-tour="rx-bell"]', route: 'rx', t: ['شغّلي الإشعار', 'Turn on notifications'], b: ['اكبسي "إيه، نبّهني" مشان يجيكي إشعار مع كل طلب.', 'Tap "Yes, notify me" to get a notification for each order.'] },
+    { route: 'rx', t: ['جرّبيها', 'Try it'], b: ['من الإعدادات › صفحة الزبائن › "افتح الصفحة"، حطي دوا بالسلة واكتبي اسم ورقم وابعتي. خلال دقيقتين بيطلع الطلب هون. الرابط اللي بتشاركيه للزبائن ("شارك الرابط") بيبعت كمان.', 'From Settings › Customer page › Open the page, add a medicine and send. It shows up here within two minutes.'] },
+  ] },
   { id: '2026-12-11e', steps: [
     { sel: '[data-tour="page-tour"]', route: 'home', topic: 'pagetour' },
   ] },

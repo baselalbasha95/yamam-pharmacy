@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { syncOrders } from '../orders';
 import { db, uid, type Prescription, type RxLine } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
@@ -15,15 +16,20 @@ export default function Prescriptions() {
   const [edit, setEdit] = useState<Prescription | 'new' | null>(null);
   const list = useLiveQuery(() => db.prescriptions.where('status').equals(tab).reverse().sortBy('at'), [tab]) || [];
   const customers = useLiveQuery(() => db.customers.toArray(), []) || [];
+  const [bell, setBell] = useState(typeof Notification !== 'undefined' && Notification.permission === 'default');
+  useEffect(() => { void syncOrders(); }, []);
   return (
     <>
       <div className="head"><h1>{L('الوصفات', 'Prescriptions')}<Help id="rx" /></h1><button className="btn pri" data-tour="rx-new" onClick={() => setEdit('new')}><Icon n="camera" />{L('وصفة جديدة', 'New prescription')}</button></div>
+      {bell && <div className="alert g row" style={{ justifyContent: 'space-between' }} data-tour="rx-bell"><span>{L('بدك إشعار لما يوصل طلب من صفحة الزبائن؟', 'Get a notification when a customer orders from the customer page?')}</span><button className="btn sm pri" onClick={async () => { try { await Notification.requestPermission(); } catch { /* unsupported */ } setBell(false); }}>{L('إيه، نبّهني', 'Yes, notify me')}</button></div>}
       <div className="tabs"><button className={'tab' + (tab === 'open' ? ' on' : '')} onClick={() => setTab('open')}>{L('بانتظار الصرف', 'To dispense')}</button><button className={'tab' + (tab === 'dispensed' ? ' on' : '')} onClick={() => setTab('dispensed')}>{L('مصروفة', 'Dispensed')}</button></div>
       <div className="grid">
         {list.map((p) => (
           <button key={p.id} className="card col" style={{ textAlign: 'start', cursor: 'pointer', gap: 6 }} onClick={() => setEdit(p)}>
             {p.image && <img src={p.image} alt="" style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 10 }} />}
+            {p.source === 'online' && <span className="pill g" style={{ alignSelf: 'flex-start' }} data-tour="rx-online">{L('طلب أونلاين', 'Online order')}</span>}
             <b>{p.patient || customers.find((c) => c.id === p.customerId)?.name || L('بدون اسم', 'No name')}</b>
+            {p.phone && <span className="small num" dir="ltr" style={{ alignSelf: 'flex-start' }}>{p.phone}</span>}
             <span className="small muted">{p.doctor && `${L('د.', 'Dr.')} ${p.doctor} · `}<span className="num">{fmtDate(p.at)}</span></span>
             <span className="small">{p.lines.map((l) => l.name).join('، ')}</span>
           </button>))}
@@ -50,9 +56,9 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
     return items.find((i) => norm(i.name) === n) || items.find((i) => n && (norm(i.name).includes(n) || n.includes(norm(i.name)))) || (generic ? items.find((i) => i.generic && norm(i.generic) === norm(generic)) : undefined);
   };
 
-  async function onPhoto(file: File) {
-    setErr(''); const img = await imageToDataURL(file); set({ image: img });
-    setBusy(true);
+  async function onPhoto(file: File) { const img = await imageToDataURL(file); set({ image: img }); await readImage(img); }
+  async function readImage(img: string) {
+    setErr(''); setBusy(true);
     try {
       const out = parseJSON<{ patient?: string; doctor?: string; lines: { name: string; generic?: string; dose?: string; qty?: number }[] }>(await aiChat(s.ai,
         'You read handwritten or printed medical prescriptions from Syria (Arabic, French, English, Latin abbreviations). Return only JSON: {"patient": string, "doctor": string, "lines": [{"name": trade name as written, "generic": active ingredient if you can tell, "dose": dosing instructions in simple Arabic, "qty": number of packs (default 1)}]}. If a word is unreadable write your best guess followed by "(?)". Never invent medicines that are not on the paper.',
@@ -69,7 +75,16 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
       <button className="btn" onClick={() => save()}>{L('حفظ', 'Save')}</button>
       {p.status === 'open' && <button className="btn pri" onClick={() => save(true)} disabled={!p.lines.some((l) => l.itemId)}><Icon n="cart" />{L('اصرف للبيع', 'Dispense')}</button>}</>}>
       <PhotoPick onFile={onPhoto} camLabel={p.image ? L('صوّر من جديد', 'Retake') : L('صوّر الوصفة', 'Photograph')} pickLabel={L('من الصور', 'From gallery')} />
+      {p.source === 'online' && <div className="alert g col" style={{ gap: 8 }}>
+        <b>{L('طلب من صفحة الزبائن', 'Order from the customer page')}</b>
+        <span className="small">{L('اتصلي بالزبون أو ابعتيلو واتساب لتأكدي الطلب والسعر ووقت الاستلام أو التوصيل.', 'Call or WhatsApp the customer to confirm the order, price and pickup or delivery.')}</span>
+        {p.phone && <div className="row" style={{ gap: 8 }}>
+          <a className="btn sm" href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}>{L('اتصال', 'Call')} <span className="num" dir="ltr">{p.phone}</span></a>
+          <a className="btn sm pri" target="_blank" rel="noreferrer" href={`https://wa.me/${p.phone.replace(/[^\d]/g, '').replace(/^0/, '963')}?text=${encodeURIComponent(L('مرحبا ' + (p.patient || '') + '، وصلنا طلبك من ' + s.pharmacyName + '.', 'Hello ' + (p.patient || '') + ', we received your order at ' + s.pharmacyName + '.'))}`}>{L('واتساب', 'WhatsApp')}</a>
+        </div>}
+      </div>}
       {p.image && <img src={p.image} className="thumb" alt={L('صورة الوصفة', 'Prescription photo')} />}
+      {p.image && !p.lines.length && !busy && <button className="btn sm" onClick={() => readImage(p.image!)}>{L('اقرا الوصفة بالذكاء الاصطناعي', 'Read it with AI')}</button>}
       {busy && <div className="alert g row"><span className="spin" />{L('الذكاء الاصطناعي عم يقرأ الوصفة…', 'AI is reading the prescription…')}</div>}
       {err && <div className="alert r">{err}</div>}
       <div className="form">

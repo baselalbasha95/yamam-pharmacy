@@ -43,7 +43,7 @@ export interface Audit extends Synced { id: string; at: number; userId?: string;
 export interface Request extends Synced { id: string; at: number; name: string; itemId?: string; customerName?: string; phone?: string; qty?: number; status: 'open' | 'arrived' | 'done'; arrivedAt?: number; userId?: string; }
 export interface Shift extends Synced { id: string; device: string; userId?: string; openedAt: number; openingCash: number; closedAt?: number; closedBy?: string; counted?: number; expected?: number; notes?: string; }
 export interface RxLine { name: string; dose?: string; qty?: number; itemId?: string; }
-export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; }
+export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; phone?: string; source?: 'online'; }
 export interface PurchaseLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchNo?: string; }
 export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; image?: string; userId?: string; }
 export interface Adjust extends Synced { id: string; at: number; itemId: string; batchId?: string; delta: number; reason: string; userId?: string; }

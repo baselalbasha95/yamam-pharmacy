@@ -10,6 +10,7 @@ import { InstallButton } from '../components/InstallButton';
 import { isInstalled } from '../install';
 import { stockMap } from '../db';
 import { storeLink, type StoreCard } from './Store';
+import { ensureOrderKey } from '../orders';
 import { useSettings, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
 import { LANG_CHOICES } from '../i18n';
 import { Field, Icon } from '../components/ui';
@@ -24,7 +25,9 @@ export default function Settings() {
   const [msg, setMsg] = useState(''); const [test, setTest] = useState('');
   const [factor, setFactor] = useState('');
   const set = (p: Partial<AppSettings>) => setD({ ...d, ...p });
-  const card = (): StoreCard => ({ ...d.store, theme: d.theme, name: d.pharmacyName, address: d.address, phone: d.phone, lang: d.lang === 'ar' ? 'ar' : 'en' });
+  const [orderKey, setOrderKey] = useState('');
+  useEffect(() => { void ensureOrderKey().then(setOrderKey); }, []);
+  const card = (): StoreCard => ({ ...d.store, orderKey: orderKey || undefined, theme: d.theme, name: d.pharmacyName, address: d.address, phone: d.phone, lang: d.lang === 'ar' ? 'ar' : 'en' });
   /** Full card for the stand-alone page: adds the product list (name, price, in stock, small picture) when turned on. */
   const fullCard = async (): Promise<StoreCard> => {
     const c: StoreCard = { ...card(), cur: { symbol: d.currency.symbol, decimals: d.currency.decimals, after: d.currency.symbolAfter }, updated: today() };

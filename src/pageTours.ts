@@ -100,6 +100,8 @@ export const PAGE_TOURS: Record<string, S[]> = {
   ],
   rx: [
     s('h1', ['الوصفات', 'وصفات المرضى: صوّري الوصفة، والتطبيق بيقرا الأدوية وبيطابقها مع المخزون.'], ['Prescriptions', 'Photograph a prescription; the app reads and matches the medicines.']),
+    s('[data-tour="rx-bell"]', ['إشعار الطلبات', 'اكبسي "إيه، نبّهني" ليجيكي إشعار أول ما يبعت زبون طلب من صفحة الزبائن.'], ['Order notifications', 'Allow notifications to hear about new customer orders.']),
+    s('[data-tour="rx-online"]', ['طلب أونلاين', 'طلب بعتو زبون من صفحة الزبائن: اسمو ورقمو والأدوية أو صورة الوصفة. افتحيه لتتصلي فيه أو تبعتيلو واتساب، وبعدين اصرفيه.'], ['Online order', 'Sent by a customer from the customer page; open it to contact them, then dispense.']),
     s('[data-tour="rx-new"]', ['وصفة جديدة', 'كاميرا أو من الصور. بعد القراءة راجعي الأدوية، و"اصرف للبيع" بيحطها بالفاتورة.'], ['New prescription', 'Camera or gallery; review, then "Dispense" puts it in the invoice.']),
     { sel: '.tabs button', text: 'بانتظار الصرف', click: 'بانتظار الصرف', t: ['بانتظار الصرف', 'Waiting'], b: ['الوصفات اللي لسا ما انصرفت.', 'Prescriptions not dispensed yet.'] },
     { sel: '.tabs button', text: 'مصروفة', t: ['مصروفة', 'Dispensed'], b: ['الوصفات اللي انصرفت، مع الفاتورة تبعها.', 'Dispensed prescriptions with their invoice.'] },

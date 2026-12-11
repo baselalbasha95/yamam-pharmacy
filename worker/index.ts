@@ -1,6 +1,10 @@
 // Cloudflare Worker in front of the static site. Only /api/* reaches this code; everything else is served from ./dist.
 // /api/feedback        POST  a tester's note → GitHub issue (text and screenshot ENCRYPTED, because the repo is public)
 // /api/feedback/status GET   ?n=1,2  → state of those issues + the developer's reply, so the app can say "done, refresh"
+// /api/orders         POST  a customer's order from the customer page, ALREADY encrypted on the customer's phone with the pharmacy's
+//                            public key (orderCrypto.ts) → GitHub issue labelled "order". This Worker never sees the content.
+// /api/orders          GET   ?to=<key fingerprint>&since=<ISO> → that pharmacy's encrypted orders; only the app with the private key can read them
+// /api/orders/file     GET   ?path=orders/<id>.bin → an encrypted prescription photo
 // Secrets (Cloudflare → Settings → Variables): GITHUB_TOKEN (fine-grained, this repo: Issues + Contents read/write), FEEDBACK_KEY (base64, 32 bytes).
 interface Env { ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string }
 
@@ -58,6 +62,43 @@ async function createNote(req: Request, env: Env) {
   return json({ issue: issue.number });
 }
 
+async function createOrder(req: Request, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  if (req.headers.get('x-app') !== 'yamam-store') return json({ error: 'bad request' }, 400);
+  const o = await req.json() as { to: string; id: string; blob: string; image?: string };
+  if (!/^[0-9a-f]{12}$/.test(o?.to || '') || !/^[\w-]{6,40}$/.test(o.id || '') || !o.blob || o.blob.length > 40_000 || (o.image || '').length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(o.blob + (o.image || ''))) return json({ error: 'bad order' }, 400);
+  let file = '';
+  if (o.image) {
+    await ensureAssetsBranch(env);
+    file = `orders/${o.id}.bin`;
+    await gh(env, `/contents/${file}`, { method: 'PUT', body: JSON.stringify({ message: `order file ${o.id} [skip ci]`, content: btoa(o.image), branch: 'feedback-assets' }) });
+  }
+  const body = ['طلب زبون من صفحة الصيدلية. المحتوى مشفّر بمفتاح الصيدلية، وبيقراه تطبيقها بس.', '', '```order', o.blob, '```', `<!-- to:${o.to} id:${o.id}${file ? ' file:' + file : ''} -->`].join('\n');
+  const r = await gh(env, '/issues', { method: 'POST', body: JSON.stringify({ title: 'طلب زبون (مشفّر)', body, labels: ['order'] }) });
+  return json({ ok: true, n: (await r.json() as { number: number }).number });
+}
+
+async function listOrders(url: URL, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  const to = url.searchParams.get('to') || ''; if (!/^[0-9a-f]{12}$/.test(to)) return json({ error: 'bad key' }, 400);
+  const since = url.searchParams.get('since') || '';
+  const q = `/issues?labels=order&state=all&per_page=100&sort=created&direction=desc${/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(since) ? '&since=' + since : ''}`;
+  const list = await (await gh(env, q)).json() as { number: number; body: string; created_at: string }[];
+  const items = list.map((i) => {
+    const m = /<!-- to:([0-9a-f]{12}) id:([\w-]+)(?: file:(\S+))? -->/.exec(i.body || ''); const b = /```order\n([\s\S]+?)\n```/.exec(i.body || '');
+    return m && b && m[1] === to ? { n: i.number, id: m[2], file: m[3] || '', at: i.created_at, blob: b[1].trim() } : null;
+  }).filter(Boolean);
+  return json({ items });
+}
+
+async function orderFile(url: URL, env: Env) {
+  const path = url.searchParams.get('path') || '';
+  if (!/^orders\/[\w-]+\.bin$/.test(path) || !env.GITHUB_TOKEN) return json({ error: 'bad path' }, 400);
+  const r = await gh(env, `/contents/${path}?ref=feedback-assets`, { headers: { accept: 'application/vnd.github.raw' } });
+  if (!r.ok) return json({ error: 'missing' }, 404);
+  return json({ blob: (await r.text()).trim() });
+}
+
 async function status(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const ns = (url.searchParams.get('n') || '').split(',').map(Number).filter((n) => n > 0).slice(0, 30);
@@ -83,6 +124,9 @@ export default {
     try {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
       if (url.pathname === '/api/feedback/status' && req.method === 'GET') return await status(url, env);
+      if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);
+      if (url.pathname === '/api/orders' && req.method === 'GET') return await listOrders(url, env);
+      if (url.pathname === '/api/orders/file' && req.method === 'GET') return await orderFile(url, env);
       if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
     } catch (e) { return json({ error: (e as Error).message }, 502); }
     return env.ASSETS.fetch(req);

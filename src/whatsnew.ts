@@ -6,14 +6,20 @@ export type T = [string, string];
 export interface NewsStep { sel?: string; route?: string; topic?: string; t?: T; b?: T }
 export interface News { id: string; steps: NewsStep[] }
 
+/** How test notes work. Shown in the 2026-12-11d news AND right after the first-run tour, so every tester sees it once. */
+export const NOTES_TOUR: NewsStep[] = [
+    { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', topic: 'feedback' },
+    { route: 'feedback', t: ['شو بيصير بملاحظتك', 'What happens to your note'], b: ['هون بتشوفي حالة كل ملاحظة: "وصلت للمطوّر"، بعدين "عم ينشغل عليها"، بعدين "انعمل ✓" مع رد قصير. إذا كانت بدها مراجعة بتشوفي "عند باسل للمراجعة".', 'Here you see each note\'s status: delivered, being worked on, then done with a short reply. If it needs review you see "with Basel".'] },
+    { t: ['إشعار لما تخلص', 'A notification when done'], b: ['أول مرة بتحفظي ملاحظة، التطبيق بيطلب إذن الإشعارات، اكبسي "سماح". لما تنعمل ملاحظتك بيجيكي إشعار، وبيطلعلك شريط "انعمل، حدّثي الصفحة"، وبعد التحديث بتطلع هالجولة بالتغيير الجديد.', 'The first time you save a note, allow notifications. When your note is applied you get a notification and a "done, refresh" bar, and after refreshing this tour shows what changed.'] },
+    { route: 'feedback', t: ['كبّري الصورة', 'Enlarge the picture'], b: ['أي صورة بالملاحظة (صورة الشاشة أو اللي رفعتيها) اكبسي عليها بتكبر عالشاشة كلها لتتأكدي منها. اكبسي مرة تانية لتسكّريها.', 'Tap any note picture (screenshot or uploaded) to see it full screen; tap again to close.'] },
+];
+
 export const WHATS_NEW: News[] = [
   { id: '2026-12-11d', steps: [
-    { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', topic: 'feedback' },
-    { route: 'feedback', t: ['كبّري الصورة', 'Enlarge the picture'], b: ['أي صورة بالملاحظة (صورة الشاشة أو اللي رفعتيها) اكبسي عليها بتكبر عالشاشة كلها لتتأكدي منها. اكبسي مرة تانية لتسكّريها.', 'Tap any note picture (screenshot or uploaded) to see it full screen; tap again to close.'] },
+    { t: ['شو الجديد', "What's new"], b: ['صار في تحديث. أهم شي فيه: ملاحظاتك صارت توصل وتنعمل لحالها. رح فرجيكي كيف.', 'The app was updated. Most important: your notes now reach the developer and get applied by themselves. Here is how.'] },
+    ...NOTES_TOUR,
   ] },
   { id: '2026-12-11c', steps: [
-    { t: ['شو الجديد', "What's new"], b: ['صار في تحديث. رح فرجيكي بسرعة شو تغيّر، وبعدين بتكمّلي شغلك.', 'The app was updated. Here is a quick look at what changed.'] },
-    { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', t: ['ملاحظاتك بتوصل لحالها', 'Your notes go straight to the developer'], b: ['لما تكتبي ملاحظة، بتوصل للمطوّر لحالها، ما عاد في داعي تبعتيها واتساب. التعديلات الصغيرة (شكل وكلام) بتنعمل لحالها مرتين باليوم، وبيطلعلك هون "انعمل، حدّثي الصفحة". والأكبر بيراجعها باسل أول.', 'Notes now reach the developer by themselves. Small look-and-text fixes are applied twice a day and you get "done, refresh"; bigger ones are reviewed first.'] },
     { sel: '.ai-fab', route: 'home', topic: 'ai.fab' },
     { sel: '[data-tour="nav-ai"]', route: 'ai', topic: 'ai' },
     { t: ['الطباعة انصلحت', 'Printing fixed'], b: ['فاتورة البيع ما عادت تطلع فاضية بالطباعة: ورق أبيض وحبر أسود وبأول الصفحة.', 'Receipts no longer print blank: white paper, black text, at the top of the page.'] },

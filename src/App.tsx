@@ -20,7 +20,7 @@ import FeedbackPage, { FeedbackFab, NoteModal } from './pages/Feedback';
 import Guide from './pages/Guide';
 import { startFeedbackSync } from './feedbackRemote';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { unseenNews, NEWS_KEY, LATEST_NEWS, type NewsStep } from './whatsnew';
+import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 
 export type Route = 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
@@ -53,7 +53,8 @@ export default function App() {
       if (n) setTimeout(() => setNews(n.steps), 900);
     })();
   }, []);
-  const endTour = () => { setTour(false); db.settings.put({ key: 'tourDone', value: true }); db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); };
+  // after the first-run tour (finished or skipped) always show how notes work, so testers know their notes get applied
+  const endTour = () => { setTour(false); db.settings.put({ key: 'tourDone', value: true }); db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); setTimeout(() => setNews(NOTES_TOUR), 500); };
   const endNews = () => { setNews(null); db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); };
   useEffect(() => { const f = () => setRoute(read()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   const go = (r: Route, p?: string) => { setParam(p); setMore(false); if (location.hash !== '#' + r) location.hash = r; else setRoute(r); document.querySelector('.main')?.scrollTo(0, 0); };

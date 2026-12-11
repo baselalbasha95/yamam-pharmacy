@@ -108,7 +108,7 @@ export const noAIKey = (s: Settings) => s.ai.provider === 'none' || (s.ai.provid
 const PhoneIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" /></svg>;
 
 /** The chat itself: mode tabs, messages, input. Used full size on the AI page and compact in the floating panel. */
-export function ChatPanel({ compact, onSettings, onShortages, onSell }: { compact?: boolean; onSettings: () => void; onShortages?: () => void; onSell?: () => void }) {
+export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStart }: { compact?: boolean; onSettings: () => void; onShortages?: () => void; onSell?: () => void; onCallStart?: () => void }) {
   const { L, s } = useSettings();
   const { go } = useNav();
   const { can } = useAuth();
@@ -138,7 +138,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell }: { compac
       <div className="row" style={{ gap: 6 }}>
         <div className="tabs">{can('ai.data') && <button className={'tab' + (mode === 'data' ? ' on' : '')} onClick={() => setMode('data')}>{L('اسأل عن الصيدلية', 'Ask about my pharmacy')}</button>}<button className={'tab' + (mode === 'clinical' ? ' on' : '')} onClick={() => setMode('clinical')}>{L('مساعد الصيدلي', 'Pharmacist helper')}</button></div>
         {msgs.length > 0 && <button className="btn sm ghost" onClick={() => db.chats.where('thread').equals(mode).delete()}>{L('محادثة جديدة', 'New chat')}</button>}
-        {voiceSupported(s.ai) && !noKey && <button className={'btn pri' + (compact ? ' sm' : '')} data-tour={compact ? undefined : 'ai-call'} disabled={!!call.active} onClick={() => call.start(mode, title)}><PhoneIcon />{L('مكالمة صوتية', 'Voice call')}</button>}
+        {voiceSupported(s.ai) && !noKey && <button className={'btn pri' + (compact ? ' sm' : '')} data-tour={compact ? undefined : 'ai-call'} disabled={!!call.active} onClick={() => { call.start(mode, title); onCallStart?.(); }}><PhoneIcon />{L('مكالمة صوتية', 'Voice call')}</button>}
       </div>
       {noKey && <div className="alert">{L('لازم تحط مفتاح الذكاء الاصطناعي بالإعدادات أول مرة.', 'Add your AI key in Settings first.')} <button className="btn sm" onClick={onSettings}>{L('الإعدادات', 'Settings')}</button></div>}
       <div className={'chat' + (compact ? ' aipanel-msgs' : '')}>
@@ -173,7 +173,7 @@ export function AIFab({ route, onSettings, onShortages }: { route: string; onSet
       {open && (
         <div className="aipanel" role="dialog" aria-label={L('المساعد الذكي', 'AI assistant')}>
           <div className="spread"><b>{L('المساعد الذكي', 'AI assistant')}</b><button className="btn sm ghost" onClick={() => setOpen(false)} aria-label={L('سكّر', 'Close')}><Icon n="x" /></button></div>
-          <ChatPanel compact onSettings={() => { setOpen(false); onSettings(); }} onShortages={() => { setOpen(false); onShortages(); }} onSell={() => setOpen(false)} />
+          <ChatPanel compact onSettings={() => { setOpen(false); onSettings(); }} onShortages={() => { setOpen(false); onShortages(); }} onSell={() => setOpen(false)} onCallStart={() => setOpen(false)} />
         </div>
       )}
     </>

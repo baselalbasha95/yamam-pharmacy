@@ -7,6 +7,10 @@ export interface NewsStep { sel?: string; route?: string; topic?: string; t?: T;
 export interface News { id: string; steps: NewsStep[] }
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-11d', steps: [
+    { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', topic: 'feedback' },
+    { route: 'feedback', t: ['كبّري الصورة', 'Enlarge the picture'], b: ['أي صورة بالملاحظة (صورة الشاشة أو اللي رفعتيها) اكبسي عليها بتكبر عالشاشة كلها لتتأكدي منها. اكبسي مرة تانية لتسكّريها.', 'Tap any note picture (screenshot or uploaded) to see it full screen; tap again to close.'] },
+  ] },
   { id: '2026-12-11c', steps: [
     { t: ['شو الجديد', "What's new"], b: ['صار في تحديث. رح فرجيكي بسرعة شو تغيّر، وبعدين بتكمّلي شغلك.', 'The app was updated. Here is a quick look at what changed.'] },
     { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', t: ['ملاحظاتك بتوصل لحالها', 'Your notes go straight to the developer'], b: ['لما تكتبي ملاحظة، بتوصل للمطوّر لحالها، ما عاد في داعي تبعتيها واتساب. التعديلات الصغيرة (شكل وكلام) بتنعمل لحالها مرتين باليوم، وبيطلعلك هون "انعمل، حدّثي الصفحة". والأكبر بيراجعها باسل أول.', 'Notes now reach the developer by themselves. Small look-and-text fixes are applied twice a day and you get "done, refresh"; bigger ones are reviewed first.'] },

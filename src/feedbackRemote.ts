@@ -36,9 +36,25 @@ export async function syncFeedback() {
     const { items } = await r.json() as { items: { n: number; state: Feedback['remoteState'] | 'missing'; reply?: string }[] };
     for (const it of items) {
       const f = open.find((x) => x.issue === it.n);
-      if (f && it.state !== 'missing' && (it.state !== f.remoteState || (it.reply || '') !== (f.reply || ''))) await db.feedback.update(f.id, { remoteState: it.state, reply: it.reply || undefined });
+      if (f && it.state !== 'missing' && (it.state !== f.remoteState || (it.reply || '') !== (f.reply || ''))) {
+        await db.feedback.update(f.id, { remoteState: it.state, reply: it.reply || undefined });
+        if (it.state === 'done') void notifyDone(it.reply);
+      }
     }
   } catch { /* offline */ }
+}
+
+/** Phone notification "your note was applied" (works while the app is open or running in the background; needs permission). */
+async function notifyDone(reply?: string) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const ar = ((await db.settings.get('lang'))?.value ?? 'ar') === 'ar';
+  const title = ar ? 'انعمل التعديل ✓' : 'Your note was applied ✓';
+  const body = (reply || '').split('\n').map((x) => x.trim()).find(Boolean) || (ar ? 'حدّثي الصفحة لتشوفي الجديد.' : 'Refresh to see it.');
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) await reg.showNotification(title, { body, icon: './icon-192.png', tag: 'feedback-done' });
+    else new Notification(title, { body, icon: './icon-192.png' });
+  } catch { /* not allowed */ }
 }
 
 export function startFeedbackSync() {

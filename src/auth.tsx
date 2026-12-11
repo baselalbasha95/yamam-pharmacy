@@ -10,7 +10,7 @@ import { InstallButton } from './components/InstallButton';
 
 export type Perm = 'settings' | 'users' | 'reports' | 'profit' | 'suppliers' | 'items.edit' | 'returns' | 'discount' | 'ai.data' | 'delete';
 
-const MATRIX: Record<Role, Perm[]> = {
+export const MATRIX: Record<Role, Perm[]> = {
   owner: ['settings', 'users', 'reports', 'profit', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data', 'delete'],
   pharmacist: ['reports', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data'],
   cashier: [],

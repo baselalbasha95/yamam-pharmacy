@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { db, uid, addShortage, type ChatAction, type ChatMsg } from '../db';
+import { db, uid, addShortage, getCurrentUser, stockMap, type ChatAction, type ChatMsg, type Role } from '../db';
 import { queueCart } from '../cartQueue';
 import { useNav } from '../App';
 import { norm } from '../util';
@@ -8,17 +8,27 @@ import { useSettings, type AppSettings as Settings } from '../settings';
 import { Icon } from './ui';
 import { aiChat, pharmacySnapshot, SAFETY_NOTE_AR, type AIMsg } from '../ai';
 import { imageToDataURL } from '../util';
-import { useAuth } from '../auth';
+import { useAuth, MATRIX, type Perm } from '../auth';
 import { MicButton } from './Voice';
 import { listen, speak, voiceSupported, canSpeak, hasVoiceFor, type Listening } from '../voice';
 
 export type Mode = 'data' | 'clinical';
 type LFn = (ar: string, en: string) => string;
 
-function systemFor(mode: Mode, s: Settings) {
-  return mode === 'data'
-    ? `You are the AI assistant built into the management app of the pharmacy "${s.pharmacyName}". Answer in ${s.lang === 'ar' ? 'Arabic (Syrian-friendly, clear)' : 'the language with code ' + s.lang}. Currency: ${s.currency.code} (${s.currency.symbol}). You receive a JSON snapshot of the pharmacy's live data with each question; answer ONLY from it, do the arithmetic carefully, and say so when the data doesn't contain the answer. The snapshot includes: items (with barcode and addedOn date), itemsAddedLast7Days (barcode "NONE" means it has no barcode), drugReference (uploaded price lists, which are a reference and not stock), and recentActivity (the audit log: imports, price changes, sales actions). When the user says they added medicines from a price list or file, check itemsAddedLast7Days, drugReference.latest and recentActivity. Keep answers short, use bullet lists for lists. The snapshot also has shortagesAndOrders (the open order / shortages list).`
-    : `You are a clinical assistant for a licensed pharmacist in Syria. Answer in ${s.lang === 'ar' ? 'Arabic' : 'the language with code ' + s.lang}, using international non-proprietary names next to trade names. Cover: drug interactions, doses by age/weight per the label, contraindications, pregnancy/breastfeeding, alternatives by active ingredient, and counselling points. When unsure, say so. Point out when a case needs a doctor. End clinical answers with: "${SAFETY_NOTE_AR}"`;
+type Who = { name: string; role: Role; perms: Perm[] };
+const ROLE_AR: Record<Role, string> = { owner: 'المالك/ة (صاحب/ة الصيدلية)', pharmacist: 'صيدلي/ة', cashier: 'كاشير' };
+
+/** One assistant for everything: the pharmacy's own data (if this user may see it) and drug questions, addressed to the person logged in. */
+function systemFor(s: Settings, who: Who | null) {
+  const ar = s.lang === 'ar';
+  const withData = !!who && who.perms.includes('ai.data');
+  const user = who ? `The person talking to you is "${who.name}", role: ${who.role} (${ROLE_AR[who.role]}). Their permissions: ${who.perms.join(', ') || 'selling, customers, prescriptions only'}. Address them by their first name now and then (naturally, not in every sentence), and fit your answer to their role: a cashier gets short practical answers and is told to ask the pharmacist for anything clinical that needs a decision; the owner can get business advice.` : '';
+  return `You are the AI assistant built into the management app of the pharmacy "${s.pharmacyName}" in Syria. Answer in ${ar ? 'Arabic (Syrian-friendly, clear)' : 'the language with code ' + s.lang}. Currency: ${s.currency.code} (${s.currency.symbol}).
+${user}
+You handle both kinds of questions and decide from the question which one it is (some mix both, e.g. "what can I give instead that we have in stock?"):
+1) THE PHARMACY'S OWN DATA (sales, stock, debts, expiry, suppliers, orders): ${withData ? 'you receive a JSON snapshot of live data with each question; answer ONLY from it, do the arithmetic carefully, and say so when the data does not contain the answer. The snapshot includes items (with barcode and addedOn), itemsAddedLast7Days (barcode "NONE" = no barcode), drugReference (uploaded price lists: a reference, not stock), shortagesAndOrders and recentActivity (audit log).' : 'this user\'s role does not include the business data (profits, debts, reports). You only get the item list (names, prices, in stock). If they ask for business figures, tell them kindly that the owner or the pharmacist can see that.'}
+2) CLINICAL DRUG QUESTIONS: interactions, doses by age/weight per the label, contraindications, pregnancy/breastfeeding, alternatives by active ingredient (prefer ones in stock), counselling points. Use international non-proprietary names next to trade names. When unsure, say so; point out when a case needs a doctor. End clinical answers with: "${SAFETY_NOTE_AR}"
+Keep answers short; use bullet lists for lists.`;
 }
 
 
@@ -81,14 +91,22 @@ export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void 
 }
 
 /** Save the question, ask the AI with recent history (plus live data in data mode), save and return the answer. Shared by the page, the floating chat and the call. */
-export async function askAI(mode: Mode, q: string, s: Settings, L: LFn, opts: { image?: string; voice?: boolean } = {}) {
+export const THREAD = 'main';
+async function whoIsTalking(): Promise<Who | null> {
+  const u = await db.users.get(getCurrentUser() || '');
+  return u ? { name: u.name, role: u.role, perms: MATRIX[u.role] || [] } : null;
+}
+export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: { image?: string; voice?: boolean } = {}) {
+  const mode = THREAD;
   await db.chats.add({ id: uid(), at: Date.now(), thread: mode, role: 'user', text: q || L('(صورة)', '(image)') });
   const prev = await db.chats.where('thread').equals(mode).sortBy('at');
+  const who = await whoIsTalking();
   const history: AIMsg[] = prev.slice(-12).map((m) => ({ role: m.role, text: m.text }));
   const last = history[history.length - 1];
-  if (mode === 'data') last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}]\n${JSON.stringify(await pharmacySnapshot())}`;
+  if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}]\n${JSON.stringify(await pharmacySnapshot())}`;
+  else { const [items, sm] = await Promise.all([db.items.toArray(), stockMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
-  const sys = systemFor(mode, s) + (mode === 'data' ? ACTIONS_RULE : '') + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : '');
+  const sys = systemFor(s, who) + ACTIONS_RULE + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : '');
   const raw = await aiChat(s.ai, sys, history);
   const { text: out, actions } = splitActions(raw);
   if (actions?.some((a) => a.type === 'add_to_cart')) {
@@ -108,21 +126,23 @@ export const noAIKey = (s: Settings) => s.ai.provider === 'none' || (s.ai.provid
 const PhoneIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" /></svg>;
 
 /** The chat itself: mode tabs, messages, input. Used full size on the AI page and compact in the floating panel. */
-export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStart }: { compact?: boolean; onSettings: () => void; onShortages?: () => void; onSell?: () => void; onCallStart?: () => void }) {
+export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStart, initialMode }: { compact?: boolean; onSettings: () => void; onShortages?: () => void; onSell?: () => void; onCallStart?: () => void; initialMode?: Mode }) {
   const { L, s } = useSettings();
   const { go } = useNav();
   const { can } = useAuth();
   const call = useCall();
-  const [mode, setMode] = useState<Mode>(() => (can('ai.data') ? 'data' : 'clinical'));
+  const mode: Mode = can('ai.data') ? 'data' : 'clinical'; void initialMode; // one assistant; what it may see depends on the user's role
   const [text, setText] = useState(''); const [img, setImg] = useState<string>();
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const end = useRef<HTMLDivElement>(null);
-  const msgs = useLiveQuery(() => db.chats.where('thread').equals(mode).sortBy('at'), [mode]) || [];
+  const msgs = useLiveQuery(() => db.chats.where('thread').equals(THREAD).sortBy('at'), []) || [];
   useEffect(() => { if (compact) setTimeout(() => end.current?.scrollIntoView(), 30); }, [compact, msgs.length]);
 
-  const starters = mode === 'data'
-    ? [L('شو أكتر 5 أصناف ربحاً هالشهر؟', 'Top 5 most profitable items this month?'), L('مين الزبائن اللي عليهم أكبر ديون؟', 'Which customers owe the most?'), L('شو الأدوية اللي لازم بيعها قبل ما تنتهي؟', 'What should I sell before it expires?'), L('قارن مبيعات هالأسبوع بالأسبوع الماضي', 'Compare this week with last week')]
-    : [L('هل في تداخل بين الوارفارين والأسبرين؟', 'Is there an interaction between warfarin and aspirin?'), L('جرعة الباراسيتامول لطفل وزنه 15 كغ', 'Paracetamol dose for a 15 kg child'), L('بديل للأوغمنتين لمريض عنده تحسس بنسلين', 'Alternative to Augmentin for a penicillin-allergic patient'), L('شو الأدوية الآمنة للحامل للزكام؟', 'Which cold remedies are safe in pregnancy?')];
+  const starters = [
+    ...(can('ai.data') ? [L('شو أكتر 5 أصناف ربحاً هالشهر؟', 'Top 5 most profitable items this month?'), L('شو الأدوية اللي لازم بيعها قبل ما تنتهي؟', 'What should I sell before it expires?')] : [L('شو عنا متوفر للسعال؟', 'What do we have in stock for a cough?')]),
+    L('هل في تداخل بين الوارفارين والأسبرين؟', 'Is there an interaction between warfarin and aspirin?'),
+    L('جرعة الباراسيتامول لطفل وزنه 15 كغ', 'Paracetamol dose for a 15 kg child'),
+  ];
 
   async function send(q = text) {
     if (!q.trim() && !img) return;
@@ -131,18 +151,17 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
     setBusy(false); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   }
   const noKey = noAIKey(s);
-  const title = mode === 'data' ? L('اسأل عن الصيدلية', 'Ask about my pharmacy') : L('مساعد الصيدلي', 'Pharmacist helper');
+  const title = L('المساعد الذكي', 'AI assistant');
 
   return (
     <div className={'col' + (compact ? ' aipanel-body' : '')} style={{ gap: 10 }}>
       <div className="row" style={{ gap: 6 }}>
-        <div className="tabs">{can('ai.data') && <button className={'tab' + (mode === 'data' ? ' on' : '')} onClick={() => setMode('data')}>{L('اسأل عن الصيدلية', 'Ask about my pharmacy')}</button>}<button className={'tab' + (mode === 'clinical' ? ' on' : '')} onClick={() => setMode('clinical')}>{L('مساعد الصيدلي', 'Pharmacist helper')}</button></div>
-        {msgs.length > 0 && <button className="btn sm ghost" onClick={() => db.chats.where('thread').equals(mode).delete()}>{L('محادثة جديدة', 'New chat')}</button>}
+        {msgs.length > 0 && <button className="btn sm ghost" onClick={() => db.chats.where('thread').equals(THREAD).delete()}>{L('محادثة جديدة', 'New chat')}</button>}
         {voiceSupported(s.ai) && !noKey && <button className={'btn pri' + (compact ? ' sm' : '')} data-tour={compact ? undefined : 'ai-call'} disabled={!!call.active} onClick={() => { call.start(mode, title); onCallStart?.(); }}><PhoneIcon />{L('مكالمة صوتية', 'Voice call')}</button>}
       </div>
       {noKey && <div className="alert">{L('لازم تحط مفتاح الذكاء الاصطناعي بالإعدادات أول مرة.', 'Add your AI key in Settings first.')} <button className="btn sm" onClick={onSettings}>{L('الإعدادات', 'Settings')}</button></div>}
       <div className={'chat' + (compact ? ' aipanel-msgs' : '')}>
-        {!msgs.length && <div className="card col"><b>{mode === 'data' ? L('اسألني أي شي عن مبيعاتك ومخزونك وديونك', 'Ask me anything about your sales, stock and debts') : L('اسألني عن التداخلات والجرعات والبدائل', 'Ask about interactions, doses and alternatives')}</b><div className="chips">{starters.map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div></div>}
+        {!msgs.length && <div className="card col"><b>{L('اسألني عن الصيدلية (مبيعات، مخزون، ديون) أو عن الأدوية (تداخلات، جرعات، بدائل)، أو قلّي "بيع…" و"اطلب…"', 'Ask about the pharmacy (sales, stock, debts) or about medicines (interactions, doses, alternatives), or say "sell…" / "order…"')}</b><div className="chips">{starters.map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div></div>}
         {msgs.map((m) => <Fragment key={m.id}><div className={'bubble ' + (m.role === 'user' ? 'u' : 'a')}>{m.text}</div><ActionCard msg={m} onOpen={onShortages} /></Fragment>)}
         {busy && <div className="bubble a"><span className="spin" /></div>}
         {err && <div className="alert r">{err}</div>}
@@ -163,17 +182,33 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
 
 /** Small round button on every page that opens the chat in a side panel / bottom sheet. */
 export function AIFab({ route, onSettings, onShortages }: { route: string; onSettings: () => void; onShortages: () => void }) {
-  const { L } = useSettings();
-  const [open, setOpen] = useState(false);
-  useEffect(() => { if (route !== 'pos') setOpen(false); }, [route]);
+  const { L, s } = useSettings();
+  const { can } = useAuth();
+  const call = useCall();
+  const [menu, setMenu] = useState(false);
+  const [open, setOpen] = useState<Mode | null>(null);
+  useEffect(() => { setMenu(false); if (route !== 'pos') setOpen(null); }, [route]);
   if (route === 'ai') return null;
+  const dataOk = can('ai.data');
+  const canCall = voiceSupported(s.ai) && !noAIKey(s);
+  const startCall = () => { setMenu(false); setOpen(null); const m: Mode = dataOk ? 'data' : 'clinical'; call.start(m, L('المساعد الذكي', 'AI assistant')); };
+  const opts: { k: string; label: string; icon: ReactNode; run: () => void }[] = [
+    ...(canCall && !call.active ? [{ k: 'call', label: L('مكالمة صوتية', 'Voice call'), icon: <PhoneIcon />, run: startCall }] : []),
+    { k: 'chat', label: L('اكتب للمساعد', 'Chat with the assistant'), icon: <Icon n="chat" />, run: () => { setMenu(false); setOpen(dataOk ? 'data' : 'clinical'); } },
+  ];
   return (
     <>
-      <button className={'fab ai-fab' + (route === 'pos' ? ' low' : '')} onClick={() => setOpen((o) => !o)} aria-label={L('المساعد الذكي', 'AI assistant')} aria-expanded={open}><Icon n="spark" /></button>
+      {menu && <div className="ai-menu-bg" onClick={() => setMenu(false)} />}
+      {menu && (
+        <div className={'ai-menu' + (route === 'pos' ? ' low' : '')} role="menu" aria-label={L('المساعد الذكي', 'AI assistant')}>
+          {opts.map((o, i) => <button key={o.k} role="menuitem" className={'ai-menu-item' + (o.k === 'call' ? ' is-call' : '')} style={{ animationDelay: `${(opts.length - 1 - i) * 45}ms` }} onClick={o.run}><span>{o.label}</span><i>{o.icon}</i></button>)}
+        </div>
+      )}
+      <button className={'fab ai-fab' + (route === 'pos' ? ' low' : '') + (menu ? ' on' : '')} onClick={() => { if (open) { setOpen(null); return; } setMenu((v) => !v); }} aria-label={L('المساعد الذكي', 'AI assistant')} aria-expanded={menu || !!open}><Icon n={menu || open ? 'x' : 'spark'} /></button>
       {open && (
         <div className="aipanel" role="dialog" aria-label={L('المساعد الذكي', 'AI assistant')}>
-          <div className="spread"><b>{L('المساعد الذكي', 'AI assistant')}</b><button className="btn sm ghost" onClick={() => setOpen(false)} aria-label={L('سكّر', 'Close')}><Icon n="x" /></button></div>
-          <ChatPanel compact onSettings={() => { setOpen(false); onSettings(); }} onShortages={() => { setOpen(false); onShortages(); }} onSell={() => setOpen(false)} onCallStart={() => setOpen(false)} />
+          <div className="spread"><b>{L('المساعد الذكي', 'AI assistant')}</b><button className="btn sm ghost" onClick={() => setOpen(null)} aria-label={L('سكّر', 'Close')}><Icon n="x" /></button></div>
+          <ChatPanel compact onSettings={() => { setOpen(null); onSettings(); }} onShortages={() => { setOpen(null); onShortages(); }} onSell={() => setOpen(null)} onCallStart={() => setOpen(null)} />
         </div>
       )}
     </>

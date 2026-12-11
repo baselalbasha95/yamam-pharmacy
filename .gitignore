@@ -32,6 +32,3 @@ android/.gradle
 android/app/src/main/assets/public
 .wrangler
 
-# kept private (public repo): project notes, personal photo
-CLAUDE.md
-public/owner.jpg

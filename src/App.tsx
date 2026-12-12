@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { useAuth, roleLabel, type Perm } from './auth';
 import { onSyncState, syncNow, type SyncState } from './sync';
 import { morningCheck } from './notify';
+import { morningAuto } from './auto';
 import { Tour } from './components/Help';
 import { db } from './db';
 import { useSettings } from './settings';
@@ -49,7 +50,12 @@ export default function App() {
   const [news, setNews] = useState<NewsStep[] | null>(null);
   const [pageTour, setPageTour] = useState(false);
   const sRef = useRef(s); sRef.current = s;
-  useEffect(() => { startFeedbackSync(); startOrderSync(); startStorePublish(() => sRef.current); void autoCloud(); }, []);
+  useEffect(() => { // the day's prepared work + one morning notification (briefing, order, anomalies)
+    if (!user) return;
+    const run = () => void morningAuto(sRef.current, L, { canData: can('ai.data'), owner: can('settings') });
+    const t0 = setTimeout(run, 15000); const t = setInterval(run, 30 * 60000); return () => { clearTimeout(t0); clearInterval(t); };
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { startFeedbackSync(); startOrderSync(() => sRef.current); startStorePublish(() => sRef.current); void autoCloud(); }, []);
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone).toArray(), []) || [];
   useEffect(() => {
     (async () => {

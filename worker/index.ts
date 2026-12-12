@@ -15,11 +15,13 @@
 // /api/backup         GET   ?fp=  → list of dates;   /api/backup/file?fp=&d= → the encrypted file (raw bytes)
 // /api/collections/records/records…  cloud sync database (worker/syncdb.ts): one SQLite Durable Object per sync key,
 //                            same API as the PocketBase server, so devices sync without a pharmacy PC.
+// /api/store/ask      POST  { q, catalog, pharmacy, lang } a customer's question on the customer page, answered by Gemini from the
+//                            catalog the page sends (public data). Needs the GEMINI_KEY secret; without it 503 and the page searches locally.
 // Secrets (Cloudflare → Settings → Variables): GITHUB_TOKEN (fine-grained, this repo: Issues + Contents read/write), FEEDBACK_KEY (base64, 32 bytes).
 import { SyncDB } from './syncdb';
 export { SyncDB };
 
-interface Env { GH_API?: string /* tests only: a fake GitHub */; SYNC: DurableObjectNamespace<SyncDB>; ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string }
+interface Env { GH_API?: string /* tests only: a fake GitHub */; SYNC: DurableObjectNamespace<SyncDB>; ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string; GEMINI_KEY?: string /* optional: AI answers on the customer page */; GEMINI_MODEL?: string; GEMINI_API?: string /* tests only */ }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const b64 = (buf: ArrayBuffer | Uint8Array) => { const a = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); };
@@ -198,6 +200,24 @@ async function backupFile(url: URL, env: Env) {
 }
 
 const ORDER_STATES = ['received', 'ready', 'done', 'unavailable'];
+
+async function storeAsk(req: Request, env: Env) {
+  if (!env.GEMINI_KEY) return json({ error: 'not configured' }, 503);
+  const raw = await req.text(); if (raw.length > 60_000) return json({ error: 'too big' }, 413);
+  const b = JSON.parse(raw) as { q?: string; catalog?: string; pharmacy?: string; lang?: string };
+  const q = String(b.q || '').slice(0, 300).trim(); if (!q) return json({ error: 'empty' }, 400);
+  const ar = b.lang !== 'en';
+  const system = `You are the assistant on the public web page of the pharmacy "${String(b.pharmacy || '').slice(0, 80)}" in Syria. Reply ${ar ? 'in short, friendly Syrian Arabic' : 'in short, friendly English'} (max 4 sentences, no markdown).
+Answer ONLY from the CATALOG below: whether a medicine is available, its price, and in-stock alternatives with the same active ingredient. If it is not in the catalog, say so and suggest asking the pharmacy. Never give doses, diagnoses or medical advice: say the pharmacist will advise when they come or on WhatsApp. If something needs a prescription (rx), say so. At the end, if relevant, list the matching catalog names on one last line exactly like: <<ITEMS ["name1","name2"]>>
+CATALOG (name | active ingredient | price | stock | rx):
+${String(b.catalog || '').slice(0, 50_000)}`;
+  const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const r = await fetch(`${env.GEMINI_API || 'https://generativelanguage.googleapis.com'}/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { maxOutputTokens: 400 } }) });
+  if (!r.ok) return json({ error: 'ai ' + r.status }, 502);
+  const j = await r.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  return json({ text: j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '' });
+}
 async function setOrderState(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const b = await req.json() as { fp: string; token: string; id: string; state: string };
@@ -267,6 +287,7 @@ export default {
       if (url.pathname === '/api/backup/file' && req.method === 'GET') return await backupFile(url, env);
       if (url.pathname === '/api/store' && req.method === 'PUT') return await putStore(req, env);
       if (url.pathname === '/api/store' && req.method === 'GET') return await getStore(url, env);
+      if (url.pathname === '/api/store/ask' && req.method === 'POST') return await storeAsk(req, env);
       if (url.pathname === '/api/orders/state' && req.method === 'POST') return await setOrderState(req, env);
       if (url.pathname === '/api/orders/state' && req.method === 'GET') return await orderStates(url, env);
       if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);

@@ -6,11 +6,12 @@ import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { Icon, Money, Num } from '../components/ui';
 import { addDays, daysUntil, fmtDate, startOfDay, today } from '../util';
-import { aiChat, pharmacySnapshot } from '../ai';
 import { useAuth } from '../auth';
 import { dueRefills } from './Refills';
 import { InstallButton } from '../components/InstallButton';
 import { GettingStarted } from '../components/GettingStarted';
+import { AutoToday } from '../components/AutoToday';
+import { dailyBriefing } from '../auto';
 
 type Smart = { runOut: { name: string; days: number }[]; oldDebts: { id: string; name: string; balance: number; days: number }[]; oldEx: { id: string; name: string; days: number }[] };
 /** Things the plain counters miss: stock that will run out soon at today's pace, debts with no payment for a month, supplier exchanges waiting too long. */
@@ -42,6 +43,7 @@ export default function Dashboard() {
   const { go } = useNav();
   const { can } = useAuth();
   const [insight, setInsight] = useState(''); const [busy, setBusy] = useState(false);
+  const briefing = useLiveQuery(async () => ((await db.settings.get('briefing'))?.value as { date: string; text: string } | undefined), []);
   const data = useLiveQuery(async () => {
     const t = today();
     const [sales, items, batches, customers, sample] = await Promise.all([
@@ -70,14 +72,10 @@ export default function Dashboard() {
 
   async function getInsight() {
     setBusy(true); setInsight('');
-    try {
-      const snap = await pharmacySnapshot(200);
-      const out = await aiChat(s.ai, `You are an assistant for a pharmacy owner. Answer in ${s.lang === 'ar' ? 'Syrian-friendly Arabic' : 'the language with code ' + s.lang}. Currency: ${s.currency.code}. Be short and practical: max 6 bullet points.`,
-        [{ role: 'user', text: 'Here is my pharmacy data as JSON. Give me today\'s most important actions (what to reorder, what expires soon and how to move it, debts to follow up, sales trends).\n' + JSON.stringify(snap) }]);
-      setInsight(out);
-    } catch (e) { setInsight('⚠ ' + (e as Error).message); }
+    try { const t = await dailyBriefing(s, true, true); if (!t) setInsight('⚠ ' + L('ما قدرنا نجيب النصيحة. تأكدي من النت ومفتاح الذكاء الاصطناعي.', 'Could not get the briefing. Check the internet and the AI key.')); } catch (e) { setInsight('⚠ ' + (e as Error).message); }
     setBusy(false);
   }
+  const shown = insight || (briefing?.date === today() ? briefing.text : '');
 
   return (
     <>
@@ -100,6 +98,7 @@ export default function Dashboard() {
         <button className={'card alert ' + (data.refills ? '' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'refills')}>{L('زبائن لازم نذكّرهم بدواءهم', 'Customers due a refill reminder')}: <span className="num">{data.refills}</span></button>
         {data.arrived > 0 && <button className="card alert g" style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'shortages')}>{L('وصلت أدوية طلبها زبائن', 'Requested medicines arrived')}: <span className="num">{data.arrived}</span></button>}
       </div>
+      <AutoToday />
       {(data.smart.runOut.length + data.smart.oldDebts.length + data.smart.oldEx.length) > 0 && <div className="card col" data-tour="smart-alerts">
         <h2>{L('انتبهي لهدول', 'Worth a look')}<Help id="home.smart" /></h2>
         {data.smart.runOut.length > 0 && <button className="alert a col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('suppliers')}>
@@ -123,8 +122,8 @@ export default function Dashboard() {
         <div className="spread small muted"><span className="num">{data.days[0].d}</span><span className="num">{data.days[13].d}</span></div>
       </div>
       {can('ai.data') && <div className="card col">
-        <div className="spread"><h2>{L('نصيحة اليوم من المساعد الذكي', "Today's AI briefing")}</h2><button className="btn" onClick={getInsight} disabled={busy}>{busy ? <span className="spin" /> : <Icon n="spark" />}{L('حلّل وضع الصيدلية', 'Analyse my pharmacy')}</button></div>
-        {insight ? <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{insight}</div> : <div className="muted small">{L('بيقرأ المخزون والمبيعات والديون وبيقلك شو لازم تعمل اليوم.', 'Reads stock, sales and debts and tells you what to do today.')}</div>}
+        <div className="spread"><h2>{L('نصيحة اليوم من المساعد الذكي', "Today's AI briefing")}</h2><button className="btn" onClick={getInsight} disabled={busy}>{busy ? <span className="spin" /> : <Icon n="spark" />}{shown ? L('حلّل من جديد', 'Analyse again') : L('حلّل وضع الصيدلية', 'Analyse my pharmacy')}</button></div>
+        {shown ? <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{shown}</div> : <div className="muted small">{L('بيقرأ المخزون والمبيعات والديون وبيقلك شو لازم تعمل اليوم.', 'Reads stock, sales and debts and tells you what to do today.')}</div>}
       </div>}
     </>
   );

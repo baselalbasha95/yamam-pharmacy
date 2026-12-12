@@ -16,6 +16,13 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12f', steps: [
+    { sel: '[data-tour="auto-today"]', route: 'home', topic: 'home.auto' },
+    { route: 'home', t: ['نصيحة اليوم لحالها', 'The daily briefing writes itself'], b: ['كل صبح المساعد بيكتب نصيحة اليوم لحالو (ما عاد في داعي تكبسي)، وبيجيكي إشعار واحد بشو جاهز: الطلبية، النصيحة، وإذا في شي غريب.', 'Every morning the assistant writes the briefing by itself, with one notification about what is ready.'] },
+    { route: 'cash', topic: 'cash.summary' },
+    { route: 'rx', t: ['الطلبات الأونلاين بتجهز لحالها', 'Online orders prepare themselves'], b: ['لما يوصل طلب فيه صورة وصفة، الذكاء الاصطناعي بيقراها لحالو وبيطابق الأدوية مع أصنافك، فبتلاقيها جاهزة لـ "اصرف للبيع". راجعيها قبل الصرف.', 'A prescription photo in an online order is read by the AI as it arrives and matched to your items, ready to dispense. Check it first.'] },
+    { route: 'settings', t: ['"اسأل الصيدلية" بصفحة الزبائن', '"Ask the pharmacy" on the customer page'], b: ['الزبون بيكتب "عندكن أوغمنتين؟" وبيجاوبو التطبيق إذا موجود وسعرو والبدائل، وبيضيفو للسلة. هيك أسئلة الواتساب بتخف.', 'Customers ask "Do you have…?" and get availability, price and alternatives, then add to the basket. Fewer WhatsApp questions.'] },
+  ] },
   { id: '2026-12-12e', steps: [
     { sel: '[data-tour="getting-started"]', route: 'home', topic: 'start' },
     { sel: '[data-tour="smart-alerts"]', route: 'home', topic: 'home.smart' },

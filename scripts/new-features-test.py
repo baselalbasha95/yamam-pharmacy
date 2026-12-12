@@ -20,7 +20,10 @@ AI = []; SELL = ['']
 def gemini(route):
     body = route.request.post_data_json; AI.append(body)
     last = body['contents'][-1]['parts'][0].get('text', '').split('[PHARMACY DATA')[0]
-    if '[TOOL RESULT' in last: txt = 'مبيع آخر أسبوع موجود. جهزتلك الملاحظة.\n<<ACTIONS [{"type":"send_feedback","name":"زر الطباعة","text":"زر الطباعة ما بيشتغل على التلفون"}]>>'
+    sysx = json.dumps(body.get('systemInstruction', body.get('system_instruction', '')), ensure_ascii=False)
+    if 'prescriptions from Syria' in sysx: txt = json.dumps({"patient": "سامر", "doctor": "د. علي", "lines": [{"name": SELL[0] or 'x', "qty": 1}]}, ensure_ascii=False)
+    elif 'end-of-day note' in sysx: txt = 'يوم منيح. FAKEDAY'
+    elif '[TOOL RESULT' in last: txt = 'مبيع آخر أسبوع موجود. جهزتلك الملاحظة.\n<<ACTIONS [{"type":"send_feedback","name":"زر الطباعة","text":"زر الطباعة ما بيشتغل على التلفون"}]>>'
     elif 'مبيع' in last: txt = '<<TOOL {"name":"salesBetween","args":{"days":7}}>>\n<<TOOL {"name":"customer","args":{"q":"أبو"}}>>'
     elif 'دفع' in last: txt = 'جهزتلك الدفعة، اكبسي تأكيد.\n<<ACTIONS [{"type":"record_payment","name":"أبو محمد","amount":1000}]>>'
     elif 'بيع' in last: txt = 'حطيت 2 بالفاتورة.\n<<ACTIONS [{"type":"add_to_cart","name":"' + SELL[0] + '","qty":2}]>>'
@@ -36,7 +39,10 @@ with sync_playwright() as p:
     # ---- 1. first device: owner + sample data → claims the site
     a = page(1366, 860); a.goto(B); a.wait_for_timeout(3000)
     ins = a.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); a.check("input[type=checkbox]"); a.click("button.btn.pri"); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
-    site = a.evaluate("fetch('./api/site').then(r=>r.json())")
+    for _ in range(15):
+        site = a.evaluate("fetch('./api/site').then(r=>r.json())")
+        if site.get('users'): break
+        a.wait_for_timeout(2000)
     check('site claimed by first owner device', site.get('claimed') and site['users'][0]['name'] == 'يمام', site)
     check('getting started list on home', a.locator('[data-tour="getting-started"] li').count() >= 8)
     # AI key so the assistant works (fake Gemini answers)
@@ -91,6 +97,37 @@ with sync_playwright() as p:
     nav(a, 'home'); a.wait_for_timeout(1500)
     sm = a.locator('[data-tour="smart-alerts"]')
     check('smart alerts show the waiting exchange', sm.count() == 1 and 'تبديلات' in sm.inner_text(), sm.inner_text()[:200] if sm.count() else 'none')
+    # ---- 5b. v0.18: ready-for-you card, cost rise → price, day summary
+    nav(a, 'home')
+    check('ready-for-you card with today\'s order', a.locator('[data-tour="auto-order"]').count() == 1, a.locator('.main').inner_text()[:150])
+    it = a.evaluate(READ, 'items')[1]
+    a.evaluate('''async (id) => { const r = indexedDB.open('pharmacy'); await new Promise(x => r.onsuccess = x); const d = r.result;
+      const it = await new Promise(x => { const q = d.transaction('items').objectStore('items').get(id); q.onsuccess = () => x(q.result); });
+      delete it.officialPrice; await new Promise(x => { const t = d.transaction('items', 'readwrite'); t.objectStore('items').put(it); t.oncomplete = x; }); }''', it['id'])
+    a.evaluate('''async (id) => { const r = indexedDB.open('pharmacy'); await new Promise(x => r.onsuccess = x); const d = r.result;
+      await new Promise(x => { const t = d.transaction('batches', 'readwrite'); const s = t.objectStore('batches');
+        s.put({ id: 'b-old', itemId: id, qty: 0, expiry: '2029-01-01', cost: 100, createdAt: Date.now() - 9e6, updatedAt: Date.now(), _dirty: 1 });
+        s.put({ id: 'b-new', itemId: id, qty: 0, expiry: '2029-06-01', cost: 1000, createdAt: Date.now(), updatedAt: Date.now(), _dirty: 1 }); t.oncomplete = x; }); }''', it['id'])
+    a.reload(); a.wait_for_timeout(3000); close_tours(a)
+    pr = a.locator('[data-tour="auto-prices"]')
+    check('cost rise suggests a new price', pr.count() == 1 and it['name'] in pr.inner_text(), pr.inner_text()[:150] if pr.count() else 'none')
+    if pr.count():
+        pr.locator('button').first.click(); a.wait_for_timeout(800)
+        np_ = [x for x in a.evaluate(READ, 'items') if x['id'] == it['id']][0]['price']
+        check('apply sets the higher price', np_ > it['price'], (it['price'], np_))
+    ex = a.locator('[data-tour="auto-expiry"] button.pri')
+    if ex.count():
+        ex.click(); a.wait_for_timeout(800)
+        check('expiry offer created', any(o['name'] for o in a.evaluate(READ, 'offers') if o.get('pct') == 20))
+    else: print('· nothing expiring slowly in the sample data', flush=True)
+    nav(a, 'cash')
+    if a.locator('.main input').count():
+        a.locator('.main input').first.fill('1000'); a.locator('button:has-text("افتح الصندوق")').first.click(); a.wait_for_timeout(1000)
+    a.locator('button:has-text("إغلاق الصندوق")').first.click(); a.wait_for_timeout(600)
+    a.locator('.modal input').first.fill('1000'); a.locator('.modal button:has-text("أغلق")').click(); a.wait_for_timeout(5000)
+    dsum = a.locator('[data-tour="day-summary"]')
+    check('day summary after closing the drawer', dsum.count() == 1 and 'المبيع' in dsum.inner_text() and 'FAKEDAY' in dsum.inner_text(), dsum.inner_text()[:200] if dsum.count() else 'none')
+    a.keyboard.press('Escape')
     a.wait_for_timeout(9000)  # customer page publish
     # ---- 6. second device (phone): signs in with name + PIN, data arrives
     b = page(390, 844, True); b.goto(B); b.wait_for_timeout(4000)
@@ -108,12 +145,23 @@ with sync_playwright() as p:
         nb = c.locator('.tour-card button.pri')
         if not nb.count(): break
         nb.click(); c.wait_for_timeout(600)
+    c.wait_for_timeout(1000); c.locator('[data-tour="store-ask"] input').fill('عندكن هالدوا؟'); c.locator('[data-tour="store-ask"] button').first.click(); c.wait_for_timeout(3500)
+    t1 = c.locator('[data-tour="store-ask"]').inner_text()
+    check('ask the pharmacy: AI answer with an item to add', 'FAKEAI' in t1 and c.locator('[data-tour="store-ask"] button:has-text("ضيف")').count() >= 1, t1[:200])
+    name = SELL[0].split(' ')[0]
+    c.locator('[data-tour="store-ask"] input').fill('LOCAL ' + name); c.locator('[data-tour="store-ask"] button').first.click(); c.wait_for_timeout(2500)
+    t2 = c.locator('[data-tour="store-ask"]').inner_text()
+    check('ask the pharmacy: local answer when AI is off', 'FAKEAI' not in t2 and name in t2, t2[:200])
     c.locator('.shop-add:not([disabled])').first.click(); c.wait_for_timeout(400); c.locator('#cart').click(); c.wait_for_timeout(700)
     sh = c.locator('.sheet.on'); sh.locator('input').nth(0).fill('سامر'); sh.locator('input').nth(1).fill('0944123456')
     sh.locator('button:has-text("ابعت")').first.click(); c.wait_for_timeout(3000)
     check('my orders shows the order as sent', 'انبعت' in c.locator('[data-tour="store-myorders"]').inner_text())
     c.reload(); c.wait_for_timeout(3000)
     check('tour not shown again, name remembered', c.locator('.tour-card').count() == 0)
+    # prescription photo order → read by the AI on arrival
+    c.locator('.store-bar-btn[aria-label*="وصفة"]').first.click(); c.wait_for_timeout(700)
+    c.locator('.rx-sheet.on input[type=file]').first.set_input_files('public/icon-192.png'); c.wait_for_timeout(800)
+    c.locator('.rx-sheet.on button:has-text("ابعت")').first.click(); c.wait_for_timeout(3000)
     nav(b, 'rx')
     for _ in range(8):
         if b.locator('[data-tour="rx-online"]').count(): break
@@ -123,6 +171,8 @@ with sync_playwright() as p:
     b.locator('button:has-text("جاهز للاستلام")').click(); b.wait_for_timeout(2500)
     c.reload(); c.wait_for_timeout(5000)
     check('customer sees ready', 'جاهز' in c.locator('[data-tour="store-myorders"]').inner_text())
+    rxs = [r for r in b.evaluate(READ, 'prescriptions') + a.evaluate(READ, 'prescriptions') if r.get('source') == 'online' and r.get('image')]
+    check('photo order read by AI on arrival', any(r['lines'] and r['lines'][0].get('itemId') for r in rxs), [(len(r['lines']), r.get('notes')) for r in rxs])
     # ---- 8. lockout
     d = page(390, 844, True); d.goto(B); d.wait_for_timeout(4000)
     for _ in range(6):

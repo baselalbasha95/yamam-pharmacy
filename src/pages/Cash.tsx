@@ -1,5 +1,6 @@
+import { daySummary } from '../auto';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { db, addExpense, closeShift, currentShift, deviceId, openShift, shiftSummary, type Shift, type ShiftSummary } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
@@ -145,6 +146,25 @@ function ReportModal({ shift, who, onClose }: { shift: Shift; who: (id?: string)
           {shift.notes && <div className="small">{shift.notes}</div>}
         </>}
       </div>
+      {shift.closedAt && <DaySummary shift={shift} />}
     </Modal>
+  );
+}
+
+/** End-of-day summary written by itself when the drawer is closed (numbers from the data; the AI only adds a short note), ready for WhatsApp. */
+function DaySummary({ shift }: { shift: Shift }) {
+  const { L, s } = useSettings();
+  const { can } = useAuth();
+  const [text, setText] = useState(''); const [busy, setBusy] = useState(true);
+  useEffect(() => { let on = true; daySummary(s, L, can('profit'), { counted: shift.counted, expected: shift.expected }).then((t) => { if (on) { setText(t); setBusy(false); } }); return () => { on = false; }; }, [shift.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="card col" style={{ gap: 8 }} data-tour="day-summary">
+      <b>{L('ملخص اليوم', 'Today in short')}</b>
+      {busy ? <span className="spin" /> : <div className="small" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{text}</div>}
+      {!busy && <div className="row" style={{ gap: 6 }}>
+        <a className="btn sm pri" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(text)}`}>{L('ابعتيه واتساب', 'Send on WhatsApp')}</a>
+        <button className="btn sm" onClick={() => navigator.clipboard?.writeText(text)}>{L('انسخ', 'Copy')}</button>
+      </div>}
+    </div>
   );
 }

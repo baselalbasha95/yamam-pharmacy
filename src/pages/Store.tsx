@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flyToCart } from '../fx';
 import type { StoreInfo } from '../settings';
 import { fingerprint, sealFor, type WebOrder } from '../orderCrypto';
@@ -64,6 +64,7 @@ type TStep = { sel: string; t: [string, string]; b: [string, string] };
 const STORE_TOUR: TStep[] = [
   { sel: '.store-hero, .hero3d, .store-bar', t: ['أهلاً فيك 👋', 'Welcome 👋'], b: ['من هون فيك تشوف الأدوية الموجودة عنا وأسعارها، وتطلب، وتبعتلنا وصفتك، بدون ما تنزل تطبيق.', 'Here you can see our medicines and prices, order and send us your prescription, with no app to install.'] },
   { sel: '.store-search', t: ['دوّر على دوا', 'Search'], b: ['اكتب اسم الدوا أو المادة الفعالة، وبيطلعلك إذا متوفر وسعرو.', 'Type a medicine or active ingredient to see if it is in stock and its price.'] },
+  { sel: '[data-tour="store-ask"]', t: ['اسأل الصيدلية', 'Ask the pharmacy'], b: ['اكتب سؤالك متل ما بتحكي: "عندكن أوغمنتين؟" أو "شي بديل عن بانادول؟"، وبيجاوبك إذا موجود وسعرو والبدائل، وفيك تضيفو للسلة.', 'Ask in your own words, e.g. "Do you have Augmentin?". You get availability, price and alternatives, and can add to the basket.'] },
   { sel: '.shop-add', t: ['ضيف للسلة', 'Add to basket'], b: ['كبسة على + بتحط الدوا بالسلة.', 'Tap + to put it in the basket.'] },
   { sel: '#cart', t: ['السلة والطلب', 'Basket and order'], b: ['من السلة بتكتب اسمك ورقمك (أول مرة بس، بعدين بيتذكرهم تلفونك) وبتبعت الطلب للصيدلية مباشرة.', 'From the basket, enter your name and number (only the first time, your phone remembers them) and send the order straight to the pharmacy.'] },
   { sel: '.store-bar-btn[aria-label*="وصفة"], .store-bar-btn[aria-label*="prescription"]', t: ['ابعت وصفة', 'Send a prescription'], b: ['صوّر الوصفة وابعتها، والصيدلية بتجهّزلك الأدوية.', 'Photograph the prescription and send it; the pharmacy prepares it.'] },
@@ -175,6 +176,56 @@ const nrm = (x: string) => (x || '').toLowerCase().replace(/[أإآ]/g, 'ا').re
 type Line = { p: StoreProduct; qty: number };
 
 /** Catalogue: sticky glass search, category chips, product cards, sliding cart and prescription sheet. Orders go to the pharmacy on WhatsApp (no server). */
+/** "اسأل الصيدلية": a customer asks in their own words ("عندكن أوغمنتين؟"). The Worker's AI answers from the catalog when it is set up
+ *  (GEMINI_KEY secret); otherwise, or offline, the page answers itself: what matches, price, stock, and in-stock alternatives with the same active ingredient. */
+function AskBox({ card, L, money, onAdd }: { card: StoreCard; L: (a: string, e: string) => string; money: (v: number) => ReactNode; onAdd: (p: StoreProduct, el: Element) => void }) {
+  const [q, setQ] = useState(''); const [busy, setBusy] = useState(false);
+  const [ans, setAns] = useState<{ text: string; items: StoreProduct[] } | null>(null);
+  const products = card.products || [];
+  const local = (question: string) => {
+    const words = nrm(question).split(/[\s،,؟?.!]+/).filter((w) => w.length >= 3 && !['عندكن', 'عندكم', 'موجود', 'متوفر', 'بدي', 'سعر', 'قديش', 'have', 'price', 'available'].includes(w));
+    const hit = products.filter((p) => words.some((w) => nrm([p.name, p.generic, p.strength].join(' ')).includes(w)));
+    const gens = new Set(hit.map((p) => nrm(p.generic || '')).filter(Boolean));
+    const alt = products.filter((p) => p.inStock && !hit.includes(p) && gens.has(nrm(p.generic || '')));
+    const all = [...hit, ...alt].slice(0, 8);
+    if (!all.length) return { text: L('ما لقيت هالدوا بالقائمة. ابعتلنا واتساب أو ارفع الوصفة ومنشوفلك ياه.', 'I could not find it in our list. Message us on WhatsApp or send the prescription and we will check.'), items: [] };
+    const inStock = hit.filter((p) => p.inStock);
+    return { text: inStock.length ? L('موجود عنا:', 'We have:') : hit.length ? L('هالدوا خالص هلق. في بدائل بنفس المادة الفعالة:', 'Out of stock now. Alternatives with the same active ingredient:') : L('هدول الأقرب:', 'Closest matches:'), items: all };
+  };
+  async function ask() {
+    const question = q.trim(); if (!question) return;
+    setBusy(true); setAns(null);
+    try {
+      const catalog = products.map((p) => [p.name + (p.strength ? ' ' + p.strength : ''), p.generic || '', card.showPrices !== false && p.price ? p.price : '', p.inStock ? 'in' : 'out', p.rx ? 'rx' : ''].join(' | ')).join('\n');
+      const r = await fetch('./api/store/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: question, catalog, pharmacy: card.name, lang: card.lang }) });
+      if (!r.ok) throw new Error('local');
+      const { text } = await r.json() as { text: string };
+      const m = text.match(/<<\s*ITEMS\s*(\[[\s\S]*?\])\s*>>/); let names: string[] = [];
+      try { names = m ? JSON.parse(m[1]) : []; } catch { /* */ }
+      const items = names.map((n) => products.find((p) => nrm(p.name + (p.strength ? ' ' + p.strength : '')) === nrm(n) || nrm(p.name) === nrm(n))).filter(Boolean) as StoreProduct[];
+      setAns({ text: text.replace(m?.[0] || '', '').trim(), items: items.length ? items : local(question).items });
+    } catch { setAns(local(question)); }
+    setBusy(false);
+  }
+  return (
+    <div className="store-card col store-ask" data-tour="store-ask" style={{ gap: 8 }}>
+      <b>{L('اسأل الصيدلية', 'Ask the pharmacy')}</b>
+      <div className="row" style={{ gap: 6 }}>
+        <input className="in" style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask()} placeholder={L('مثلاً: عندكن أوغمنتين؟ أو شي بديل عن بانادول؟', 'e.g. Do you have Augmentin? An alternative to Panadol?')} aria-label={L('سؤالك', 'Your question')} />
+        <button className="btn pri" onClick={ask} disabled={busy || !q.trim()}>{busy ? <span className="spin" /> : L('اسأل', 'Ask')}</button>
+      </div>
+      {ans && <div className="col" style={{ gap: 6 }}>
+        <span className="small" style={{ lineHeight: 1.8 }}>{ans.text}</span>
+        {ans.items.map((p) => <div key={p.id} className="spread small" style={{ gap: 8 }}>
+          <span>{p.name}{p.strength ? ' ' + p.strength : ''} {p.rx && <span className="shop-rx" style={{ position: 'static' }}>{L('بوصفة', 'Rx')}</span>}</span>
+          <span className="row" style={{ gap: 6 }}>{card.showPrices !== false && p.price ? money(p.price) : null}{p.inStock ? <button className="btn sm" onClick={(e) => onAdd(p, e.currentTarget)}>{L('ضيف للسلة', 'Add')}</button> : <span className="muted">{L('خالص', 'Out')}</span>}</span>
+        </div>)}
+        <span className="small muted">{L('للجرعات والنصائح الطبية اسأل الصيدلانية.', 'For doses and medical advice, ask the pharmacist.')}</span>
+      </div>}
+    </div>
+  );
+}
+
 function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, lines, setLines }: {
   card: StoreCard; L: (a: string, e: string) => string; wa: string; search: string; setSearch: (s: string) => void;
   cartOpen: boolean; setCartOpen: (b: boolean) => void; rxOpen: boolean; setRxOpen: (b: boolean) => void; lines: Line[]; setLines: (f: (l: Line[]) => Line[]) => void;
@@ -205,6 +256,7 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
       {products.length > 0 && (
         <section className="shop">
           <div className="shop-head"><h2>{L('أدويتنا ومنتجاتنا', 'Our medicines & products')}</h2>{card.updated && <span className="small muted">{L('آخر تحديث', 'Updated')} <span className="num">{card.updated}</span></span>}</div>
+          <AskBox card={card} L={L} money={money} onAdd={add} />
           {cats.length > 1 && <div className="chips shop-cats"><button className={'chip' + (!cat ? ' on' : '')} onClick={() => setCat('')}>{L('الكل', 'All')}</button>{cats.map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>}
           <div className="shop-grid">
             {list.map((p) => (

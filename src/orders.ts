@@ -4,6 +4,29 @@
 // with id 'web-<order id>' (the same id on every device, so sync never duplicates them).
 import { db, type Prescription } from './db';
 import { fingerprint, newKeyPair, open, type WebOrder } from './orderCrypto';
+import { aiChat, parseJSON } from './ai';
+import { norm } from './util';
+import type { AppSettings } from './settings';
+
+let getSettings: (() => AppSettings) | null = null;
+const aiReady = (s?: AppSettings | null) => !!s && s.ai.provider !== 'none' && (s.ai.provider === 'ollama' || !!s.ai.apiKey);
+type ItemLite = { id: string; name: string; generic?: string; strength?: string };
+const matchItem = (items: ItemLite[], name: string, generic?: string) => {
+  const n = norm(name); if (!n) return undefined;
+  return items.find((i) => norm(i.name) === n) || items.find((i) => norm(i.name + ' ' + (i.strength || '')) === n)
+    || items.find((i) => norm(i.name).length > 2 && (n.includes(norm(i.name)) || norm(i.name).includes(n))) || (generic ? items.find((i) => i.generic && norm(i.generic) === norm(generic)) : undefined);
+};
+/** An online prescription photo is read by the AI as soon as it arrives, so the pharmacist finds it ready to dispense. */
+async function autoRead(p: Prescription, items: ItemLite[]): Promise<Partial<Prescription> | null> {
+  const s = getSettings?.(); if (!p.image || !aiReady(s) || !navigator.onLine) return null;
+  try {
+    const out = parseJSON<{ patient?: string; doctor?: string; lines: { name: string; generic?: string; dose?: string; qty?: number }[] }>(await aiChat(s!.ai,
+      'You read handwritten or printed medical prescriptions from Syria (Arabic, French, English, Latin abbreviations). Return only JSON: {"patient": string, "doctor": string, "lines": [{"name": trade name as written, "generic": active ingredient if you can tell, "dose": dosing instructions in simple Arabic, "qty": number of packs (default 1)}]}. If a word is unreadable write your best guess followed by "(?)". Never invent medicines that are not on the paper.',
+      [{ role: 'user', text: 'Read this prescription. Medicines in my pharmacy that it may match: ' + items.map((i) => `${i.name}|${i.generic || ''}`).join('; '), image: p.image }], { json: true }));
+    const lines = (out.lines || []).map((l) => ({ name: l.name, dose: l.dose, qty: l.qty || 1, itemId: matchItem(items, l.name, l.generic)?.id }));
+    return lines.length ? { lines, doctor: out.doctor || p.doctor, notes: [p.notes, '🤖 ' + (getSettings?.().lang === 'en' ? 'Read by AI: check before dispensing' : 'قراها الذكاء الاصطناعي: راجعيها قبل الصرف')].filter(Boolean).join('\n') } : null;
+  } catch { return null; }
+}
 
 type Key = { pub: string; priv: JsonWebKey; token?: string };
 export type WebState = 'received' | 'ready' | 'done' | 'unavailable';
@@ -49,9 +72,10 @@ export async function syncOrders(): Promise<number> {
       const items0 = await db.items.toArray();
       const p: Prescription = {
         id, at: o.at || Date.parse(it.at), patient: o.name, phone: o.phone, source: 'online', image, status: 'open',
-        notes: o.note || undefined, lines: o.lines.map((l) => ({ name: l.name, qty: l.qty, itemId: l.id && items0.some((x) => x.id === l.id) ? l.id : undefined })),
+        notes: o.note || undefined, lines: o.lines.map((l) => ({ name: l.name, qty: l.qty, itemId: l.id && items0.some((x) => x.id === l.id) ? l.id : matchItem(items0, l.name)?.id })),
       };
       await db.prescriptions.put({ ...p, webState: 'received' }); added++;
+      if (p.image && !p.lines.length) void autoRead(p, items0).then((x) => x && db.prescriptions.update(p.id, x));
     }
     if (newest && newest !== since) await db.settings.put({ key: 'ordersSince', value: newest });
     // tell customers how their orders are doing: dispensed → done; anything not sent yet → send
@@ -91,7 +115,8 @@ async function notifyOrders(n: number) {
   } catch { /* not allowed */ }
 }
 
-export function startOrderSync() {
+export function startOrderSync(settings?: () => AppSettings) {
+  if (settings) getSettings = settings;
   const run = () => { void syncOrders(); };
   setTimeout(run, 3000);
   setInterval(run, 2 * 60 * 1000);

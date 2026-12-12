@@ -18,7 +18,7 @@ export type Mode = 'data' | 'clinical';
 type LFn = (ar: string, en: string) => string;
 
 type Who = { name: string; role: Role; perms: Perm[] };
-const ROLE_AR: Record<Role, string> = { owner: 'المالك/ة (صاحب/ة الصيدلية)', pharmacist: 'صيدلي/ة', cashier: 'كاشير' };
+const ROLE_AR: Record<Role, string> = { owner: 'المالك/ة (صاحب/ة الصيدلية)', admin: 'أدمن (مدير النظام، بيشوف كل شي)', pharmacist: 'صيدلي/ة', cashier: 'كاشير' };
 
 /** One assistant for everything: the pharmacy's own data (if this user may see it) and drug questions, addressed to the person logged in. */
 function systemFor(s: Settings, who: Who | null) {

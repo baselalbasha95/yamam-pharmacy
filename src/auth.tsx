@@ -14,11 +14,12 @@ export type Perm = 'settings' | 'users' | 'reports' | 'profit' | 'suppliers' | '
 
 export const MATRIX: Record<Role, Perm[]> = {
   owner: ['settings', 'users', 'reports', 'profit', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data', 'delete'],
+  admin: ['settings', 'users', 'reports', 'profit', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data', 'delete'],
   pharmacist: ['reports', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data'],
   cashier: [],
 };
 
-export const roleLabel = (r: Role, L: (a: string, e: string) => string) => ({ owner: L('المالك', 'Owner'), pharmacist: L('صيدلي', 'Pharmacist'), cashier: L('كاشير', 'Cashier') })[r];
+export const roleLabel = (r: Role, L: (a: string, e: string) => string) => ({ owner: L('المالك', 'Owner'), admin: L('أدمن (كل شي)', 'Admin (everything)'), pharmacist: L('صيدلي', 'Pharmacist'), cashier: L('كاشير', 'Cashier') })[r];
 
 // ---- SHA-256 (works on plain-http LAN where crypto.subtle is missing) ----
 function sha256(msg: string): string {
@@ -130,7 +131,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (!users.some((u) => u.active) && site?.claimed) return <Shell><CloudLogin users={site.users} onDone={login} /></Shell>;
   if (!users.some((u) => u.active)) return <FirstOwner onDone={login} />;
   if (!user) return <LockScreen users={users.filter((u) => u.active)} onLogin={login} />;
-  const can = (p: Perm) => MATRIX[user.role].includes(p);
+  const can = (p: Perm) => (MATRIX[user.role] || []).includes(p);
   return <Ctx.Provider value={{ user, can, lock }}>{children}</Ctx.Provider>;
 }
 

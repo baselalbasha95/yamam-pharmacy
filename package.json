@@ -4,14 +4,14 @@
   "version": "0.4.3",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "node scripts/copy-ort.mjs && vite",
+    "build": "node scripts/copy-ort.mjs && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "server:build": "vite build && node -e \"const fs=require('fs');fs.rmSync('server/pb_public',{recursive:true,force:true});fs.cpSync('dist','server/pb_public',{recursive:true})\"",
-    "android:sync": "vite build && npx cap sync android",
+    "server:build": "node scripts/copy-ort.mjs && vite build && node -e \"const fs=require('fs');fs.rmSync('server/pb_public',{recursive:true,force:true});fs.cpSync('dist','server/pb_public',{recursive:true})\"",
+    "android:sync": "node scripts/copy-ort.mjs && vite build && npx cap sync android",
     "android:open": "npx cap open android",
-    "build:demo": "vite build --mode demo"
+    "build:demo": "node scripts/copy-ort.mjs && vite build --mode demo"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",
@@ -19,6 +19,7 @@
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "html-to-image": "^1.11.13",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

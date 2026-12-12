@@ -12,7 +12,7 @@ import Dexie, { type EntityTable } from 'dexie';
 // =====================================================================================
 
 export type PayMethod = 'cash' | 'shamcash' | 'syriatel' | 'mtn' | 'card' | 'debt';
-export type Role = 'owner' | 'pharmacist' | 'cashier';
+export type Role = 'owner' | 'admin' | 'pharmacist' | 'cashier'; // admin: Basel (the developer), sees everything like the owner
 
 interface Synced { updatedAt?: number; _dirty?: number }
 

@@ -49,6 +49,17 @@ with sync_playwright() as p:
     a.locator('select:has(option[value=gemini])').first.select_option('gemini'); a.wait_for_timeout(200)
     a.locator('label:has-text("API key") input').first.fill('test-key'); a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1200)
     check('cloud sync box says on', 'شغّالة' in a.locator('[data-tour="sync-cloud"]').inner_text())
+    # v0.21: a new pharmacist photo gets its background removed on the device (U²-Net + onnxruntime-web)
+    a.locator('[data-tour="owner-photo"] input[type=file]').set_input_files(os.environ.get('PHOTO', '/mnt/user-data/uploads/498b79c8-image.jpg'))
+    for _ in range(60):
+        a.wait_for_timeout(1000)
+        if a.locator('[data-tour="owner-photo"] img[alt="بلا خلفية"]').count(): break
+    cut_src = a.locator('[data-tour="owner-photo"] img[alt="بلا خلفية"]').first.get_attribute('src') if a.locator('[data-tour="owner-photo"] img[alt="بلا خلفية"]').count() else ''
+    check('new photo: background removed by itself', cut_src.startswith('data:image/') and len(cut_src) > 5000, len(cut_src))
+    a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1200)
+    a.locator('[data-tour="settings-users"] button:has-text("موظف")').click(); a.wait_for_timeout(500)
+    check('admin role can be given', a.locator('.modal select option[value=admin]').count() == 1)
+    a.keyboard.press('Escape'); a.wait_for_timeout(300)
     # ---- 2. assistant: tools, note to developer, payment, sell
     nav(a, 'ai')
     def ask(q):

@@ -16,6 +16,11 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12l', steps: [
+    { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن بشكل جديد', 'A new customer page'], b: ['صورتك واقفة قدّام الصيدلية الـ 3D مع إشارة الصيدلية، ومعلومات الاتصال والدوام والعنوان تحتها، وقسم "عنّا" و"خدماتنا" والخريطة. افتحي الصفحة من هون وشوفيها.', 'You standing in front of the 3D pharmacy with the 3D cross, then contact info, about, services and a map.'] },
+    { sel: '[data-tour="owner-photo"]', route: 'settings', t: ['صورتك بلا خلفية، لحالها', 'Your photo, background removed'], b: ['إذا غيّرتي صورتك، الخلفية بتنشال لحالها بثواني وبتطلعي بنفس الشكل. اكبسي حفظ بعدها.', 'Pick a new photo and the background is removed by itself. Then save.'] },
+    { sel: '[data-tour="settings-users"]', route: 'settings', t: ['دور جديد: أدمن', 'New role: admin'], b: ['"أدمن" بيشوف كل شي متل المالك. هاد لباسل: من الموظفين، اكبسي على اسمو وغيّري الدور لـ "أدمن".', '"Admin" sees everything like the owner. For Basel: open his name in Staff and set the role to Admin.'] },
+  ] },
   { id: '2026-12-12k', steps: [
     { sel: '[data-tour="settings-users"]', route: 'settings', t: ['نوافذ الإضافة صارت تطلع صح', 'Windows open in the right place'], b: ['"+ موظف" وكل نوافذ الإضافة صارت تطلع فوق كل شي بنص الشاشة، على التابلت كمان. وجولة صفحة الزبائن صارت تأشّر على الزر الصح، وصفحة الزبائن بتتحدّث لحالها متل التطبيق.', '"+ Staff" and every add window now open on top, on tablets too. The customer page tour points at the right buttons, and the customer page updates itself.'] },
   ] },

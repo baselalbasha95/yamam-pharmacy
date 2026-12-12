@@ -18,6 +18,7 @@ import { Field, Icon } from '../components/ui';
 import { Help } from '../components/Help';
 import { downloadText, today, isTouch, imageToDataURL } from '../util';
 import { aiChat } from '../ai';
+import { markBusy } from '../update';
 
 export default function Settings() {
   const { L, s, save } = useSettings();
@@ -26,6 +27,7 @@ export default function Settings() {
   const [msg, setMsg] = useState(''); const [test, setTest] = useState('');
   const [factor, setFactor] = useState('');
   const set = (p: Partial<AppSettings>) => setD({ ...d, ...p });
+  const [cutting, setCutting] = useState(false);
   const [orderKey, setOrderKey] = useState(''); const [pageUrl, setPageUrl] = useState(''); const [pub, setPub] = useState<PublishState | null>(null);
   useEffect(() => { void ensureOrderKey().then(async (k) => { setOrderKey(k); setPageUrl(await storeUrl()); }); }, []);
   const fullCard = () => buildStoreCard(d, orderKey);
@@ -116,11 +118,26 @@ export default function Settings() {
             <label className="btn sm"><Icon n="camera" />{d.store.shopPhoto ? L('غيّر الصورة', 'Change photo') : L('حط صورة', 'Add photo')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ store: { ...d.store, shopPhoto: await imageToDataURL(f, 1400, 0.76) } }); }} /></label>
             {d.store.shopPhoto && <button type="button" className="btn sm ghost" onClick={() => set({ store: { ...d.store, shopPhoto: undefined } })}>{L('شيل', 'Remove')}</button>}
           </div><span className="small muted">{L('صورة عرضية للواجهة. لحد ما تجهز، الصفحة بتطلع بالتصميم الأخضر.', 'A landscape photo of the front. Until then the page uses the green design.')}</span></Field>
-          <Field label={L('صورة الصيدلانية', 'Pharmacist photo')}><div className="row" style={{ gap: 10 }}>
+          <Field label={L('صورة الصيدلانية', 'Pharmacist photo')} wide><div className="row" style={{ gap: 10 }} data-tour="owner-photo">
             {d.store.ownerPhoto && <img src={d.store.ownerPhoto} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: '50%' }} />}
-            <label className="btn sm"><Icon n="camera" />{d.store.ownerPhoto ? L('غيّر', 'Change') : L('حط صورة', 'Add photo')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ store: { ...d.store, ownerPhoto: await imageToDataURL(f, 480, 0.8) } }); }} /></label>
-            {d.store.ownerPhoto && <button type="button" className="btn sm ghost" onClick={() => set({ store: { ...d.store, ownerPhoto: undefined } })}>{L('شيل', 'Remove')}</button>}
-          </div></Field>
+            {d.store.ownerCut && <img src={d.store.ownerCut} alt={L('بلا خلفية', 'Background removed')} title={L('هيك بتطلع بصفحة الزبائن', 'This is how it shows on the customer page')} style={{ height: 72, background: 'var(--green)', borderRadius: 12, padding: '4px 6px 0' }} />}
+            <label className="btn sm"><Icon n="camera" />{d.store.ownerPhoto ? L('غيّر', 'Change') : L('حط صورة', 'Add photo')}<input type="file" accept="image/*" hidden onChange={async (e) => {
+              const f = e.target.files?.[0]; if (!f) return;
+              const photo = await imageToDataURL(f, 480, 0.8);
+              setD((o) => ({ ...o, store: { ...o.store, ownerPhoto: photo, ownerCut: undefined } }));
+              // Basel: a new photo gets the same treatment as the default one (background removed, cut like it) by itself
+              setCutting(true);
+              try {
+                const big = await imageToDataURL(f, 2000, 0.92);
+                const cut = await markBusy(import('../cutout').then((m) => m.cutPerson(big)));
+                setD((o) => (o.store.ownerPhoto === photo ? { ...o, store: { ...o.store, ownerCut: cut || '' } } : o));
+                if (!cut) alert(L('ما قدرنا نشيل الخلفية من هالصورة، فرح تطلع بإطار. جرّبي صورة إنتي فيها واضحة وواقفة.', 'Could not remove the background; the photo will show in a frame. Try a clear photo of you standing.'));
+              } catch { setD((o) => (o.store.ownerPhoto === photo ? { ...o, store: { ...o.store, ownerCut: '' } } : o)); }
+              setCutting(false);
+            }} /></label>
+            {d.store.ownerPhoto && <button type="button" className="btn sm ghost" onClick={() => set({ store: { ...d.store, ownerPhoto: undefined, ownerCut: undefined } })}>{L('شيل', 'Remove')}</button>}
+            {cutting && <span className="small muted"><span className="spin" /> {L('عم نشيل الخلفية…', 'Removing the background…')}</span>}
+          </div><span className="small muted">{L('الخلفية بتنشال لحالها، والصورة بتطلع بصفحة الزبائن واقفة قدّام رفوف الصيدلية. صورة إنتي واقفة فيها (من الراس للركب) بتطلع أحلى شي. لا تنسي تكبسي حفظ.', 'The background is removed by itself and you appear standing in front of the pharmacy shelves on the customer page. A standing photo (head to knees) looks best. Remember to save.')}</span></Field>
           <Field label={L('اسم الصيدلانية', 'Pharmacist name')}><input className="in" value={d.store.ownerName || ''} onChange={(e) => set({ store: { ...d.store, ownerName: e.target.value } })} /></Field>
           <Field label={L('الصفة', 'Title')}><input className="in" value={d.store.ownerTitle || ''} onChange={(e) => set({ store: { ...d.store, ownerTitle: e.target.value } })} /></Field>
           <Field label={L('كلمة قصيرة منها (اختياري)', 'A short line from her (optional)')} wide><input className="in" value={d.store.ownerNote || ''} onChange={(e) => set({ store: { ...d.store, ownerNote: e.target.value } })} /></Field>
@@ -261,6 +278,7 @@ function Users() {
         <tr key={u.id} className="click" onClick={() => setEdit(u)}><td><b>{u.name}</b>{u.id === me.id && <span className="small muted"> ({L('أنت', 'you')})</span>}</td><td>{roleLabel(u.role, L)}</td><td>{!u.active && <span className="pill r">{L('موقوف', 'Disabled')}</span>}</td></tr>))}</tbody></table>
       <div className="small muted" style={{ lineHeight: 1.8 }}>
         <div><b>{L('المالك', 'Owner')}:</b> {L('كل شي.', 'Everything.')}</div>
+        <div><b>{L('أدمن', 'Admin')}:</b> {L('كل شي متل المالك (للمطوّر أو اللي بيدير النظام).', 'Everything, like the owner (for the developer or whoever runs the system).')}</div>
         <div><b>{L('صيدلي', 'Pharmacist')}:</b> {L('بيع، خصم، مرتجعات، تعديل الأصناف، الموردين، التقارير بدون أرباح، المساعد الذكي كامل.', 'Sell, discounts, returns, edit items, suppliers, reports without profit, full AI assistant.')}</div>
         <div><b>{L('كاشير', 'Cashier')}:</b> {L('بيع بدون خصم، الزبائن والدفعات، الوصفات، مساعد الصيدلي. ما بيشوف الأرباح ولا التقارير ولا الموردين.', 'Sell without discounts, customers and payments, prescriptions, pharmacist helper. No profit, reports or suppliers.')}</div>
       </div>
@@ -288,7 +306,7 @@ function UserModal({ u, onClose }: { u: User | null; onClose: () => void }) {
     <Modal title={u ? u.name : L('موظف جديد', 'New staff member')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الاسم', 'Name')}><input className="in" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!isTouch} /></Field>
-        <Field label={L('الدور', 'Role')}><select className="in" value={role} onChange={(e) => setRole(e.target.value as Role)}>{(['owner', 'pharmacist', 'cashier'] as Role[]).map((r) => <option key={r} value={r}>{roleLabel(r, L)}</option>)}</select></Field>
+        <Field label={L('الدور', 'Role')}><select className="in" value={role} onChange={(e) => setRole(e.target.value as Role)}>{(['owner', 'admin', 'pharmacist', 'cashier'] as Role[]).map((r) => <option key={r} value={r}>{roleLabel(r, L)}</option>)}</select></Field>
         <Field label={u ? L('رمز جديد (اتركه فاضي إذا ما بدك تغيّره)', 'New PIN (leave empty to keep)') : L('رمز الدخول', 'PIN')}><input className="in" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPinV(e.target.value)} /></Field>
         {u && u.id !== me.id && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />{L('الحساب فعّال', 'Account active')}</label>}
       </div>

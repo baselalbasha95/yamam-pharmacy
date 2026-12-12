@@ -90,7 +90,8 @@ function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone:
     if (!st) { onDone(); return; }
     const el = document.querySelector(st.sel) as HTMLElement;
     if (st.center) { scrollTo({ top: 0 }); setR(new DOMRect(0, 0, innerWidth, innerHeight)); return; }
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const far = Math.abs(el.getBoundingClientRect().top - innerHeight / 2) > innerHeight * 1.5; // a long smooth scroll left the card behind
+    el.scrollIntoView({ block: 'center', behavior: far ? 'instant' as ScrollBehavior : 'smooth' });
     const t = setTimeout(() => setR(el.getBoundingClientRect()), 350);
     const f = () => setR(el.getBoundingClientRect()); addEventListener('resize', f); addEventListener('scroll', f, true);
     return () => { clearTimeout(t); removeEventListener('resize', f); removeEventListener('scroll', f, true); };
@@ -186,32 +187,9 @@ const ico = {
 const I = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
 
-/** Drawn pharmacist (used when no photo is set). */
-function PharmacistArt() {
-  return (
-    <svg viewBox="0 0 120 120" aria-hidden="true">
-      <defs><linearGradient id="bgp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d9f3e8" /><stop offset="1" stopColor="#a8dcc5" /></linearGradient></defs>
-      <rect width="120" height="120" fill="url(#bgp)" />
-      <path d="M14 120c2-26 20-38 46-38s44 12 46 38z" fill="#fff" />
-      <path d="M60 84l-10 36h20z" fill="#0f6b4f" />
-      <path d="M46 86l14 18 14-18" fill="none" stroke="#d7e3dd" strokeWidth="2" />
-      <path d="M36 92c-4 10-2 18 4 22" fill="none" stroke="#4a5a62" strokeWidth="2.5" strokeLinecap="round" /><circle cx="41" cy="114" r="3.2" fill="#4a5a62" />
-      <path d="M60 18c-20 0-32 15-32 33 0 14 6 26 14 33 5 4 11 6 18 6s13-2 18-6c8-7 14-19 14-33 0-18-12-33-32-33z" fill="#b5657a" />
-      <path d="M60 30c-12 0-20 9-20 21 0 13 9 24 20 24s20-11 20-24c0-12-8-21-20-21z" fill="#f0c9a8" />
-      <path d="M40 46c4-10 11-15 20-15s16 5 20 15c-6-5-13-7-20-7s-14 2-20 7z" fill="#a0566a" />
-      <path d="M51 53q3-3 6 0M63 53q3-3 6 0" fill="none" stroke="#5b3a2e" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M54 63q6 5 12 0" fill="none" stroke="#b0566a" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="48" cy="60" r="3" fill="#f2a6a0" opacity=".5" /><circle cx="72" cy="60" r="3" fill="#f2a6a0" opacity=".5" />
-      <rect x="66" y="96" width="14" height="9" rx="2" fill="#e3f2eb" stroke="#0f6b4f" strokeWidth="1" /><path d="M73 98v5M70.5 100.5h5" stroke="#0f6b4f" strokeWidth="1.4" />
-    </svg>
-  );
-}
-
-
 const nrm = (x: string) => (x || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 type Line = { p: StoreProduct; qty: number };
 
-/** Catalogue: sticky glass search, category chips, product cards, sliding cart and prescription sheet. Orders go to the pharmacy on WhatsApp (no server). */
 /** "اسأل الصيدلية": a customer asks in their own words ("عندكن أوغمنتين؟"). The Worker's AI answers from the catalog when it is set up
  *  (GEMINI_KEY secret); otherwise, or offline, the page answers itself: what matches, price, stock, and in-stock alternatives with the same active ingredient. */
 function AskBox({ card, L, money, onAdd }: { card: StoreCard; L: (a: string, e: string) => string; money: (v: number) => ReactNode; onAdd: (p: StoreProduct, el: Element) => void }) {
@@ -392,72 +370,74 @@ function RxSheet({ open, onClose, L, wa, name, orderKey }: { open: boolean; onCl
 
 /** Hero: one light scene in the pharmacy's colours. The 3D pharmacy cross floats on the right; on the left the shop front
  *  (sign, two roll-up shutters, window shelves) with the pharmacist standing in the doorway. Tilts with the mouse, eases on scroll. */
-function Hero3D({ card, open, L, onShop, onRx }: { card: StoreCard; open: boolean; L: (a: string, e: string) => string; onShop: () => void; onRx: () => void }) {
+// The page's front: a deep panel with the pharmacist standing in front of the pharmacy shelves (Basel: "like the examples":
+// MediHeal / AC Pharmacy on Dribbble). Her photo is cut out once (public/owner-cut.webp, made with rembg); a photo set in
+// Settings is shown in an arch instead. The shelves behind her are drawn (no photo of the inside yet), or the shop photo, blurred.
+const SHELF = ['a', 'b', 'c', 'a', 'c', 'b', 'b', 'a', 'c', 'a', 'b', 'c'];
+const CUBES: [number, number, number][] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const lit = (c: number, f: number) => (c * 7 + f * 3) % 5 === 0 || (c === 3 && f === 0) || (c === 1 && f === 2);
+const ownerCut = (card: StoreCard) => card.ownerCut || (card.ownerPhoto && card.ownerPhoto !== './owner.jpg' ? '' : './owner-cut.webp');
+function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { card: StoreCard; open: boolean; L: (a: string, e: string) => string; onShop: () => void; onRx: () => void; closes: string; inStock: number; feature?: StoreProduct }) {
   const box = useRef<HTMLElement>(null);
+  // her photo without background: made in Settings when she picks a photo (ownerCut), or the default one; '' = could not cut
+  const cut = ownerCut(card);
   useEffect(() => {
-    const motion = document.documentElement.dataset.motion === 'on';
-    let raf = 0;
-    const onScroll = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const el = box.current; if (!el) return; const p = Math.min(1, Math.max(0, scrollY / Math.max(1, el.offsetHeight))); el.style.setProperty('--p', p.toFixed(3)); }); };
-    const onMove = (e: PointerEvent) => { const el = box.current; if (!el || !motion) return; el.style.setProperty('--mx', (e.clientX / innerWidth - 0.5).toFixed(3)); el.style.setProperty('--my', (e.clientY / innerHeight - 0.5).toFixed(3)); };
-    addEventListener('scroll', onScroll, { passive: true }); addEventListener('pointermove', onMove, { passive: true });
-    return () => { removeEventListener('scroll', onScroll); removeEventListener('pointermove', onMove); };
+    if (document.documentElement.dataset.motion !== 'on') return;
+    const onMove = (e: PointerEvent) => { const el = box.current; if (!el) return; el.style.setProperty('--mx', (e.clientX / innerWidth - 0.5).toFixed(3)); el.style.setProperty('--my', (e.clientY / innerHeight - 0.5).toFixed(3)); };
+    addEventListener('pointermove', onMove, { passive: true });
+    return () => removeEventListener('pointermove', onMove);
   }, []);
-  const cubes: [number, number, number][] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  const lit = (c: number, f: number) => (c * 7 + f * 3) % 5 === 0 || (c === 3 && f === 0) || (c === 1 && f === 2);
-  const shelf = ['a', 'b', 'c', 'a', 'c', 'b', 'b', 'a', 'c', 'a', 'b', 'c'];
   return (
-    <section className="hero3d" ref={box}>
-      <div className="hero-copy">
-        <span className="hero-eyebrow"><span className={'dot' + (open ? '' : ' off')} />{card.name} · {open ? L('مفتوحة هلق', 'Open now') : L('مسكّرة هلق', 'Closed now')}</span>
-        <h1 className="hero-title"><span>{L('صحّتك', 'Your health,')}</span><span>{L('أقرب.', 'closer.')}</span></h1>
-        <p className="hero-sub">{L('أدويتك، استشارتك، ووصفتك. كلها بكبسة، ومن صيدلية بتعرفك.', 'Your medicines, advice and prescriptions, one tap away, from a pharmacy that knows you.')}</p>
-        <div className="hero-cta">
-          <button className="hero-btn pri" onClick={onShop}>{L('اطلب دواك', 'Order medicines')}</button>
-          <button className="hero-btn" onClick={onRx}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg>{L('ارفع وصفة', 'Upload prescription')}</button>
+    <section className="hp" ref={box}>
+      <div className="hp-copy">
+        <span className="hp-chip"><span className={'dot' + (open ? '' : ' off')} />{open ? L('مفتوحة هلق', 'Open now') : L('مسكّرة هلق', 'Closed now')}{open && closes ? <> · {L('لحد', 'until')} <span className="num">{closes}</span></> : null}</span>
+        <h1 className="hp-title">{L('صحتك', 'Your health')}<br />{L('بإيدين أمينة', 'in safe hands')}</h1>
+        <p className="hp-sub">{L(`${card.name}: اطلب أدويتك، ابعت وصفتك، واسأل الصيدلانية. منجهّزلك كل شي لتستلمو بدون انتظار.`, `${card.name}: order your medicines, send your prescription and ask the pharmacist. We prepare everything so you can pick it up without waiting.`)}</p>
+        <div className="hp-cta">
+          <button className="hp-btn pri" onClick={onShop}>{L('اطلب دواك', 'Order medicines')}</button>
+          <button className="hp-btn" onClick={onRx}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg>{L('ارفع وصفة', 'Upload prescription')}</button>
         </div>
+        {inStock > 0 && <div className="hp-proof"><b className="num">+{inStock}</b><span>{L('دوا ومنتج متوفّر هلق', 'medicines and products in stock now')}</span></div>}
       </div>
-
-      <div className="scene" role="img" aria-label={card.name + (card.ownerName ? ' · ' + card.ownerName : '')}>
-        <div className="scene-glow" />
-        <div className="scene-ground" />
-        <div className="scene-world">
-          {/* the shop (left) */}
-          <div className="bld">
-            <div className={'bld-front' + (card.shopPhoto ? ' photo' : '')} style={card.shopPhoto ? { backgroundImage: `url("${card.shopPhoto}")` } : undefined}>
-              {!card.shopPhoto && <>
-                <div className="bld-sign"><i className="bld-plus" /><b>{card.name}</b><i className="bld-plus" /></div>
-                <div className="bld-openings">
-                  <div className="bld-bay">
-                    <div className="bld-shutter" />
-                    <div className="bld-window">{shelf.map((c, i) => <i key={i} className={'med ' + c} />)}</div>
+      <div className="hp-visual" role="img" aria-label={(card.ownerName || card.name) + ' · ' + card.name}>
+        {/* Basel: keep the 3D pharmacy and the 3D cross, with her standing in front of the shop */}
+        <div className="hp-scene" aria-hidden="true">
+          <div className="scene-world">
+            <div className="bld">
+              <div className={'bld-front' + (card.shopPhoto ? ' photo' : '')} style={card.shopPhoto ? { backgroundImage: `url("${card.shopPhoto}")` } : undefined}>
+                {!card.shopPhoto && <>
+                  <div className="bld-sign"><i className="bld-plus" /><b>{card.name}</b><i className="bld-plus" /></div>
+                  <div className="bld-openings">
+                    {[0, 1].map((bay) => <div key={bay} className="bld-bay"><div className="bld-shutter" /><div className="bld-window">{SHELF.map((_, i) => <i key={i} className={'med ' + SHELF[(i + bay * 5) % SHELF.length]} />)}</div></div>)}
                   </div>
-                  <div className="bld-bay">
-                    <div className="bld-shutter" />
-                    <div className="bld-door">
-                      {card.ownerPhoto ? <img src={card.ownerPhoto} alt="" /> : <PharmacistArt />}
-                    </div>
-                  </div>
-                </div>
-                <div className="bld-step" />
-              </>}
+                  <div className="bld-step" />
+                </>}
+              </div>
+              <div className="bld-side" />
+              <div className="bld-roof" />
             </div>
-            <div className="bld-side" />
-            <div className="bld-roof" />
           </div>
-          {/* the pharmacy cross (right) */}
           <div className="cross-spot">
             <div className="cross3d">
-              {cubes.map(([x, y, z], ci) => (
+              {CUBES.map(([x, y, z], ci) => (
                 <div key={ci} className="cube" style={{ transform: `translate3d(calc(${x} * var(--s)), calc(${y} * var(--s)), calc(${z} * var(--s)))` }}>
                   {[0, 1, 2, 3, 4, 5].map((f) => <i key={f} className={'f f' + f + (lit(ci, f) ? ' lit' : '')} />)}
                 </div>
               ))}
             </div>
-            <div className="cross-shadow" />
           </div>
         </div>
-        {card.ownerName && <div className="scene-tag"><span className="scene-tag-pic">{card.ownerPhoto ? <img src={card.ownerPhoto} alt="" /> : <PharmacistArt />}</span><span className="col" style={{ gap: 0 }}><b>{card.ownerName}</b>{card.ownerTitle && <span className="small">{card.ownerTitle}</span>}</span></div>}
+        {cut ? <img className="hp-person" src={cut} alt="" /> : <img className="hp-arch" src={card.ownerPhoto} alt="" />}
+        {card.ownerName && <div className="hp-tag"><b>{card.ownerName}</b>{card.ownerTitle && <span>{card.ownerTitle}</span>}</div>}
+        {feature && (
+          <button className="hp-feature" onClick={onShop}>
+            <span className="hp-feature-pic">{feature.pic ? <img src={feature.pic} alt="" /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="5" /><path d="M12 8v10" /></svg>}</span>
+            <span className="col" style={{ gap: 2, minWidth: 0 }}><span className="hp-feature-ok"><i />{L('متوفّر', 'In stock')}</span><b>{feature.name}</b></span>
+            <span className="hp-feature-go" aria-hidden="true">↗</span>
+          </button>
+        )}
       </div>
+      <div className="hp-mark" aria-hidden="true">{L('صيدلية', 'PHARMACY')}</div>
     </section>
   );
 }
@@ -490,6 +470,8 @@ export default function Store({ card }: { card: StoreCard }) {
   useEffect(() => { let seen = false; try { seen = !!localStorage.getItem('storeTour'); } catch { /* */ } if (!seen && !location.hash.includes('preview')) { const t = setTimeout(() => setTour(true), 1500); return () => clearTimeout(t); } }, []);
   const endTour = useCallback(() => { setTour(false); try { localStorage.setItem('storeTour', '1'); } catch { /* */ } }, []);
   const hasShop = card.showProducts !== false && (card.products?.length || 0) > 0;
+  const inStock = hasShop ? (card.products || []).filter((p) => p.inStock).length : 0;
+  const feature = hasShop ? ((card.products || []).find((p) => p.inStock && p.pic && !p.ai) || (card.products || []).find((p) => p.inStock && p.pic) || (card.products || []).find((p) => p.inStock)) : undefined;
   const share = async () => {
     const data = { title: card.name, text: card.name, url: location.href };
     try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(location.href); alert(L('انتسخ الرابط', 'Link copied')); } } catch { /* cancelled */ }
@@ -504,45 +486,55 @@ export default function Store({ card }: { card: StoreCard }) {
         <button className="store-bar-btn" onClick={() => setRxOpen(true)} aria-label={L('ارفع وصفة', 'Upload prescription')} title={L('ارفع وصفة', 'Upload prescription')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg></button>
         {hasShop && <button className="store-bar-btn cartbar-store" id="cart" onClick={() => setCartOpen(true)} aria-label={L('السلة', 'Basket')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6" /><circle cx="10" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>{count > 0 && <span className="store-badge num" key={count}>{count}</span>}</button>}
       </div>
-      <Hero3D card={card} open={open} L={L} onShop={() => { const el = document.querySelector('.shop') || document.querySelector('.store-actions'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} onRx={() => setRxOpen(true)} />
+      <HeroPro card={card} open={open} L={L} closes={is24 ? '' : card.closes} inStock={inStock} feature={feature} onShop={() => { const el = document.querySelector('.shop') || document.querySelector('.store-actions'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} onRx={() => setRxOpen(true)} />
+      <section className="si-strip" aria-label={L('معلومات', 'Info')}>
+        {tel && <a className="si-item" href={`tel:${tel}`}><span className="si-ico"><I d={ico.phone} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('اتصل فينا', 'Call us')}</span><b className="num">{card.phone}</b></span></a>}
+        <div className="si-item"><span className="si-ico"><I d={ico.clock} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{is24 ? L('كل يوم', 'Every day') : card.closedDay >= 0 ? L('كل الأيام إلا ' + DAYS_AR[card.closedDay], 'Every day except ' + DAYS_EN[card.closedDay]) : L('كل يوم', 'Every day')}</span><b>{is24 ? L('٢٤ ساعة', '24 hours') : <><span className="num">{card.opens}</span> – <span className="num">{card.closes}</span></>}</b></span></div>
+        {card.address && <a className="si-item" href={map || undefined} target="_blank" rel="noreferrer"><span className="si-ico"><I d={ico.pin} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('العنوان', 'Address')}</span><b>{card.address}</b></span></a>}
+      </section>
       <InstallStore L={L} name={card.name} />
-
-      {card.ownerNote && (
-        <section className="store-owner lift">
-          <span className="store-avatar">{card.ownerPhoto ? <img src={card.ownerPhoto} alt={card.ownerName || ''} /> : <PharmacistArt />}</span>
-          <div className="col" style={{ gap: 2 }}>
-            <b style={{ fontSize: 18 }}>{card.ownerName}</b>
-            {card.ownerTitle && <span className="small" style={{ color: 'var(--green)', fontWeight: 700 }}>{card.ownerTitle}</span>}
-            {card.ownerNote && <span className="small muted" style={{ lineHeight: 1.7 }}>{card.ownerNote}</span>}
-          </div>
-        </section>
-      )}
-
-      <nav className="store-actions" aria-label={L('تواصل', 'Contact')}>
-        {tel && <a className="store-act" href={`tel:${tel}`}><I d={ico.phone} />{L('اتصل', 'Call')}</a>}
-        {wa && <a className="store-act wa" href={`https://wa.me/${wa}?text=${encodeURIComponent(L('مرحبا، عندي سؤال عن دوا', 'Hello, I have a question about a medicine'))}`} target="_blank" rel="noreferrer"><I d={ico.chat} />{L('واتساب', 'WhatsApp')}</a>}
-        {map && <a className="store-act" href={map} target="_blank" rel="noreferrer"><I d={ico.pin} />{L('الموقع', 'Directions')}</a>}
-        <button className="store-act" onClick={share} style={{ font: 'inherit', cursor: 'pointer' }}><I d={ico.share} />{L('شارك', 'Share')}</button>
-      </nav>
 
       {hasShop && <Shop card={card} L={L} wa={wa} search={search} setSearch={setSearch} cartOpen={cartOpen} setCartOpen={setCartOpen} rxOpen={rxOpen} setRxOpen={setRxOpen} lines={lines} setLines={setLines} />}
       {!hasShop && <><div className={'sheet-bg' + (rxOpen ? ' on' : '')} onClick={() => setRxOpen(false)} /><RxSheet open={rxOpen} onClose={() => setRxOpen(false)} L={L} wa={wa} name={card.name} /></>}
       <MyOrders L={L} name={card.name} />
       {tour && <StoreTour L={L} onDone={endTour} />}
-      {card.about && <section className="store-card"><h2><I d={ico.heart} />{L('عنّا', 'About us')}</h2><p style={{ margin: 0, lineHeight: 1.9 }}>{card.about}</p></section>}
 
-      <section className="store-card">
-        <h2><I d={ico.clock} />{L('أوقات الدوام', 'Opening hours')}</h2>
-        <div className="spread"><span>{is24 ? L('مفتوحة 24 ساعة', 'Open 24 hours') : L('كل يوم', 'Every day')}</span>{!is24 && <b><span className="num">{card.opens}</span> – <span className="num">{card.closes}</span></b>}</div>
-        {card.closedDay >= 0 && <div className="spread"><span>{(ar ? DAYS_AR : DAYS_EN)[card.closedDay]}</span><b>{L('عطلة', 'Closed')}</b></div>}
-        {card.hoursNote && <div className="small muted">{card.hoursNote}</div>}
+      {(card.about || card.ownerNote) && (
+        <section className="sa">
+          <div className={'sa-pic' + (!card.shopPhoto && ownerCut(card) ? ' cut' : '')}>{card.shopPhoto ? <img src={card.shopPhoto} alt="" /> : ownerCut(card) ? <img src={ownerCut(card)} alt="" /> : <img src={card.ownerPhoto || './owner.jpg'} alt="" />}</div>
+          <div className="sa-card">
+            <span className="sa-k">{L('عنّا', 'About us')}</span>
+            <h2>{card.name}</h2>
+            {card.about && <p>{card.about}</p>}
+            {card.ownerNote && <p className="sa-note">“{card.ownerNote}”{card.ownerName && <b> · {card.ownerName}</b>}</p>}
+          </div>
+        </section>
+      )}
+
+      {services.length > 0 && (
+        <section className="ss">
+          <h2>{L('خدماتنا', 'Our services')}</h2>
+          <div className="ss-grid">{services.map((x, i) => <div key={x} className="ss-item"><span className="ss-ico"><I d={[ico.heart, ico.chat, ico.clock, ico.pin][i % 4]} /></span>{x}</div>)}</div>
+        </section>
+      )}
+
+      <section className={'sc' + (card.address || card.mapUrl ? '' : ' one')}>
+        <div className="sc-card">
+          <span className="sa-k">{L('تواصل معنا', 'Contact us')}</span>
+          {tel && <div className="sc-row"><span className="si-ico"><I d={ico.phone} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('رقم الهاتف', 'Phone')}</span><b className="num">{card.phone}</b></span></div>}
+          <div className="sc-row"><span className="si-ico"><I d={ico.clock} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('أوقات الدوام', 'Opening hours')}</span><b>{is24 ? L('مفتوحة ٢٤ ساعة', 'Open 24 hours') : <><span className="num">{card.opens}</span> – <span className="num">{card.closes}</span></>}</b>{card.closedDay >= 0 && <span className="small muted">{(ar ? DAYS_AR : DAYS_EN)[card.closedDay]}: {L('عطلة', 'closed')}</span>}{card.hoursNote && <span className="small muted">{card.hoursNote}</span>}</span></div>
+          {card.address && <div className="sc-row"><span className="si-ico"><I d={ico.pin} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('موقعنا', 'Our location')}</span><b>{card.address}</b></span></div>}
+          <nav className="store-actions" aria-label={L('تواصل', 'Contact')}>
+            {tel && <a className="store-act" href={`tel:${tel}`}><I d={ico.phone} />{L('اتصل', 'Call')}</a>}
+            {wa && <a className="store-act wa" href={`https://wa.me/${wa}?text=${encodeURIComponent(L('مرحبا، عندي سؤال عن دوا', 'Hello, I have a question about a medicine'))}`} target="_blank" rel="noreferrer"><I d={ico.chat} />{L('واتساب', 'WhatsApp')}</a>}
+            {map && <a className="store-act" href={map} target="_blank" rel="noreferrer"><I d={ico.pin} />{L('الموقع', 'Directions')}</a>}
+            <button className="store-act" onClick={share} style={{ font: 'inherit', cursor: 'pointer' }}><I d={ico.share} />{L('شارك', 'Share')}</button>
+          </nav>
+        </div>
+        {(card.address || card.mapUrl) && <iframe className="sc-map" title={L('الخريطة', 'Map')} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://maps.google.com/maps?q=${encodeURIComponent(card.name + ' ' + (card.address || ''))}&z=15&output=embed`} />}
       </section>
 
-      {services.length > 0 && <section className="store-card"><h2><I d={ico.heart} />{L('خدماتنا', 'Our services')}</h2><div className="store-services">{services.map((x) => <span key={x}>{x}</span>)}</div></section>}
-
-      {card.address && <section className="store-card"><h2><I d={ico.pin} />{L('العنوان', 'Address')}</h2><div>{card.address}</div>{map && <a className="btn" href={map} target="_blank" rel="noreferrer" style={{ alignSelf: 'flex-start' }}>{L('افتح بالخريطة', 'Open in maps')}</a>}</section>}
-
-      <div className="store-foot">{L('للحالات الطارئة اتصل بالإسعاف أو راجع أقرب مستشفى.', 'In an emergency call an ambulance or go to the nearest hospital.')}</div>
+      <footer className="sf"><b>{card.name}</b><span>{L('للحالات الطارئة اتصل بالإسعاف أو راجع أقرب مستشفى.', 'In an emergency call an ambulance or go to the nearest hospital.')}</span><span className="num">© {new Date().getFullYear()}</span></footer>
     </div>
   );
 }

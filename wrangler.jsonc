@@ -7,5 +7,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "SYNC", "class_name": "SyncDB" }] },
+  "migrations": [{ "tag": "sync-v1", "new_sqlite_classes": ["SyncDB"] }],
   "vars": { "REPO": "baselalbasha95/yamam-pharmacy" }
 }

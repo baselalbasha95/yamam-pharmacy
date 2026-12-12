@@ -162,7 +162,9 @@ export const PAGE_TOURS: Record<string, S[]> = {
     { sel: 'h2', text: 'ملاحظات التجربة', t: ['ملاحظات التجربة', 'Test notes'], b: ['إظهار زر الملاحظات، ورقم الواتساب البديل.', 'Show the note button and the backup WhatsApp number.'] },
     { sel: 'h2', text: 'نقاط الولاء', t: ['نقاط الولاء', 'Loyalty points'], b: ['الزبون بيكسب نقاط على المدفوع وبيصرفها بالبيع.', 'Customers earn and spend points.'] },
     { sel: 'h2', text: 'الموظفين', t: ['الموظفين والصلاحيات', 'Staff & roles'], b: ['ضيفي موظف بدور: صيدلي أو كاشير، ولكل واحد رمز.', 'Add staff as pharmacist or cashier, each with a PIN.'] },
-    { sel: 'h2', text: 'المزامنة', t: ['المزامنة', 'Sync'], b: ['ربط الأجهزة بكمبيوتر الصيدلية مشان الكل يشوف نفس البيانات.', 'Connect devices to the pharmacy computer.'] },
+    { sel: 'h2', text: 'المزامنة', t: ['المزامنة', 'Sync'], b: ['الأجهزة كلها بتشوف نفس البيانات.', 'All devices share the same data.'] },
+    s('[data-tour="sync-cloud"]', ['المزامنة السحابية', 'كبسة وحدة بتحط بيانات الصيدلية بالسحابة (مجاناً)، بدون كمبيوتر شغّال بالصيدلية.'], ['Cloud sync', 'One tap puts the pharmacy data in the cloud (free), no pharmacy PC needed.']),
+    s('[data-tour="sync-join"]', ['ربط جهاز تاني', 'بيعطيكي رابط، افتحيه على التلفون أو التابلت التاني وبيصير عليه كل شي.'], ['Another device', 'Gives you a link; open it on the other device and everything appears there.']),
     s('[data-tour="settings-backup"]', ['النسخ الاحتياطي', 'نزّلي نسخة كل يوم واحفظيها برّا التلفون.'], ['Backup', 'Download a copy every day and keep it off the phone.']),
   ],
   feedback: [

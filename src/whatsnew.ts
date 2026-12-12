@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12b', steps: [
+    { sel: '[data-tour="sync-cloud"]', route: 'settings', t: ['كل الأجهزة على نفس البيانات', 'All devices on the same data'], b: ['صار فيكي تحطي بيانات الصيدلية بالسحابة بكبسة، بدون كمبيوتر شغّال بالصيدلية ومجاناً. بعدين "رابط ربط جهاز تاني" بيخلّي التلفون والتابلت والكمبيوتر يشوفوا نفس البيع والمخزون والديون. وكل جهاز بيضل يشتغل بدون نت.', 'Put the pharmacy data in the cloud with one tap, free and with no pharmacy PC. Then "Link for another device" puts phone, tablet and computer on the same sales, stock and debts. Each device keeps working offline.'] },
+  ] },
   { id: '2026-12-12a', steps: [
     { sel: '.tabs button:nth-child(2)', route: 'suppliers', t: ['ترجيع وتبديل من الفاتورة', 'Return or exchange from an invoice'], b: ['متل ما طلبتي: بـ "فواتير الشراء" اكبسي على أي فاتورة، بتشوفي شو كان فيها بالزبط وقديش باقي من كل دوا. اختاري كل الفاتورة أو بعض الأدوية، وكبسي "ترجيع" أو "تبديل".', 'As you asked: open any purchase invoice to see exactly what was on it and what is left, then return or exchange all or some of it.'] },
     { sel: '.tabs button:nth-child(3)', route: 'suppliers', topic: 'suppliers.exchange' },

@@ -1,3 +1,4 @@
+import { onSyncState, saveConfig, syncNow, type SyncState } from './sync';
 // Users, PIN login and role permissions.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -55,8 +56,26 @@ interface AuthCtx { user: User; can: (p: Perm) => boolean; lock: () => void }
 const Ctx = createContext<AuthCtx | null>(null);
 export const useAuth = () => { const c = useContext(Ctx); if (!c) throw new Error('AuthProvider missing'); return c; };
 
+/** A device joining through a link waits here until the pharmacy's users arrive from the cloud. */
+function Joining() {
+  const { L } = useSettings();
+  const [st, setSt] = useState<SyncState>({ status: 'syncing' });
+  useEffect(() => onSyncState(setSt), []);
+  return (
+    <div className="lock"><div className="card col" style={{ gap: 12, maxWidth: 380, textAlign: 'center', alignItems: 'center' }}>
+      <span className="spin" /><b>{L('عم نجيب بيانات الصيدلية…', 'Getting the pharmacy data…')}</b>
+      <span className="small muted">{L('أول مرة بتاخد شوي وقت. بعدها بيطلعلك تسجيل الدخول بنفس رمزك.', 'The first time takes a moment. Then sign in with your usual PIN.')}</span>
+      {st.status === 'error' && <div className="alert r small">{st.error}</div>}
+      {st.status === 'error' && <button className="btn" onClick={() => syncNow()}>{L('جرّب مرة تانية', 'Try again')}</button>}
+      <button className="btn ghost sm" onClick={async () => { await db.settings.delete('joining'); await saveConfig({ enabled: false, url: '', key: '', intervalSec: 20 }); }}>{L('إلغاء، ابدأ صيدلية جديدة', 'Cancel, start a new pharmacy')}</button>
+    </div></div>
+  );
+}
+
 export function AuthGate({ children }: { children: ReactNode }) {
   const users = useLiveQuery(() => db.users.toArray(), []);
+  const joining = useLiveQuery(async () => (await db.settings.get('joining'))?.value === true, []);
+  useEffect(() => { if (joining && users?.some((u) => u.active)) void db.settings.delete('joining'); }, [joining, users]);
   const [userId, setUserId] = useState<string | null>(() => { try { return sessionStorage.getItem('uid'); } catch { return null; } });
   const { s } = useSettings();
   const user = users?.find((u) => u.id === userId && u.active);
@@ -75,7 +94,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return () => { clearTimeout(t); ev.forEach((e) => window.removeEventListener(e, reset)); };
   }, [user, s.autoLockMin]);
 
-  if (!users) return null;
+  if (!users || joining === undefined) return null;
+  if (!users.some((u) => u.active) && joining) return <Joining />;
   if (!users.some((u) => u.active)) return <FirstOwner onDone={login} />;
   if (!user) return <LockScreen users={users.filter((u) => u.active)} onLogin={login} />;
   const can = (p: Perm) => MATRIX[user.role].includes(p);

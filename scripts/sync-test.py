@@ -7,7 +7,10 @@ def close_tours(pg):
         if not b.count(): break
         b.first.click()
 
-URL="http://127.0.0.1:8090/"
+import os
+# SYNC_URL / SYNC_KEY: test the PocketBase server (default) or the cloud database (`npx wrangler dev`, key ≥ 16 chars)
+URL=os.environ.get("SYNC_URL", "http://127.0.0.1:8090/")
+KEY=os.environ.get("SYNC_KEY", "test123")
 READ = """async (store) => new Promise((res, rej) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const db = r.result; const tx = db.transaction(store); const q = tx.objectStore(store).getAll(); q.onsuccess = () => res(q.result); q.onerror = rej; }; r.onerror = rej; })"""
 errs=[]
 def setup(pg, name, sample, prefix):
@@ -19,7 +22,7 @@ def setup(pg, name, sample, prefix):
     pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(700)
     pg.fill("input[placeholder='http://192.168.1.10:8090']", URL.rstrip('/'))
     sec = pg.locator("section", has_text="المزامنة بين الأجهزة")
-    sec.locator("input[type=password]").fill("test123")
+    sec.locator("input[type=password]").fill(KEY)
     sec.locator("input[placeholder='A']").fill(prefix)
     sec.locator("input[type=checkbox]").check()
     sec.locator("text=جرّب الاتصال").click(); pg.wait_for_timeout(1500)

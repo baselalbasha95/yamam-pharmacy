@@ -40,6 +40,20 @@ export async function getConfig(): Promise<SyncConfig> {
 }
 export async function saveConfig(c: SyncConfig) { await db.settings.put({ key: 'sync', value: c }); restart(); }
 
+// ---------- cloud sync (worker/syncdb.ts on the same site) ----------
+/** Address of the cloud database: the site this app is served from (Cloudflare Worker). */
+export const cloudUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '');
+export const newSyncKey = () => { const a = crypto.getRandomValues(new Uint8Array(18)); return btoa(String.fromCharCode(...a)).replace(/[+/=]/g, (c) => ({ '+': 'x', '/': 'y', '=': '' })[c] as string); };
+/** Link that connects another device to this pharmacy's data: <site>/#join=… (holds the address and the sync key). */
+export function joinLink(c: SyncConfig, name: string) {
+  const s = btoa(unescape(encodeURIComponent(JSON.stringify({ u: c.url, k: c.key, n: name })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return cloudUrl() + '/#join=' + s;
+}
+export function readJoinLink(): { u: string; k: string; n?: string } | null {
+  const m = /^#join=([\w-]+)$/.exec(location.hash); if (!m) return null;
+  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); return j?.u && j?.k ? j : null; } catch { return null; }
+}
+
 let state: SyncState = { status: 'off' };
 const listeners = new Set<(s: SyncState) => void>();
 export const onSyncState = (f: (s: SyncState) => void) => { listeners.add(f); f(state); return () => { listeners.delete(f); }; };

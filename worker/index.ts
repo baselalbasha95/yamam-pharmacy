@@ -8,8 +8,13 @@
 // /api/store          PUT   the customer page card, published by the pharmacy app itself (storePublish.ts) → stores/<fp>.json on the
 //                            feedback-assets branch. The first publish sets the owner (hash of a secret token); later ones must match it.
 // /api/store          GET   ?p=<fp> → that pharmacy's card; without p → the pharmacy that published last (stores/latest.txt)
+// /api/collections/records/records…  cloud sync database (worker/syncdb.ts): one SQLite Durable Object per sync key,
+//                            same API as the PocketBase server, so devices sync without a pharmacy PC.
 // Secrets (Cloudflare → Settings → Variables): GITHUB_TOKEN (fine-grained, this repo: Issues + Contents read/write), FEEDBACK_KEY (base64, 32 bytes).
-interface Env { ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string }
+import { SyncDB } from './syncdb';
+export { SyncDB };
+
+interface Env { SYNC: DurableObjectNamespace<SyncDB>; ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const b64 = (buf: ArrayBuffer | Uint8Array) => { const a = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); };
@@ -168,6 +173,12 @@ export default {
     try {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
       if (url.pathname === '/api/feedback/status' && req.method === 'GET') return await status(url, env);
+      if (url.pathname.startsWith('/api/collections/records/records')) {
+        const key = req.headers.get('x-sync-key') || '';
+        if (key.length < 16) return json({ message: 'A sync key of at least 16 characters is needed' }, 403);
+        const name = 'k:' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))); // the key itself never leaves the request
+        return await env.SYNC.get(env.SYNC.idFromName(name)).fetch(req);
+      }
       if (url.pathname === '/api/store' && req.method === 'PUT') return await putStore(req, env);
       if (url.pathname === '/api/store' && req.method === 'GET') return await getStore(url, env);
       if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);

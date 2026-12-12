@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportAll, importAll, wipeData, audit, type Role, type User } from '../db';
 import { useAuth, createUser, setPin, roleLabel } from '../auth';
-import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, type SyncConfig, type SyncState } from '../sync';
+import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, cloudUrl, newSyncKey, joinLink, type SyncConfig, type SyncState } from '../sync';
 import { Modal } from '../components/ui';
 import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
@@ -281,7 +281,7 @@ function UserModal({ u, onClose }: { u: User | null; onClose: () => void }) {
 }
 
 function SyncSection() {
-  const { L } = useSettings();
+  const { L, s: app } = useSettings();
   const [c, setC] = useState<SyncConfig | null>(null);
   const [st, setSt] = useState<SyncState>({ status: 'off' });
   const [msg, setMsg] = useState(''); const [prefix, setPrefix] = useState('');
@@ -290,8 +290,31 @@ function SyncSection() {
   const set = (p: Partial<SyncConfig>) => setC({ ...c, ...p });
   async function test() { setMsg('…'); try { await testConnection(c!); setMsg('✓ ' + L('الاتصال شغّال والمفتاح صحيح', 'Connected and the key works')); } catch (e) { setMsg('⚠ ' + (e as Error).message); } }
   async function saveIt() { await db.settings.put({ key: 'devicePrefix', value: prefix.trim().toUpperCase().slice(0, 4) }); await saveConfig(c!); setMsg(L('انحفظ', 'Saved')); }
+  const isCloud = !!c.url && c.url === cloudUrl() && c.key.length >= 16;
+  const canCloud = (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) && location.port !== '8090' && !!crypto.subtle;
+  async function useCloud() {
+    if (!confirm(L('بيانات هالجهاز رح تنرفع للسحابة، وكل جهاز بتربطيه بيصير يشوف نفس البيانات. كمّلي؟', 'This device\'s data will go to the cloud, and every device you connect will share it. Continue?'))) return;
+    const n: SyncConfig = { ...c!, url: cloudUrl(), key: c!.key.length >= 16 && c!.url === cloudUrl() ? c!.key : newSyncKey(), enabled: true };
+    if (!prefix.trim()) { setPrefix('A'); await db.settings.put({ key: 'devicePrefix', value: 'A' }); }
+    setC(n); await saveConfig(n); setMsg(L('صارت المزامنة السحابية شغّالة. هلق ابعتي "رابط ربط جهاز تاني" للأجهزة التانية.', 'Cloud sync is on. Now send "link for another device" to your other devices.')); syncNow();
+  }
+  async function shareJoin() {
+    const link = joinLink(c!, app.pharmacyName);
+    try { if (navigator.share) await navigator.share({ title: app.pharmacyName, text: L('افتحي هالرابط على الجهاز التاني ليصير عليه بيانات الصيدلية', 'Open this link on the other device to get the pharmacy data'), url: link }); else { await navigator.clipboard.writeText(link); setMsg(L('انتسخ الرابط. افتحيه على الجهاز التاني.', 'Link copied. Open it on the other device.')); } } catch { /* cancelled */ }
+  }
   return (
     <section className="card col"><h2>{L('المزامنة بين الأجهزة', 'Sync between devices')}<Help id="settings.sync" /></h2>
+      {canCloud && <div className="alert g col" style={{ gap: 8 }} data-tour="sync-cloud">
+        <b>{isCloud ? L('المزامنة السحابية شغّالة ✓', 'Cloud sync is on ✓') : L('مزامنة سحابية، بدون كمبيوتر بالصيدلية', 'Cloud sync, no pharmacy PC needed')}</b>
+        <span className="small">{isCloud ? L('بيانات الصيدلية محفوظة بالسحابة، وكل جهاز مربوط بيتزامن معها من أي مكان فيه نت. كل جهاز بيضل يشتغل بدون نت، وبيزامن لما يرجع.', 'Your data is in the cloud and every connected device syncs with it from anywhere. Each device keeps working offline.') : L('كبسة وحدة: بيانات هالجهاز بتنحفظ بالسحابة (مجاناً)، وبتربطي التلفون والتابلت والكمبيوتر برابط. ما بدك سيرفر ولا كمبيوتر شغّال.', 'One tap: this device\'s data goes to the cloud (free) and you connect phone, tablet and computer with a link. No server or PC needed.')}</span>
+        <div className="row" style={{ gap: 8 }}>
+          {!isCloud && <button className="btn pri" onClick={useCloud}>{L('شغّلي المزامنة السحابية', 'Turn on cloud sync')}</button>}
+          {isCloud && <button className="btn pri" data-tour="sync-join" onClick={shareJoin}>{L('رابط ربط جهاز تاني', 'Link for another device')}</button>}
+          {isCloud && <button className="btn" onClick={() => syncNow()}>{L('زامن هلق', 'Sync now')}</button>}
+        </div>
+        {isCloud && <span className="small muted">{L('الرابط فيه مفتاح بياناتكن: ابعتيه بس لأجهزتكن، مش لحدا غريب.', 'The link carries your data key: only send it to your own devices.')}</span>}
+      </div>}
+      <details open={!canCloud || (!!c.url && !isCloud)}><summary className="small">{L('أو سيرفر على كمبيوتر الصيدلية (PocketBase)', 'Or a server on the pharmacy PC (PocketBase)')}</summary>
       <div className="small muted" style={{ lineHeight: 1.8 }}>{L('شغّل برنامج المزامنة (PocketBase) على كمبيوتر الصيدلية، وحط عنوانه ومفتاحه هون على كل جهاز. الأجهزة بتتبادل البيانات كل شوي، وكل جهاز بيضل يشتغل لحالو إذا انقطع الاتصال، وبيزامن لما يرجع.', 'Run the sync server (PocketBase) on the pharmacy PC and enter its address and key here on every device. Devices exchange data every few seconds; each keeps working on its own when the connection drops and catches up later.')}</div>
       <div className="form">
         <Field label={L('عنوان السيرفر', 'Server address')}><input className="in" dir="ltr" placeholder="http://192.168.1.10:8090" value={c.url} onChange={(e) => set({ url: e.target.value.trim() })} />{location.port === '8090' && !c.url && <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => set({ url: location.origin })}>{L('استعمل هالسيرفر', 'Use this server')}</button>}</Field>
@@ -306,6 +329,7 @@ function SyncSection() {
         <button className="btn" onClick={() => syncNow()} disabled={!c.enabled}>{L('زامن هلق', 'Sync now')}</button>
         <button className="btn ghost sm" onClick={async () => { await resetPull(); syncNow(); }}>{L('نزّل كل شي من جديد', 'Re-download everything')}</button>
       </div>
+      </details>
       {msg && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{msg === '…' ? <span className="spin" /> : msg}</div>}
       {st.status !== 'off' && <div className={'alert small ' + (st.status === 'error' ? 'r' : 'g')}>
         {st.status === 'error' ? st.error : st.status === 'syncing' ? L('عم يزامن…', 'Syncing…') : st.lastOk ? L('آخر مزامنة', 'Last sync') + ' ' + new Date(st.lastOk).toLocaleTimeString() : ''}

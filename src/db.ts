@@ -18,7 +18,7 @@ interface Synced { updatedAt?: number; _dirty?: number }
 
 export interface Item extends Synced {
   id: string; name: string; nameEn?: string; generic?: string; company?: string; form?: string; strength?: string;
-  barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; shelf?: string; createdAt: number;
+  barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; shelf?: string; createdAt: number; docId?: string /* the file it was imported from */; priceDocId?: string /* the price list its official price came from */;
   image?: string;   // photo: small data URL (camera/file) or a web address from an imported list
   icon?: string;    // AI-made SVG icon (data URL), shown with an "AI" mark when there is no photo or it fails to load
 }
@@ -38,14 +38,14 @@ export interface CountLine { itemId: string; name: string; expected: number; cou
 export interface StockCount extends Synced { id: string; at: number; userId?: string; status: 'open' | 'applied'; lines: CountLine[]; appliedAt?: number; }
 export interface Feedback extends Synced { id: string; at: number; userId?: string; device?: string; route: string; kind: 'problem' | 'idea' | 'question' | 'note'; text: string; image?: string; status: 'new' | 'sent';
   issue?: number; remote?: 'sent' | 'failed'; remoteState?: 'open' | 'working' | 'review' | 'done'; reply?: string; seenDone?: boolean; }
-export interface DrugRef extends Synced { id: string; name: string; nameAr?: string; strength?: string; form?: string; barcode?: string; company?: string; generic?: string; price: number; pharmacistPrice?: number; source: string; updatedOn: string; }
+export interface DrugRef extends Synced { id: string; name: string; nameAr?: string; strength?: string; form?: string; barcode?: string; company?: string; generic?: string; price: number; pharmacistPrice?: number; source: string; updatedOn: string;  docId?: string;}
 export interface Audit extends Synced { id: string; at: number; userId?: string; device: string; action: string; detail: string; }
 export interface Request extends Synced { id: string; at: number; name: string; itemId?: string; customerName?: string; phone?: string; qty?: number; status: 'open' | 'arrived' | 'done'; arrivedAt?: number; userId?: string; }
 export interface Shift extends Synced { id: string; device: string; userId?: string; openedAt: number; openingCash: number; closedAt?: number; closedBy?: string; counted?: number; expected?: number; notes?: string; }
 export interface RxLine { name: string; dose?: string; qty?: number; itemId?: string; refused?: boolean; reason?: string; }
 export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; phone?: string; source?: 'online'; webState?: 'received' | 'ready' | 'done' | 'unavailable'; webStateSent?: string; webReason?: string /* the pharmacy's answer, sent to the customer encrypted */; webKey?: string /* the customer's per-order secret, to encrypt that answer */; }
 export interface PurchaseLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchNo?: string; }
-export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; image?: string; userId?: string; }
+export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; image?: string; userId?: string; docId?: string /* the original invoice file (photo/PDF) */; }
 /** Exchange with a supplier: what we gave (usually near expiry) and what came back (same item with a later date, or another item). */
 export interface ExLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchId?: string; batchNo?: string; at?: number }
 export interface Exchange extends Synced { id: string; at: number; supplierId: string; kind?: 'exchange' | 'return' /* return = goods back to the supplier for credit, closed at once */; purchaseId?: string /* the invoice it came from */; status: 'open' | 'closed'; out: ExLine[]; back: ExLine[]; note?: string; settled?: number /* difference put on the supplier balance at closing */; closedAt?: number; userId?: string; }
@@ -53,6 +53,10 @@ export interface Adjust extends Synced { id: string; at: number; itemId: string;
 export interface User extends Synced { id: string; name: string; role: Role; pinHash: string; salt: string; active: boolean; createdAt: number; }
 export interface Shared extends Synced { key: string; value: unknown; } // settings shared by all devices
 export interface Setting { key: string; value: unknown; }                 // this device only
+/** An original file (invoice photo/PDF, import sheet, price list). Only this small record syncs; the file itself stays on the device
+ *  that uploaded it (docfiles, local) and, encrypted, in the cloud (/api/files), and is fetched only when someone opens it. */
+export interface Doc extends Synced { id: string; at: number; name: string; type: string; size: number; kind: 'purchase' | 'import' | 'prices' | 'other'; note?: string; remote?: boolean; userId?: string; }
+export interface DocFile { id: string; data: Blob; }
 export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
 export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
 export interface Tombstone { id: string; table: string; key: string; at: number; }
@@ -68,7 +72,7 @@ export const db = new Dexie('pharmacy') as Dexie & {
   offers: EntityTable<Offer, 'id'>; insurers: EntityTable<Insurer, 'id'>; counts: EntityTable<StockCount, 'id'>;
   feedback: EntityTable<Feedback, 'id'>;
   drugref: EntityTable<DrugRef, 'id'>;
-  exchanges: EntityTable<Exchange, 'id'>;
+  exchanges: EntityTable<Exchange, 'id'>; docs: EntityTable<Doc, 'id'>; docfiles: EntityTable<DocFile, 'id'>;
 };
 
 db.version(1).stores({
@@ -120,9 +124,10 @@ db.version(5).stores({
 db.version(6).stores({ feedback: 'id, at, status, _dirty' });
 db.version(7).stores({ drugref: 'id, name, barcode, source, _dirty' });
 db.version(8).stores({ exchanges: 'id, at, supplierId, status, _dirty' });
+db.version(9).stores({ docs: 'id, at, kind, _dirty', docfiles: 'id' });
 
 /** Tables copied between devices. chats, settings and tombstones stay on the device. */
-export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref', 'exchanges'] as const;
+export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref', 'exchanges', 'docs'] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto && typeof crypto.randomUUID === 'function' && isSecureContext ? crypto.randomUUID() : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
@@ -402,9 +407,9 @@ export function offerDiscounts(lines: { itemId: string; qty: number; price: numb
 }
 
 /** Apply an official price list: rows already matched to items. */
-export async function applyPriceList(rows: { itemId: string; official: number; setPrice: boolean }[]) {
+export async function applyPriceList(rows: { itemId: string; official: number; setPrice: boolean }[], docId?: string) {
   await db.transaction('rw', db.items, async () => {
-    for (const r of rows) await db.items.update(r.itemId, r.setPrice ? { officialPrice: r.official, price: r.official } : { officialPrice: r.official });
+    for (const r of rows) await db.items.update(r.itemId, { ...(r.setPrice ? { officialPrice: r.official, price: r.official } : { officialPrice: r.official }), ...(docId ? { priceDocId: docId } : {}) });
   });
   await audit('price-import', `${rows.length} items, ${rows.filter((r) => r.setPrice).length} prices changed`);
 }
@@ -412,10 +417,10 @@ export async function applyPriceList(rows: { itemId: string; official: number; s
 // ---------- drug reference (every price list ever imported) ----------
 const refKey = (r: { barcode?: string; name: string; strength?: string }) => r.barcode ? 'b' + r.barcode : 'n' + normName(r.name + ' ' + (r.strength || '')).replace(/\s+/g, '_').slice(0, 90);
 /** Save price-list rows into the drug reference (newer list wins for the same barcode / name+strength). */
-export async function saveDrugRefs(rows: { name: string; nameAr?: string; strength?: string; form?: string; barcode?: string; company?: string; generic?: string; price: number; pharmacistPrice?: number }[], source: string) {
+export async function saveDrugRefs(rows: { name: string; nameAr?: string; strength?: string; form?: string; barcode?: string; company?: string; generic?: string; price: number; pharmacistPrice?: number }[], source: string, docId?: string) {
   const day = localDay();
   const out = new Map<string, DrugRef>();
-  for (const r of rows) if (r.name && r.price) { const id = refKey(r); out.set(id, { ...r, id, source, updatedOn: day }); }
+  for (const r of rows) if (r.name && r.price) { const id = refKey(r); out.set(id, { ...r, id, source, updatedOn: day, docId }); }
   await db.drugref.bulkPut([...out.values()]);
   return out.size;
 }

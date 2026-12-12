@@ -1,3 +1,4 @@
+import { saveDoc } from '../docs';
 import { FindSupplier } from './FindSupplier';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
@@ -79,7 +80,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
   const items = useLiveQuery(() => db.items.orderBy('name').toArray(), []) || [];
   const [supplierId, setSup] = useState(''); const [invoiceNo, setInv] = useState(''); const [paid, setPaid] = useState('');
   const [newSup, setNewSup] = useState<{ name: string; phone?: string }>({ name: '' }); // read from the invoice and not in my list yet
-  const [lines, setLines] = useState<PLine[]>([]); const [image, setImage] = useState<string>();
+  const [lines, setLines] = useState<PLine[]>([]); const [image, setImage] = useState<string>(); const [docId, setDocId] = useState<string>();
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const total = lines.reduce((a, l) => a + l.qty * l.cost, 0);
   const setLine = (i: number, x: Partial<PLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...x } : l)));
@@ -98,6 +99,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
 
   async function onPhoto(f: File) {
     setErr(''); const img = await imageToDataURL(f, 1800); setImage(img); setBusy(true);
+    void saveDoc(f, 'purchase').then(setDocId); // the original photo/file, kept with the invoice
     try {
       const out = parseJSON<{ supplier?: string; supplierPhone?: string; invoiceNo?: string; lines: { name: string; matched?: string; barcode?: string; qty: number; bonus?: number; cost: number; price?: number; expiry?: string; batchNo?: string }[] }>(await aiChat(s.ai,
         'You read pharmaceutical warehouse purchase invoices (Syria). Return only JSON: {"supplier": the warehouse/company that issued the invoice (its name in the header or stamp, not the pharmacy it was sold to), "supplierPhone": its phone if printed, "invoiceNo": string, "lines":[{"name": trade name as printed, "matched": the EXACT first part (before " | ") of the item from my list that is the same product (same name in Arabic or Latin and same pack), or null if none, "barcode": digits if printed, "price": the public/consumer sell price per unit if printed (Syrian invoices often write it next to the name as "عم 390" or "للعموم"), "bonus": free units (الهدية/البونص column), "qty": units received incl. free bonus units, "cost": unit cost after discount, "expiry": "YYYY-MM-DD" (use last day of month if only MM/YY), "batchNo": string}]}. Numbers as plain numbers. Expiry dates are often handwritten under each line in Arabic-Indic digits (e.g. ١١/٢٩ = 2029-11-30); read them. qty = quantity column plus bonus units. cost = the unit price column (الإفرادي), not the line total.',
@@ -128,7 +130,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
       await db.suppliers.add({ id: supId, name: newSup.name.trim(), phone: newSup.phone || undefined, balance: 0, createdAt: Date.now() });
       await audit('supplier', `+ ${newSup.name.trim()}`);
     }
-    await commitPurchase({ supplierId: supId || undefined, invoiceNo, lines: final, total, paid: paid === '' ? 0 : Number(paid), image });
+    await commitPurchase({ supplierId: supId || undefined, invoiceNo, lines: final, total, paid: paid === '' ? 0 : Number(paid), image, docId });
     onClose();
   }
 

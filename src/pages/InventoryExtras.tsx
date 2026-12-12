@@ -1,3 +1,5 @@
+import { saveDoc } from '../docs';
+import { DocLink } from '../components/DocLink';
 // Offers, official price list import, full stock count and label printing (Medicines page tabs/tools).
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
@@ -97,12 +99,12 @@ const PRICE_PROMPT = 'You extract a medicine price list (from the Syrian Ministr
 export function PriceImportModal({ onClose }: { onClose: () => void }) {
   const { L, s } = useSettings();
   const [rows, setRows] = useState<PRow[] | null>(null); const [unmatched, setUnmatched] = useState<(RawPrice & { pick?: boolean })[]>([]); const [done, setDone] = useState('');
-  const [progress, setProgress] = useState(''); const stop = useRef(false); const source = useRef('');
+  const [progress, setProgress] = useState(''); const stop = useRef(false); const source = useRef(''); const docRef = useRef<string | undefined>(undefined);
   const [saved, setSaved] = useState(0);
   const aiOk = s.ai.provider !== 'none' && s.ai.provider !== 'ollama';
 
   async function finish(raw: RawPrice[]) {
-    if (raw.length) setSaved(await saveDrugRefs(raw.map((r) => ({ ...r, price: num(r.price) })), source.current || 'list'));
+    if (raw.length) setSaved(await saveDrugRefs(raw.map((r) => ({ ...r, price: num(r.price) })), source.current || 'list', docRef.current));
     const { out, miss } = matchPrices(raw, await db.items.toArray());
     setRows(out); setUnmatched(miss.map((m) => ({ ...m, pick: false }))); setProgress('');
     if (!raw.length) setDone(L('ما قدرنا نقرأ أسعار من الملف.', 'No prices could be read from the file.'));
@@ -186,6 +188,7 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
 
   function onFiles(list: FileList) {
     const fs = [...list];
+    void Promise.all(fs.map((f) => saveDoc(f, 'prices'))).then((ids) => { docRef.current = ids.find(Boolean); });
     source.current = fs.map((f) => f.name).join(', ').slice(0, 80);
     const imgs = fs.filter((f) => fileKind(f) === 'image');
     if (imgs.length) return onImages(imgs);
@@ -207,7 +210,7 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
 
   const changes = rows?.filter((r) => r.setPrice).length || 0;
   return (
-    <Modal title={L('نشرة الأسعار', 'Price list')} onClose={onClose} footer={rows && rows.length ? <><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" onClick={async () => { await applyPriceList(rows); setDone(L(`تم. انحفظ السعر الرسمي لـ ${rows.length} صنف، وتغيّر سعر ${changes}.`, `Done: official price saved for ${rows.length} items, ${changes} prices changed.`)); setRows([]); }}>{L('طبّق الأسعار', 'Apply prices')}</button></> : undefined}>
+    <Modal title={L('نشرة الأسعار', 'Price list')} onClose={onClose} footer={rows && rows.length ? <><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" onClick={async () => { await applyPriceList(rows, docRef.current); setDone(L(`تم. انحفظ السعر الرسمي لـ ${rows.length} صنف، وتغيّر سعر ${changes}.`, `Done: official price saved for ${rows.length} items, ${changes} prices changed.`)); setRows([]); }}>{L('طبّق الأسعار', 'Apply prices')}</button></> : undefined}>
       {!rows && <>
         <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>{L('ارفع النشرة بأي شكل: Excel ‏(xlsx)، أو CSV، أو PDF، أو Word، أو صور (فيك تختار كذا صورة مع بعض). ملفات Excel وCSV بتنقرأ مباشرة، والباقي بيقراه الذكاء الاصطناعي. كل أصناف النشرة بتنحفظ كمان بـ "دليل الأدوية"، حتى اللي مش عندك.', 'Upload the list in any form: Excel (xlsx), CSV, PDF or photos (several at once). Excel and CSV are read directly; PDF and photos are read by the AI (Gemini or Claude). Matching uses barcode, then name and strength.')}</p>
         {!progress && <input type="file" multiple accept={ANY_FILE_ACCEPT} onChange={(e) => e.target.files?.length && onFiles(e.target.files)} />}
@@ -366,7 +369,7 @@ export function DrugRefTab() {
       {msg && <div className="alert g small">{msg}</div>}
       <div className="scroll" style={{ maxHeight: 460 }}><table className="tbl stack"><thead><tr><th>{L('الاسم', 'Name')}</th><th>{L('العبوة', 'Pack')}</th><th>{L('للعموم', 'Public')}</th><th>{L('للصيدلي', 'Pharmacist')}</th><th></th></tr></thead>
         <tbody>{list.map((r) => { const owned = have.has(r.barcode ? 'b' + r.barcode : '') || have.has(norm(r.nameAr || r.name)); return (
-          <tr key={r.id}><td data-l={L('الاسم', 'Name')}><b>{r.name}</b>{r.nameAr && <div className="small muted">{r.nameAr}</div>}{r.company && <div className="small muted">{r.company}</div>}<div className="small muted">{r.barcode ? <span className="num">{r.barcode}</span> : L('بلا باركود', 'No barcode')} · <span className="num">{r.updatedOn}</span></div></td>
+          <tr key={r.id}><td data-l={L('الاسم', 'Name')}><b>{r.name}</b>{r.nameAr && <div className="small muted">{r.nameAr}</div>}{r.company && <div className="small muted">{r.company}</div>}<div className="small muted">{r.barcode ? <span className="num">{r.barcode}</span> : L('بلا باركود', 'No barcode')} · <span className="num">{r.updatedOn}</span></div>{r.docId && <DocLink id={r.docId} label={L('النشرة', 'List')} />}</td>
             <td data-l={L('العبوة', 'Pack')} className="small">{[r.form, r.strength].filter(Boolean).join(' · ')}</td>
             <td data-l={L('للعموم', 'Public')}><Money v={r.price} /></td><td data-l={L('للصيدلي', 'Pharmacist')}>{r.pharmacistPrice ? <Money v={r.pharmacistPrice} /> : '—'}</td>
             <td>{owned ? <span className="pill g">{L('عندك', 'In stock list')}</span> : <button className="btn sm" onClick={() => add(r)}><Icon n="plus" />{L('أضف', 'Add')}</button>}</td></tr>); })}</tbody></table></div>

@@ -775,3 +775,17 @@ html[data-theme=charcoal][data-scheme=dark]{--green:#a7bcc6;--green-2:#1f282c;--
 .gs li.done { opacity: .6; }
 .gs-dot { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--green); display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 800; }
 .gs li.done .gs-dot { background: var(--green); }
+
+/* menu groups (side menu on computers, "More" on phones) */
+.nav-group{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.nav-head{font-size:11.5px;font-weight:800;color:var(--muted);padding:6px 12px 2px;letter-spacing:.02em}
+.more-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.more-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 6px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-align:center}
+.more-tile.on{border-color:var(--green);background:var(--green-2);color:var(--green)}
+.more-tile svg{width:22px;height:22px}
+@media (min-width:861px){.fab{inset-inline-start:calc(230px + 16px)}} /* keep the floating buttons off the side menu */
+
+/* original file chip */
+.doc-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--green);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;max-width:100%}
+.doc-chip svg{width:15px;height:15px;flex:none}
+.doc-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -17,6 +17,9 @@
 //                            same API as the PocketBase server, so devices sync without a pharmacy PC.
 // /api/store/ask      POST  { q, catalog, pharmacy, lang } a customer's question on the customer page, answered by Gemini from the
 //                            catalog the page sends (public data). Needs the GEMINI_KEY secret; without it 503 and the page searches locally.
+// /api/files          PUT ?id=  body = base64 of an ENCRYPTED original file (invoice, import sheet, price list; up to 10 MB), header x-sync-key
+//                            must be the site's key → files/<12 hex of sha256(key)>/<id>.bin on feedback-assets. GET ?id= streams it back.
+//                            Streamed through (FixedLengthStream / raw body), so the 10 ms CPU of the free plan is not spent on it.
 // Secrets (Cloudflare → Settings → Variables): GITHUB_TOKEN (fine-grained, this repo: Issues + Contents read/write), FEEDBACK_KEY (base64, 32 bytes).
 import { SyncDB } from './syncdb';
 export { SyncDB };
@@ -201,6 +204,35 @@ async function backupFile(url: URL, env: Env) {
 
 const ORDER_STATES = ['received', 'ready', 'done', 'unavailable'];
 
+async function filePath(req: Request, url: URL, env: Env) {
+  const key = req.headers.get('x-sync-key') || ''; const id = url.searchParams.get('id') || '';
+  if (key.length < 16 || !/^[\w-]{6,60}$/.test(id)) return null;
+  const site = env.SYNC.get(env.SYNC.idFromName('site'));
+  if (!(await site.isKey(key))) return null;
+  return `files/${hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('files:' + key))).slice(0, 12)}/${id}.bin`;
+}
+async function putFile(req: Request, url: URL, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  const path = await filePath(req, url, env); if (!path) return json({ error: 'not yours' }, 403);
+  const len = Number(req.headers.get('content-length') || 0);
+  if (!req.body || !len || len > 14_500_000) return json({ error: 'too big' }, 413);
+  await ensureAssetsBranch(env);
+  const sha = await assetSha(env, path);
+  const pre = new TextEncoder().encode('{"message":"file [skip ci]","branch":"feedback-assets",' + (sha ? '"sha":"' + sha + '",' : '') + '"content":"');
+  const post = new TextEncoder().encode('"}');
+  const { readable, writable } = new FixedLengthStream(pre.length + len + post.length);
+  (async () => { const w = writable.getWriter(); await w.write(pre); w.releaseLock(); await req.body!.pipeTo(writable, { preventClose: true }); const w2 = writable.getWriter(); await w2.write(post); await w2.close(); })();
+  const r = await gh(env, `/contents/${path}`, { method: 'PUT', body: readable });
+  return r.ok ? json({ ok: true }) : json({ error: 'store ' + r.status }, 502);
+}
+async function getFile(req: Request, url: URL, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  const path = await filePath(req, url, env); if (!path) return json({ error: 'not yours' }, 403);
+  const r = await gh(env, `/contents/${path}?ref=feedback-assets`, { headers: { accept: 'application/vnd.github.raw' } });
+  if (!r.ok) return json({ error: 'missing' }, 404);
+  return new Response(r.body, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } });
+}
+
 async function storeAsk(req: Request, env: Env) {
   if (!env.GEMINI_KEY) return json({ error: 'not configured' }, 503);
   const raw = await req.text(); if (raw.length > 60_000) return json({ error: 'too big' }, 413);
@@ -296,6 +328,8 @@ export default {
       if (url.pathname === '/api/backup/file' && req.method === 'GET') return await backupFile(url, env);
       if (url.pathname === '/api/store' && req.method === 'PUT') return await putStore(req, env);
       if (url.pathname === '/api/store' && req.method === 'GET') return await getStore(url, env);
+      if (url.pathname === '/api/files' && req.method === 'PUT') return await putFile(req, url, env);
+      if (url.pathname === '/api/files' && req.method === 'GET') return await getFile(req, url, env);
       if (url.pathname === '/api/store/ask' && req.method === 'POST') return await storeAsk(req, env);
       if (url.pathname === '/api/orders/state' && req.method === 'POST') return await setOrderState(req, env);
       if (url.pathname === '/api/orders/state' && req.method === 'GET') return await orderStates(url, env);

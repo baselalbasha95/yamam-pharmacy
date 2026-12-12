@@ -9,7 +9,6 @@ import { addDays, daysUntil, fmtDate, startOfDay, today } from '../util';
 import { useAuth } from '../auth';
 import { dueRefills } from './Refills';
 import { InstallButton } from '../components/InstallButton';
-import { GettingStarted } from '../components/GettingStarted';
 import { AutoToday } from '../components/AutoToday';
 import { dailyBriefing } from '../auto';
 
@@ -83,7 +82,6 @@ export default function Dashboard() {
         <div className="row"><button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>{can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}</div>
       </div>
       <InstallButton banner />
-      {can('settings') && <GettingStarted />}
       {data.sample && <div className="alert g small">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
       <div className="grid">
         <div className="card stat"><span className="k">{L('مبيعات اليوم', 'Sales today')}</span><span className="v"><Money v={data.todayTotal} /></span><span className="small muted"><Num v={data.todayCount} /> {L('فاتورة', 'invoices')}</span></div>

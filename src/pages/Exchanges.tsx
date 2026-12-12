@@ -1,3 +1,4 @@
+import { DocLink } from '../components/DocLink';
 // Exchanges with suppliers (تبديلات المستودع): give stock (usually near expiry) to a supplier, then record what comes back:
 // the same item with a later date, or another item, in one or more deliveries. Stock moves go through db.ts
 // (sendExchange / receiveExchange); closing can put the value difference on the supplier's balance.
@@ -188,6 +189,7 @@ export function PurchaseDetail({ p, supName, onClose }: { p: Purchase; supName: 
   return (
     <Modal title={L('فاتورة شراء', 'Purchase invoice') + (p.invoiceNo ? ' ' + p.invoiceNo : '')} onClose={onClose} footer={<><span className="small muted">{L('المختار', 'Selected')}: <Money v={value} /></span><button className="btn" disabled={busy} data-tour="pur-exchange" onClick={() => go('exchange')}>{L('تبديل المختار', 'Exchange selected')}</button><button className="btn pri" disabled={busy} data-tour="pur-return" onClick={() => go('return')}>{L('ترجيع المختار', 'Return selected')}</button></>}>
       <div className="spread"><span><b>{supName}</b> · <span className="num">{fmtDate(p.at)}</span></span><span className="small muted">{L('المجموع', 'Total')} <Money v={p.total} /> · {L('مدفوع', 'Paid')} <Money v={p.paid} /></span></div>
+      {p.docId && <DocLink id={p.docId} label={L('الملف الأصلي للفاتورة', 'Original invoice file')} />}
       {p.image && <div>{img ? <img src={p.image} alt={L('صورة الفاتورة', 'Invoice photo')} style={{ maxWidth: '100%', borderRadius: 10 }} onClick={() => setImg(false)} /> : <button className="btn sm" onClick={() => setImg(true)}>{L('شوفي صورة الفاتورة', 'View invoice photo')}</button>}</div>}
       <div className="row spread"><span className="small muted">{L('هاد اللي انسجّل من الفاتورة بالزبط. اختاري شو بدك ترجّعي أو تبدّلي.', 'This is exactly what was recorded from the invoice. Choose what to return or exchange.')}<Help id="suppliers.exchange" /></span><button className="btn sm ghost" data-tour="pur-all" onClick={all}>{L('كل الفاتورة', 'Whole invoice')}</button></div>
       <div className="scroll"><table className="tbl stack"><thead><tr><th>{L('الدوا', 'Item')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('الكلفة', 'Cost')}</th><th>{L('الانتهاء', 'Expiry')}</th><th>{L('باقي عندك', 'Still in stock')}</th><th>{L('رجّع/بدّل', 'Return/exch.')}</th></tr></thead>

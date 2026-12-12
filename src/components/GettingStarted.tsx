@@ -5,10 +5,11 @@ import { db } from '../db';
 import { useSettings } from '../settings';
 import { useNav, type Route } from '../App';
 import { noAIKey } from './AIChat';
+import { Help } from './Help';
 
 type Step = { id: string; done: boolean; t: [string, string]; b: [string, string]; go: [Route, string?]; btn: [string, string] };
 
-export function GettingStarted({ force, onClose }: { force?: boolean; onClose?: () => void }) {
+export function GettingStarted({ onClose }: { force?: boolean; onClose?: () => void }) {
   const { L, s } = useSettings();
   const { go } = useNav();
   const st = useLiveQuery(async () => {
@@ -17,7 +18,6 @@ export function GettingStarted({ force, onClose }: { force?: boolean; onClose?: 
     return { sample: !!sample?.value, hidden: !!hidden?.value, users, items, sups, purchases, shifts, sales };
   }, []);
   if (!st) return null;
-  if (st.hidden && !force) return null;
   const real = !st.sample;
   const steps: Step[] = [
     ...(st.sample ? [{ id: 'sample', done: false, t: ['امسحي البيانات التجريبية', 'Delete the sample data'], b: ['الأدوية والفواتير الموجودة هلق للتجربة بس. لما تكوني جاهزة للشغل الحقيقي، امسحيها من الإعدادات (آخر الصفحة).', 'The medicines and invoices here are just for trying. When ready for real work, delete them in Settings (bottom of the page).'], go: ['settings'], btn: ['الإعدادات', 'Settings'] } as Step] : []),
@@ -33,8 +33,6 @@ export function GettingStarted({ force, onClose }: { force?: boolean; onClose?: 
   ];
   const left = steps.filter((x) => !x.done);
   const next = left[0];
-  if (!force && left.length <= 1 && left[0]?.id === 'store') return null; // all the real steps are done
-  const hide = async () => { await db.settings.put({ key: 'gsHidden', value: true }); onClose?.(); };
   return (
     <div className="card col" data-tour="getting-started" style={{ gap: 10 }}>
       <div className="spread"><h2 style={{ margin: 0 }}>{L('كيف تبلّشي', 'How to get started')}</h2><span className="small muted"><span className="num">{steps.length - left.length}/{steps.length}</span></span></div>
@@ -49,7 +47,16 @@ export function GettingStarted({ force, onClose }: { force?: boolean; onClose?: 
             {!x.done && <button className={'btn sm' + (x === next ? ' pri' : '')} onClick={() => { onClose?.(); go(x.go[0], x.go[1]); }}>{L(...x.btn)}</button>}
           </li>))}
       </ol>
-      <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={hide}>{L('خبّي هالقائمة', 'Hide this list')}</button>
     </div>
   );
+}
+
+/** Its own page ("كيف تبلّشي" in the menu), for when the pharmacy is ready to start for real. */
+export function StartPage() {
+  const { L } = useSettings();
+  return (<>
+    <div className="head"><h1>{L('كيف تبلّشي', 'Getting started')}<Help id="start" /></h1></div>
+    <p className="muted" style={{ marginTop: 0 }}>{L('لما تكوني جاهزة تشتغلي بالصيدلية بجد، امشي على هالخطوات بالترتيب. كل خطوة بتتعلّم ✓ لحالها لما تخلصيها.', 'When you are ready to work for real, follow these steps in order. Each ticks itself when done.')}</p>
+    <GettingStarted force />
+  </>);
 }

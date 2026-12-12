@@ -1,3 +1,4 @@
+import { DocLink } from '../components/DocLink';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportAll, importAll, wipeData, audit, type Role, type User } from '../db';
@@ -202,6 +203,7 @@ export default function Settings() {
       </section>
       <Users />
       <SyncSection />
+      <DocsSection />
       <section className="card col" data-tour="settings-backup"><h2>{L('النسخ الاحتياطي', 'Backup')}<Help id="settings.backup" /></h2>
         <div className="small muted">{L('كل البيانات محفوظة على هالجهاز. خود نسخة كل يوم وحطها على فلاشة أو ابعتها لحالك، وبتقدر تفتحها على جهاز تاني.', 'All data lives on this device. Take a backup daily and keep it on a USB stick or send it to yourself; you can open it on another device.')}</div>
         <div className="row"><button className="btn pri" onClick={backup}><Icon n="download" />{L('نزّل نسخة احتياطية', 'Download backup')}</button>
@@ -369,6 +371,23 @@ function NotifySection() {
         <button className="btn sm" onClick={async () => setMsg((await morningCheck(s, L, true)) || '')}>{L('جرّب هلق', 'Try now')}</button>
       </div>
       {msg && <div className="small">{msg}</div>}
+    </section>
+  );
+}
+
+/** Every original file (invoice photos/PDFs, import sheets, price lists), newest first, to check later what was entered from it. */
+function DocsSection() {
+  const { L } = useSettings();
+  const docs = useLiveQuery(() => db.docs.orderBy('at').reverse().limit(200).toArray(), []) || [];
+  const [n, setN] = useState(8);
+  const kind = (k: string) => ({ purchase: L('فاتورة مستودع', 'Supplier invoice'), import: L('استيراد أدوية', 'Item import'), prices: L('نشرة أسعار', 'Price list'), other: L('ملف', 'File') } as Record<string, string>)[k] || k;
+  return (
+    <section className="card col" data-tour="settings-docs"><h2>{L('الملفات الأصلية', 'Original files')}<Help id="docs" /></h2>
+      {docs.length ? docs.slice(0, n).map((d) => <div key={d.id} className="spread small" style={{ gap: 8 }}>
+        <span>{kind(d.kind)} · <span className="num">{new Date(d.at).toLocaleDateString('en-GB')}</span> {!d.remote && <span className="pill a">{L('على جهاز واحد لسا', 'on one device so far')}</span>}</span>
+        <DocLink id={d.id} label={d.name.slice(0, 40)} />
+      </div>) : <div className="small muted">{L('لسا ما في ملفات. كل فاتورة مستودع أو ملف أدوية أو نشرة أسعار بترفعيها بتنحفظ هون لحالها.', 'No files yet. Every supplier invoice, item file or price list you upload is kept here.')}</div>}
+      {docs.length > n && <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setN(n + 20)}>{L('أكتر', 'More')}</button>}
     </section>
   );
 }

@@ -44,7 +44,6 @@ with sync_playwright() as p:
         if site.get('users'): break
         a.wait_for_timeout(2000)
     check('site claimed by first owner device', site.get('claimed') and site['users'][0]['name'] == 'يمام', site)
-    check('getting started list on home', a.locator('[data-tour="getting-started"] li').count() >= 8)
     # AI key so the assistant works (fake Gemini answers)
     nav(a, 'settings')
     a.locator('select:has(option[value=gemini])').first.select_option('gemini'); a.wait_for_timeout(200)
@@ -225,6 +224,31 @@ with sync_playwright() as p:
     a.keyboard.press('Escape'); a.keyboard.press('Escape')
     man = c.evaluate("fetch('./store.webmanifest').then(r=>r.json())")
     check('customer page has its own install manifest', man.get('start_url') == './store' and c.evaluate("!!document.querySelector('link[rel=manifest]')"))
+    # ---- 7c. v0.20: original files kept with what was made from them, opened on another device from the cloud
+    open('/tmp/nf-items.csv', 'w').write('name,price,qty\nدوا من ملف,1234,7\n')
+    nav(a, 'items'); a.locator('.main button:has-text("استيراد")').first.click(); a.wait_for_timeout(600)
+    a.locator('.modal input[type=file]').first.set_input_files('/tmp/nf-items.csv'); a.wait_for_timeout(1500)
+    a.locator('.modal button:has-text("استورد")').last.click(); a.wait_for_timeout(2500); a.keyboard.press('Escape')
+    imp = [x for x in a.evaluate(READ, 'items') if x['name'] == 'دوا من ملف']
+    check('imported item keeps its source file', bool(imp) and bool(imp[0].get('docId')), imp[:1])
+    a.wait_for_timeout(4000)
+    docs = a.evaluate(READ, 'docs')
+    check('file uploaded to the cloud (encrypted)', any(d.get('remote') for d in docs), docs)
+    nav(b, 'items'); b.wait_for_timeout(3000)
+    b.locator('.main input').first.fill('دوا من ملف'); b.wait_for_timeout(800); b.locator('.main tbody tr, .main .card', has_text='دوا من ملف').first.click(); b.wait_for_timeout(1000)
+    b.locator('.modal [data-tour="doc-link"]').first.click(); b.wait_for_timeout(3000)
+    vt = b.locator('.modal').last.inner_text()
+    check('other device opens the original file from the cloud', 'نزّل الملف' in vt and 'مش موجود' not in vt, vt[:200])
+    b.keyboard.press('Escape'); b.keyboard.press('Escape')
+    nav(a, 'settings')
+    check('original files listed in settings', 'nf-items.csv' in a.locator('[data-tour="settings-docs"]').inner_text())
+    # ---- grouped menu, getting started on its own page
+    check('side menu in groups', a.locator('.side .nav-head').count() >= 4)
+    nav(a, 'start'); check('getting started is its own page', a.locator('[data-tour="getting-started"] li').count() >= 8)
+    nav(a, 'home'); check('home has no getting-started list', a.locator('[data-tour="getting-started"]').count() == 0)
+    b.locator('.bottom .nav').last.click(); b.wait_for_timeout(600)
+    check('phone "More" shows the groups', b.locator('.modal .more-tile').count() >= 5 and b.locator('.modal .nav-head').count() >= 3)
+    b.keyboard.press('Escape')
     # ---- 8. lockout
     d = page(390, 844, True); d.goto(B); d.wait_for_timeout(4000)
     for _ in range(6):

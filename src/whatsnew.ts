@@ -16,6 +16,14 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12i', steps: [
+    { route: 'home', topic: 'update' },
+    { sel: '[data-tour="settings-docs"]', route: 'settings', topic: 'docs' },
+  ] },
+  { id: '2026-12-12h', steps: [
+    { sel: '[data-tour="nav-start"], .bottom .nav:last-child', route: 'home', t: ['"كيف تبلّشي" صارت صفحة لحالها', '"Getting started" is its own page'], b: ['ما عادت تطلع بالرئيسية. لما تكونوا جاهزين للشغل الحقيقي، افتحيها من القائمة (الإعدادات والمساعدة).', 'No longer on Home; open it from the menu when you are ready.'] },
+    { sel: '[data-tour="navg-day"], .bottom .nav:last-child', route: 'home', topic: 'menu' },
+  ] },
   { id: '2026-12-12g', steps: [
     { route: 'rx', topic: 'rx.answer' },
     { sel: '[data-tour="rx-doctors"]', route: 'rx', topic: 'rx.doctors' },
@@ -31,7 +39,7 @@ export const WHATS_NEW: News[] = [
     { route: 'settings', t: ['"اسأل الصيدلية" بصفحة الزبائن', '"Ask the pharmacy" on the customer page'], b: ['الزبون بيكتب "عندكن أوغمنتين؟" وبيجاوبو التطبيق إذا موجود وسعرو والبدائل، وبيضيفو للسلة. هيك أسئلة الواتساب بتخف.', 'Customers ask "Do you have…?" and get availability, price and alternatives, then add to the basket. Fewer WhatsApp questions.'] },
   ] },
   { id: '2026-12-12e', steps: [
-    { sel: '[data-tour="getting-started"]', route: 'home', topic: 'start' },
+    { sel: '[data-tour="nav-start"], .bottom .nav:last-child', route: 'home', topic: 'start' },
     { sel: '[data-tour="smart-alerts"]', route: 'home', topic: 'home.smart' },
     { route: 'ai', t: ['المساعد صار يعمل أكتر', 'The assistant does more'], b: ['صار يدوّر بالبيانات لحالو ويجاوب بالأرقام الدقيقة (مبيع أي فترة، زبون معيّن، مورد، صلاحية…). وفيكي تقوليلو: "أبو أحمد دفع 50 ألف" فبيسجّل الدفعة بعد تأكيدك، أو "ابعت ملاحظة لباسل إنو…" فبيكتبها ويبعتها بعد ما تكبسي "ابعتها".', 'It now looks things up itself and answers with exact numbers (any period, one customer, a supplier, expiry…). Say "Abu Ahmad paid 50,000" to record a payment after you confirm, or "send Basel a note that…" to write and send a note.'] },
     { sel: '[data-tour="wallet-qr"]', route: 'settings', topic: 'settings.qr' },

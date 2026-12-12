@@ -169,7 +169,7 @@ export default function POS() {
           </div>
 
           {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end' })}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + l.qty, 0)}</span>)</span><Money v={total} /></button>}
-          <div id="cart" data-tour="pos-cart" className="card col" style={{ position: 'sticky', top: 0 }}>
+          <div id="cart" data-tour="pos-cart" data-cart-lines={cart.length} className="card col" style={{ position: 'sticky', top: 0 }}>
             <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}</div>
             {!cart.length && <Empty>{L('اختار أصناف لتبدأ', 'Pick items to start')}</Empty>}
             {cart.map((l) => { const st = stock.get(l.item.id) || 0; return (

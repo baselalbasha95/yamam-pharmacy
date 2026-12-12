@@ -20,14 +20,17 @@ const fabs: S[] = [
 ];
 
 export const PAGE_TOURS: Record<string, S[]> = {
+  start: [
+    s('[data-tour="getting-started"]', ['كيف تبلّشي', 'خطوات البداية بالترتيب، وكل خطوة بتتعلّم ✓ لحالها. الزر الأخضر هو الخطوة الجاية.'], ['Getting started', 'First steps in order; each ticks itself. The green button is the next one.']),
+  ],
   home: [
+    s('[data-tour="navg-day"], .bottom .nav:last-child', ['القائمة بمجموعات', 'الصفحات مجمّعة: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، التقارير والمساعد، الإعدادات. عالتلفون كلهن بـ "المزيد".'], ['Grouped menu', 'Pages in groups; on phones under "More".']),
     s('h1', ['الرئيسية', 'ملخص يومك بنظرة وحدة. فوق بتشوفي اسم الصيدلية وتاريخ اليوم.'], ['Home', 'Your day at a glance, with the pharmacy name and today\'s date.']),
     ...topbar,
     tx('فاتورة جديدة', ['فاتورة جديدة', 'بتفتح صفحة البيع على فاتورة فاضية.'], ['New invoice', 'Opens the sales page with an empty invoice.']),
     tx('استلام بضاعة', ['استلام بضاعة', 'لما توصل بضاعة من المستودع: صوّري الفاتورة والتطبيق بيقراها.'], ['Receive goods', 'When stock arrives: photograph the invoice and the app reads it.']),
     s('.stat', ['بطاقات اليوم', 'مبيعات اليوم، والربح التقريبي (للمالك)، والمقبوض، وديون الزبائن. الرقم الصغير تحت هو عدد الفواتير.'], ['Today cards', 'Today\'s sales, approximate profit (owner), cash received and customer debts.']),
     tx('عرض', ['عرض', 'بيفتح قائمة الزبائن اللي عليهم دين.'], ['View', 'Opens the customers who owe money.']),
-    s('[data-tour="getting-started"]', ['كيف تبلّشي', 'خطوات البداية بالترتيب، وكل خطوة بتتعلّم ✓ لحالها. الزر الأخضر هو الخطوة الجاية.'], ['Getting started', 'First steps in order; each ticks itself. The green button is the next one.']),
     s('[data-tour="auto-today"]', ['جاهز لحالو', 'شغلات التطبيق جهّزها لحالو اليوم: الطلبية لكل مستودع، الأدوية اللي رح تنتهي، الأسعار اللي لازم تتعدّل، وشغلات غريبة. كل وحدة إلها زر.'], ['Ready for you', 'What the app prepared today, each with one button.']),
     s('[data-tour="auto-order"]', ['طلبية اليوم', 'لكل مستودع لحالو، و"ابعتها واتساب" بتفتح المحادثة والطلبية مكتوبة.'], ['Today\'s order', 'Per supplier; WhatsApp opens with the order written.']),
     s('[data-tour="auto-expiry"]', ['رح ينتهوا قبل ما ينباعوا', 'حسب سرعة البيع. "اعملي عرض خصم 20%" بيعمل عرض لحالو لحد ما ينتهوا.'], ['Will expire first', 'At the current pace. One tap makes a 20% offer.']),
@@ -165,6 +168,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('إرسال', ['إرسال', 'بيبعت السؤال. الردود الطبية آخرها تنبيه: راجعي دايماً قبل الصرف.'], ['Send', 'Sends; medical answers end with a safety note.']),
   ],
   settings: [
+    s('[data-tour="settings-docs"]', ['الملفات الأصلية', 'كل فاتورة وملف أدوية ونشرة أسعار رفعتيها، مع زر لتفتحيها وتراجعي منها.'], ['Original files', 'Every invoice, item file and price list you uploaded, ready to open.']),
     s('[data-tour="wallet-qr"]', ['الدفع بالمحفظة (QR)', 'حطي صورة رمز QR لكل محفظة، وبيطلع بالبيع لما تختاريها.'], ['Wallet QR', 'Add each wallet\'s QR picture; it shows at the till when chosen.']),
     s('h1', ['الإعدادات', 'كل إعدادات الصيدلية والجهاز. لا تنسي "حفظ" فوق.'], ['Settings', 'Pharmacy and device settings; remember Save.']),
     tx('حفظ', ['حفظ', 'بيحفظ التغييرات.'], ['Save', 'Saves changes.']),

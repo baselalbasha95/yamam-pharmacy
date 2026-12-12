@@ -79,6 +79,8 @@ export class SyncDB extends DurableObject {
     const key = own && own.length >= 16 ? own : btoa(String.fromCharCode(...a)).replace(/[+/=]/g, (c) => ({ '+': 'x', '/': 'y', '=': '' })[c] as string);
     this.setMeta('siteKey', key); return key;
   }
+  /** Is this the site's sync key? (files and other per-pharmacy storage) */
+  async isKey(key: string) { const k = this.meta('siteKey'); return !!k && k === key; }
   async release(key: string) { if (this.meta('siteKey') === key) { this.setMeta('siteKey', null); return true; } return false; }
   /** A new device signs in with a user and PIN; the sync key is given only if the PIN is right. 5 wrong tries lock that user
    *  for 15 minutes, 30 wrong tries in an hour lock everyone (the site is public, PINs are short). */

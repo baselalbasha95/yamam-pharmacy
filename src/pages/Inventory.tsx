@@ -1,7 +1,9 @@
+import { saveDoc } from '../docs';
+import { DocLink } from '../components/DocLink';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ItemPic } from '../components/ItemPic';
 import { makeIcon, queueIcons, iconQueue } from '../icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db, uid, audit, adjustStock, addBatch, disposeExpired, deleteItem, type Item, type Batch, type DrugRef } from '../db';
 import { useAuth } from '../auth';
 import { useSettings } from '../settings';
@@ -173,6 +175,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
             <button className="btn" onClick={async () => { const d = Number(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } }}>{L('تطبيق', 'Apply')}</button>
           </div>
           <div className="small muted">{L('لإضافة بضاعة جديدة مع تاريخ انتهاء استعمل "استلام بضاعة" من صفحة الموردين.', 'To add new stock with an expiry date, use "Receive stock" on the Suppliers page.')}</div>
+          {(it.docId || it.priceDocId) && <div className="row" style={{ gap: 6 }}><DocLink id={it.docId} label={L('ملف الاستيراد', 'Import file')} /><DocLink id={it.priceDocId} label={L('نشرة السعر', 'Price list')} /></div>}
           <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} data-tour="item-recall" onClick={() => setRecall(true)}>{L('سحب دفعة (مين اشترى من دفعة معيّنة)', 'Batch recall (who bought a batch)')}</button>
           <Help id="items.recall" />
           {recall && <RecallModal item={it} onClose={() => setRecall(false)} />}
@@ -187,6 +190,7 @@ interface ImpRow { name: string; nameEn?: string; generic?: string; barcode?: st
 const ITEM_PROMPT = 'You read a pharmacy stock list or product catalogue (any layout, Arabic or English). Return only JSON: {"pages": total pages if PDF, "rows": [{"name": trade name as printed, "nameEn": Latin name if also printed, "generic": active ingredient, "barcode": digits, "form": dosage form, "strength": strength or pack size, "company": manufacturer, "category": therapeutic category if printed, "price": public/consumer sell price as a number, "qty": quantity in stock as a number, "expiry": expiry date as YYYY-MM-DD (end of month if only month/year), "cost": purchase/pharmacist price per unit as a number}]}. Leave out anything not printed. Never invent rows.';
 
 function ImportModal({ onClose }: { onClose: () => void }) {
+  const docRef = useRef<string | undefined>(undefined);
   const { L, s } = useSettings();
   const [rows, setRows] = useState<ImpRow[] | null>(null);
   const [msg, setMsg] = useState(''); const [progress, setProgress] = useState('');
@@ -256,6 +260,7 @@ function ImportModal({ onClose }: { onClose: () => void }) {
 
   async function onFile(f: File) {
     setMsg(''); setRows(null);
+    void saveDoc(f, 'import').then((id) => { docRef.current = id; }); // kept with every item made from it
     try {
       const k = fileKind(f);
       if (k === 'table') await fromTable(f); else await fromAI(f, k);
@@ -269,10 +274,11 @@ function ImportModal({ onClose }: { onClose: () => void }) {
     for (const r of pick) {
       let id = r.existingId;
       if (id && r.image) { const old = await db.items.get(id); if (old && !old.image) await db.items.update(id, { image: r.image }); }
+      if (id && docRef.current) await db.items.update(id, { docId: docRef.current });
       if (!id) {
         id = uid(); created++;
         needIcon.push(id);
-        await db.items.add({ id, image: r.image, name: r.name, nameEn: r.nameEn, generic: r.generic, barcode: r.barcode, category: r.category, form: r.form, strength: r.strength, company: r.company, price: r.price, minStock: 5, rx: !!r.rx, createdAt: Date.now() });
+        await db.items.add({ id, image: r.image, name: r.name, nameEn: r.nameEn, generic: r.generic, barcode: r.barcode, category: r.category, form: r.form, strength: r.strength, company: r.company, price: r.price, minStock: 5, rx: !!r.rx, createdAt: Date.now(), docId: docRef.current });
       }
       if (r.qty > 0) { stocked++; await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: id!, qty: r.qty, expiry: r.expiry || '9999-12-31', cost: r.cost || 0 }, 'import')); }
     }

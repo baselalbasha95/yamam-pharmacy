@@ -5,7 +5,7 @@ import { useAuth, createUser, setPin, roleLabel } from '../auth';
 import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, cloudUrl, type SyncConfig, type SyncState } from '../sync';
 import { siteCapable, releaseSite } from '../site';
 import { CloudLoginModal } from '../auth';
-import { Modal } from '../components/ui';
+import { Modal , payLabel } from '../components/ui';
 import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
 import { InstallButton } from '../components/InstallButton';
@@ -170,6 +170,20 @@ export default function Settings() {
         <div className="small muted">{L('اضغط حفظ بعد ما تجرب.', 'Press Save after testing.')}</div>
       </section>
 
+      <section className="card col" data-tour="wallet-qr"><h2>{L('الدفع بالمحفظة (QR)', 'Wallet payments (QR)')}<Help id="settings.qr" /></h2>
+        <div className="small muted">{L('صوّري أو نزّلي صورة رمز QR تبع محفظة الصيدلية من تطبيق المحفظة. لما تختاري هالمحفظة بالبيع، بيطلع الرمز عالشاشة والزبون بيمسحو ويدفع.', 'Add a picture of the pharmacy wallet\'s QR code from the wallet app. When you choose that wallet at the till, the code shows on screen for the customer to scan.')}</div>
+        <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+          {(['shamcash', 'syriatel', 'mtn'] as const).map((w) => (
+            <div key={w} className="col" style={{ gap: 6, alignItems: 'center' }}>
+              <b className="small">{payLabel(w, L)}</b>
+              {d.walletQR?.[w] ? <img src={d.walletQR[w]} alt="" style={{ width: 110, height: 110, objectFit: 'contain', background: '#fff', borderRadius: 10, border: '1px solid var(--line)' }} /> : <div className="muted small" style={{ width: 110, height: 110, display: 'grid', placeItems: 'center', border: '1px dashed var(--line)', borderRadius: 10 }}>QR</div>}
+              <div className="row" style={{ gap: 4 }}>
+                <label className="btn sm"><Icon n="camera" />{d.walletQR?.[w] ? L('غيّر', 'Change') : L('حط', 'Add')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ walletQR: { ...d.walletQR, [w]: await imageToDataURL(f, 720, 0.92) } }); e.target.value = ''; }} /></label>
+                {d.walletQR?.[w] && <button className="btn sm ghost" onClick={() => { const n = { ...d.walletQR }; delete n[w]; set({ walletQR: n }); }}>{L('شيل', 'Remove')}</button>}
+              </div>
+            </div>))}
+        </div>
+      </section>
       <section className="card col"><h2>{L('ملاحظات التجربة', 'Test notes')}</h2>
         <div className="form">
           <label className="check"><input type="checkbox" checked={d.feedbackButton} onChange={(e) => set({ feedbackButton: e.target.checked })} />{L('أظهر زر الملاحظات بكل الصفحات', 'Show the notes button on every page')}</label>

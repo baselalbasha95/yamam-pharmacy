@@ -25,6 +25,7 @@ export interface AppSettings {
   refillDaysBefore: number;     // remind this many days before the medicine runs out
   feedbackPhone: string;        // WhatsApp number that receives in-app feedback (the developer)
   feedbackButton: boolean;      // floating feedback button on every page
+  walletQR: Partial<Record<'shamcash' | 'syriatel' | 'mtn', string>>; // the pharmacy's wallet QR pictures, shown at the till for wallet payments
   store: StoreInfo;             // public customer page (#store)
   loyalty: { enabled: boolean; earnPer: number; pointValue: number; minRedeem: number }; // 1 point per `earnPer` paid; 1 point = `pointValue` money
   ai: { provider: AIProvider; apiKey: string; model: string; baseUrl: string };
@@ -63,6 +64,7 @@ export const DEFAULTS: AppSettings = {
   theme: 'green',
   refillMsg: 'مرحباً {name}، معك {pharmacy}. حسب حساباتنا دواءك {med} قرب يخلص (تقريباً {date}). بتحب نحضّرلك ياه؟ نتمنالك دوام الصحة.',
   refillDaysBefore: 3,
+  walletQR: {},
   feedbackPhone: DEMO_FEEDBACK_PHONE || '+4915257542610', // the developer (Basel), receives test notes
   feedbackButton: true,
   store: { about: 'صيدلية بخدمتكم بكل الأدوية ومستلزمات العناية والأطفال، مع استشارة صيدلانية مجانية.', opens: '09:00', closes: '23:00', closedDay: -1, hoursNote: '', mapUrl: '', whatsapp: '', ownerPhoto: './owner.jpg', ownerName: 'يمام الباشا', ownerTitle: 'الصيدلانية المسؤولة', ownerNote: '', showProducts: true, showPrices: true, services: 'استشارة صيدلانية مجانية\nقياس الضغط والسكري\nتوصيل للبيت\nأدوية الأمراض المزمنة\nمستلزمات الأطفال والعناية' },
@@ -90,7 +92,7 @@ function fixModel(ai: AppSettings['ai']): AppSettings['ai'] {
 }
 
 // Shared by every device through sync (db.shared 'app'); the rest stays on this device (db.settings 'app').
-const SHARED_KEYS = ['pharmacyName', 'address', 'phone', 'currency', 'expiryWarnDays', 'receiptFooter', 'ai', 'refillMsg', 'refillDaysBefore', 'loyalty', 'feedbackPhone', 'feedbackButton', 'store', 'theme'] as const; // ai: the owner sets the key once for every device
+const SHARED_KEYS = ['pharmacyName', 'address', 'phone', 'currency', 'expiryWarnDays', 'receiptFooter', 'ai', 'refillMsg', 'refillDaysBefore', 'loyalty', 'feedbackPhone', 'feedbackButton', 'store', 'theme', 'walletQR'] as const; // ai: the owner sets the key once for every device
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [local, setLocal] = useState<Partial<AppSettings> | null>(null);

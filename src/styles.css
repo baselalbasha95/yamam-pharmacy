@@ -767,3 +767,11 @@ html[data-theme=plum][data-scheme=dark]{--green:#d59ad9;--green-2:#2e1a30;--bg:#
 html[data-theme=charcoal]{--green:#37474f;--green-2:#e9eef0;--bg:#f6f8f8;--seg:#eceff1;--line:#dfe5e8}
 @media (prefers-color-scheme:dark){html[data-theme=charcoal]:not([data-scheme=light]){--green:#a7bcc6;--green-2:#1f282c;--bg:#0c0f10;--card:#14191b;--seg:#1a2023;--line:#263034;--glass:color-mix(in srgb,#14191b 60%,transparent)}}
 html[data-theme=charcoal][data-scheme=dark]{--green:#a7bcc6;--green-2:#1f282c;--bg:#0c0f10;--card:#14191b;--seg:#1a2023;--line:#263034;--glass:color-mix(in srgb,#14191b 60%,transparent)}
+
+/* getting started checklist */
+.gs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gs li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); }
+.gs li.next { border-color: var(--green); background: var(--green-2); }
+.gs li.done { opacity: .6; }
+.gs-dot { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--green); display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 800; }
+.gs li.done .gs-dot { background: var(--green); }

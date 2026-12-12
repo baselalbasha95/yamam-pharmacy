@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { flyToCart } from '../fx';
 import { ItemPic } from '../components/ItemPic';
@@ -194,6 +195,7 @@ export default function POS() {
                 <Field label={L('طريقة الدفع', 'Payment')}><select className="in" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}>{PAY_METHODS.map((m) => <option key={m} value={m}>{payLabel(m, L)}</option>)}</select></Field>
                 {method !== 'debt' && <Field label={L('المدفوع', 'Paid')}><input className="in" inputMode="decimal" placeholder={String(due)} value={paidStr} onChange={(e) => setPaidStr(e.target.value)} /></Field>}
                 {insurers.length > 0 && <Field label={L('تأمين صحي', 'Insurance')}><select className="in" value={insurerId} onChange={(e) => setInsurerId(e.target.value)}><option value="">—</option>{insurers.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.coverPct}%)</option>)}</select></Field>}
+                {(method === 'shamcash' || method === 'syriatel' || method === 'mtn') && s.walletQR?.[method] && <WalletQR src={s.walletQR[method]!} label={payLabel(method, L)} amount={due} />}
                 {['shamcash', 'syriatel', 'mtn', 'card'].includes(method) && <Field label={L('رقم العملية', 'Transaction no.')} wide><input className="in" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>}
               </div>
               {customerId && (() => { const c = customers.find((x) => x.id === customerId); return c && (c.allergies || c.balance > 0) ? <div className="alert small">{c.allergies && <div>{L('تحسس', 'Allergies')}: {c.allergies}</div>}{c.balance > 0 && <div>{L('عليه دين سابق', 'Previous debt')}: {money(c.balance)}</div>}</div> : null; })()}
@@ -272,5 +274,20 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
         {s.receiptFooter && <div style={{ textAlign: 'center' }} className="small">{s.receiptFooter}</div>}
       </div>
     </Modal>
+  );
+}
+
+/** The pharmacy's wallet QR at the till: small in the form, tap for full screen so the customer can scan it. */
+function WalletQR({ src, label, amount }: { src: string; label: string; amount: number }) {
+  const { L } = useSettings();
+  const [big, setBig] = useState(false);
+  return (
+    <div className="col wide" style={{ gap: 6, alignItems: 'center' }} data-tour="pos-qr">
+      <button type="button" onClick={() => setBig(true)} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 12, padding: 6, cursor: 'zoom-in' }} aria-label={L('كبّر رمز الدفع', 'Enlarge the payment code')}><img src={src} alt="" style={{ width: 150, height: 150, objectFit: 'contain', display: 'block' }} /></button>
+      <span className="small muted">{L('خلّي الزبون يمسح الرمز ويدفع', 'Let the customer scan and pay')} <Money v={amount} /> · {L('اكبسي لتكبّري', 'tap to enlarge')}</span>
+      {big && createPortal(<div onClick={() => setBig(false)} style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#fff', display: 'grid', placeItems: 'center', padding: 20 }}>
+        <div className="col" style={{ alignItems: 'center', gap: 12, color: '#111' }}><b style={{ fontSize: 22 }}>{label}</b><img src={src} alt="" style={{ width: 'min(86vw, 70vh)', height: 'min(86vw, 70vh)', objectFit: 'contain' }} /><b style={{ fontSize: 26 }}><Money v={amount} /></b><span>{L('اكبسي بأي مكان لتسكّري', 'Tap anywhere to close')}</span></div>
+      </div>, document.body)}
+    </div>
   );
 }

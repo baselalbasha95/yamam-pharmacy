@@ -53,7 +53,7 @@ export interface Adjust extends Synced { id: string; at: number; itemId: string;
 export interface User extends Synced { id: string; name: string; role: Role; pinHash: string; salt: string; active: boolean; createdAt: number; }
 export interface Shared extends Synced { key: string; value: unknown; } // settings shared by all devices
 export interface Setting { key: string; value: unknown; }                 // this device only
-export interface ChatAction { type: 'add_shortage' | 'add_to_cart'; name: string; itemId?: string; qty?: number; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
+export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
 export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
 export interface Tombstone { id: string; table: string; key: string; at: number; }
 

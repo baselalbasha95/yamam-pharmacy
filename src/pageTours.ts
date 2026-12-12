@@ -27,12 +27,15 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('استلام بضاعة', ['استلام بضاعة', 'لما توصل بضاعة من المستودع: صوّري الفاتورة والتطبيق بيقراها.'], ['Receive goods', 'When stock arrives: photograph the invoice and the app reads it.']),
     s('.stat', ['بطاقات اليوم', 'مبيعات اليوم، والربح التقريبي (للمالك)، والمقبوض، وديون الزبائن. الرقم الصغير تحت هو عدد الفواتير.'], ['Today cards', 'Today\'s sales, approximate profit (owner), cash received and customer debts.']),
     tx('عرض', ['عرض', 'بيفتح قائمة الزبائن اللي عليهم دين.'], ['View', 'Opens the customers who owe money.']),
+    s('[data-tour="getting-started"]', ['كيف تبلّشي', 'خطوات البداية بالترتيب، وكل خطوة بتتعلّم ✓ لحالها. الزر الأخضر هو الخطوة الجاية.'], ['Getting started', 'First steps in order; each ticks itself. The green button is the next one.']),
+    s('[data-tour="smart-alerts"]', ['انتبهي لهدول', 'أدوية رح تخلص خلال أسبوع حسب البيع، وديون بلا دفعة من شهر، وتبديلات مستودع عم تستنى.'], ['Worth a look', 'Medicines running out within a week, debts unpaid for a month, waiting supplier exchanges.']),
     s('[data-tour="alerts"]', ['التنبيهات', 'شو بدو انتباه: دفعات منتهية، قريبة تنتهي، أصناف ناقصة، زبائن لازم تذكّريهم بدواهم. اكبسي أي بطاقة بتفتح القائمة.'], ['Alerts', 'What needs attention: expired, expiring, low stock and refill reminders. Tap a card to open the list.']),
     { sel: 'h2', text: 'المبيعات آخر', t: ['المبيعات آخر ١٤ يوم', 'Last 14 days'], b: ['كل عمود يوم، وطولو قد شو انباع فيه.', 'Each bar is one day of sales.'] },
     tx('حلّل وضع الصيدلية', ['نصيحة اليوم', 'الذكاء الاصطناعي بيقرا المبيع والمخزون والصلاحية وبيعطيكي نصايح قصيرة لليوم.'], ['Daily advice', 'The AI reads sales, stock and expiry and gives short tips for today.']),
     ...fabs,
   ],
   pos: [
+    s('[data-tour="pos-qr"]', ['رمز الدفع', 'لما تختاري شام كاش أو سيريتل أو MTN، بيطلع رمز المحفظة مع المبلغ. اكبسي ليكبر والزبون بيمسحو.'], ['Payment QR', 'Choosing a wallet shows its QR with the amount; tap to enlarge for the customer.']),
     s('h1', ['البيع', 'هون بتبيعي وبتطبعي الفاتورة وبترجّعي.'], ['Sales', 'Sell, print the receipt and handle returns here.']),
     s('[data-tour="pos-tabs"]', ['التبويبات', '"فاتورة جديدة" للبيع، و"الفواتير والمرتجعات" لفواتير اليوم والأيام اللي قبل.'], ['Tabs', '"New invoice" to sell, "Invoices & returns" for past invoices.'], tab('فاتورة جديدة')),
     s('[data-tour="pos-search"] input', ['البحث', 'اكتبي اسم الدوا (عربي أو لاتيني) أو المادة الفعالة، أو امسحي الباركود بالقارئ.'], ['Search', 'Type the name (Arabic or Latin) or active ingredient, or scan a barcode.']),
@@ -101,6 +104,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
   rx: [
     s('h1', ['الوصفات', 'وصفات المرضى: صوّري الوصفة، والتطبيق بيقرا الأدوية وبيطابقها مع المخزون.'], ['Prescriptions', 'Photograph a prescription; the app reads and matches the medicines.']),
     s('[data-tour="rx-bell"]', ['إشعار الطلبات', 'اكبسي "إيه، نبّهني" ليجيكي إشعار أول ما يبعت زبون طلب من صفحة الزبائن.'], ['Order notifications', 'Allow notifications to hear about new customer orders.']),
+    s('[data-tour="rx-webstate"]', ['حالة الطلب عند الزبون', 'جوّا الطلب الأونلاين: "جاهز للاستلام" أو "مش متوفر"، والزبون بيشوفها بصفحة الزبائن وبيجيه إشعار لما يجهز. ولما تصرفيه بيصير "انستلم" لحالو.'], ['Order state for the customer', 'Inside an online order: "Ready" or "Not available". The customer sees it and gets a notification when ready; dispensing marks it collected.']),
     s('[data-tour="rx-online"]', ['طلب أونلاين', 'طلب بعتو زبون من صفحة الزبائن: اسمو ورقمو والأدوية أو صورة الوصفة. افتحيه لتتصلي فيه أو تبعتيلو واتساب، وبعدين اصرفيه.'], ['Online order', 'Sent by a customer from the customer page; open it to contact them, then dispense.']),
     s('[data-tour="rx-new"]', ['وصفة جديدة', 'كاميرا أو من الصور. بعد القراءة راجعي الأدوية، و"اصرف للبيع" بيحطها بالفاتورة.'], ['New prescription', 'Camera or gallery; review, then "Dispense" puts it in the invoice.']),
     { sel: '.tabs button', text: 'بانتظار الصرف', click: 'بانتظار الصرف', t: ['بانتظار الصرف', 'Waiting'], b: ['الوصفات اللي لسا ما انصرفت.', 'Prescriptions not dispensed yet.'] },
@@ -150,6 +154,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('إرسال', ['إرسال', 'بيبعت السؤال. الردود الطبية آخرها تنبيه: راجعي دايماً قبل الصرف.'], ['Send', 'Sends; medical answers end with a safety note.']),
   ],
   settings: [
+    s('[data-tour="wallet-qr"]', ['الدفع بالمحفظة (QR)', 'حطي صورة رمز QR لكل محفظة، وبيطلع بالبيع لما تختاريها.'], ['Wallet QR', 'Add each wallet\'s QR picture; it shows at the till when chosen.']),
     s('h1', ['الإعدادات', 'كل إعدادات الصيدلية والجهاز. لا تنسي "حفظ" فوق.'], ['Settings', 'Pharmacy and device settings; remember Save.']),
     tx('حفظ', ['حفظ', 'بيحفظ التغييرات.'], ['Save', 'Saves changes.']),
     { sel: 'h2', text: 'حسابي', t: ['حسابي', 'My account'], b: ['غيّري رمز الدخول (PIN) تبعك.', 'Change your PIN.'] },

@@ -1,11 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { db, uid, addShortage, getCurrentUser, stockMap, type ChatAction, type ChatMsg, type Role } from '../db';
+import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, stockMap, type ChatAction, type ChatMsg, type Role, type Feedback } from '../db';
+import { MAX_ROUNDS, runTool, splitTools, toolsRule } from '../aiTools';
+import { sendNote } from '../feedbackRemote';
 import { queueCart } from '../cartQueue';
 import { useNav } from '../App';
 import { norm } from '../util';
 import { useSettings, type AppSettings as Settings } from '../settings';
-import { Icon } from './ui';
+import { Icon, Money } from './ui';
 import { aiChat, pharmacySnapshot, SAFETY_NOTE_AR, type AIMsg } from '../ai';
 import { imageToDataURL } from '../util';
 import { useAuth, MATRIX, type Perm } from '../auth';
@@ -39,6 +41,9 @@ The app can do these actions after the user taps a confirm button:
 - add_to_cart: when the user wants to SELL something ("بيع حبتين بنادول", "حطلي علبة أوغمنتين بالفاتورة"), put it on the till's invoice. Fields: name (exactly as in items), qty (packs; "حبة/علبة" = 1 pack, "حبتين" = 2). This one runs straight away (the user still completes the sale on the till), so reply like "حطيت 2 بنادول بالفاتورة" and do not ask for confirmation. If the item is not in items, say so and suggest similar names instead of adding it.
 When the user clearly asks for such an action, write your short reply saying it is READY TO CONFIRM (e.g. "جهزتلك الطلب، اكبس تأكيد تحت"), then on the very last line put exactly:
 <<ACTIONS [{"type":"add_shortage","name":"...","qty":100}]>>  or  <<ACTIONS [{"type":"add_to_cart","name":"...","qty":2}]>>
+- record_payment: a customer paid (part of) their debt ("أبو أحمد دفع 50 ألف"). Fields: name (the customer's name as in the data), amount (number), optional method ("cash" default, or "shamcash", "syriatel", "mtn", "card"). Needs confirmation.
+- send_feedback: the user wants to send a note / request / problem report to the app developer ("ابعت ملاحظة لباسل إنو…", "سجّل ملاحظة إنو زر الطباعة ما بيشتغل"). Fields: name: a 3-6 word title, text: the full note in the user's own words (clear, complete, in their language). Needs confirmation; after it the note goes to the developer like the notes button does.
+<<ACTIONS [{"type":"record_payment","name":"...","amount":50000}]>>  or  <<ACTIONS [{"type":"send_feedback","name":"...","text":"..."}]>>
 Use several objects for several items. If the user asks for something else to be changed (prices, sales, stock), explain which page does it; do not pretend.
 The open list is in shortagesAndOrders; use it when asked what was ordered.`;
 
@@ -48,7 +53,13 @@ export function splitActions(text: string): { text: string; actions?: ChatAction
   if (!m) return { text };
   try {
     const raw = JSON.parse(m[1]) as Partial<ChatAction>[];
-    const actions = raw.filter((a) => a && (a.type === 'add_shortage' || a.type === 'add_to_cart') && a.name).map((a) => ({ type: a.type!, name: String(a.name), qty: Math.max(1, Number(a.qty) || 1), customerName: a.customerName, phone: a.phone, status: 'pending' as const }));
+    const T = ['add_shortage', 'add_to_cart', 'record_payment', 'send_feedback'];
+    const M = ['cash', 'shamcash', 'syriatel', 'mtn', 'card'];
+    const actions: ChatAction[] = raw.filter((a) => a && T.includes(a.type || '') && (a.name || a.text) && (a.type !== 'record_payment' || Number(a.amount) > 0)).map((a) => ({
+      type: a.type!, name: String(a.name || '').slice(0, 120), qty: Math.max(1, Number(a.qty) || 1), customerName: a.customerName, phone: a.phone, status: 'pending' as const,
+      ...(a.type === 'record_payment' ? { amount: Math.round(Number(a.amount)), method: (M.includes(String(a.method)) ? a.method : 'cash') as ChatAction['method'] } : {}),
+      ...(a.type === 'send_feedback' ? { text: String(a.text || a.name).slice(0, 4000) } : {}),
+    }));
     return { text: text.replace(m[0], '').trim(), actions: actions.length ? actions : undefined };
   } catch { return { text: text.replace(m[0], '').trim() }; }
 }
@@ -59,8 +70,20 @@ export async function resolveActions(msg: ChatMsg, ok: boolean) {
   const next = [...msg.actions];
   for (let i = 0; i < next.length; i++) {
     if (next[i].status !== 'pending') continue;
-    if (ok) await addShortage(next[i]);
-    next[i] = { ...next[i], status: ok ? 'done' : 'cancelled' };
+    let st: ChatAction['status'] = ok ? 'done' : 'cancelled';
+    if (ok) {
+      const a = next[i];
+      if (a.type === 'record_payment') {
+        const cs = await db.customers.toArray(); const k = norm(a.name);
+        const c = cs.find((x) => norm(x.name) === k) || cs.find((x) => norm(x.name).includes(k) || k.includes(norm(x.name)));
+        if (c) { await recordPayment({ customerId: c.id, amount: a.amount || 0, method: a.method || 'cash', note: 'AI' }); next[i] = { ...a, customerId: c.id, name: c.name }; } else st = 'notfound';
+      } else if (a.type === 'send_feedback') {
+        const f: Feedback = { id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route: 'assistant', kind: 'note', text: (a.name ? a.name + '\n' : '') + (a.text || ''), status: 'new' };
+        await db.feedback.add(f);
+        const u = await db.users.get(f.userId || ''); void sendNote(f, { name: u?.name, role: u?.role });
+      } else await addShortage(a);
+    }
+    next[i] = { ...next[i], status: st };
   }
   await db.chats.update(msg.id, { actions: next });
 }
@@ -79,13 +102,21 @@ export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void 
     </div>
   );
   const pending = msg.actions.some((a) => a.status === 'pending');
+  const kind = msg.actions[0].type;
+  const title = kind === 'record_payment' ? L('بدو تأكيد: تسجيل دفعة', 'Needs confirmation: record a payment') : kind === 'send_feedback' ? L('بدو تأكيد: إرسال ملاحظة للمطوّر', 'Needs confirmation: send a note to the developer') : L('بدو تأكيد: إضافة لدفتر النواقص', 'Needs confirmation: add to the shortages list');
+  const mark = (a: ChatAction) => a.status === 'done' ? '✓' : a.status === 'cancelled' ? '✗' : a.status === 'notfound' ? L('ما لقيت هالزبون', 'customer not found') : '';
+  const doneMsg = kind === 'record_payment' ? L('انسجّلت الدفعة ونقص الدين.', 'Payment recorded, debt reduced.') : kind === 'send_feedback' ? L('انبعتت الملاحظة. بتلاقيها بصفحة الملاحظات مع حالتها.', 'Note sent. Its state is on the Notes page.') : L('انضاف لدفتر النواقص (الزبائن › النواقص).', 'Added to the shortages list (Customers › Shortages).');
   return (
     <div className="card col action-card" style={{ alignSelf: 'flex-start', maxWidth: '94%', gap: 6, padding: 10 }}>
-      <b className="small">{L('بدو تأكيد: إضافة لدفتر النواقص', 'Needs confirmation: add to the shortages list')}</b>
-      {msg.actions.map((a, i) => <div key={i} className="spread small"><span>{a.name}{a.customerName ? ` · ${a.customerName}` : ''}</span><span>× <span className="num">{a.qty}</span> {a.status === 'done' ? '✓' : a.status === 'cancelled' ? '✗' : ''}</span></div>)}
-      {pending ? <div className="row" style={{ gap: 6 }}><button className="btn sm pri" onClick={() => resolveActions(msg, true)}>{L('تأكيد', 'Confirm')}</button><button className="btn sm ghost" onClick={() => resolveActions(msg, false)}>{L('إلغاء', 'Cancel')}</button></div>
-        : msg.actions.some((a) => a.status === 'done') ? <div className="row small" style={{ gap: 6 }}><span>{L('انضاف لدفتر النواقص (الزبائن › النواقص).', 'Added to the shortages list (Customers › Shortages).')}</span>{onOpen && <button className="btn sm ghost" onClick={onOpen}>{L('افتحو', 'Open')}</button>}</div>
-        : <span className="small muted">{L('انلغى', 'Cancelled')}</span>}
+      <b className="small">{title}</b>
+      {msg.actions.map((a, i) => a.type === 'send_feedback'
+        ? <div key={i} className="col small" style={{ gap: 2 }}><b>{a.name}</b><span style={{ whiteSpace: 'pre-wrap' }}>{a.text}</span><span>{mark(a)}</span></div>
+        : a.type === 'record_payment'
+          ? <div key={i} className="spread small"><span>{a.name}</span><span><Money v={a.amount || 0} /> {mark(a)}</span></div>
+          : <div key={i} className="spread small"><span>{a.name}{a.customerName ? ` · ${a.customerName}` : ''}</span><span>× <span className="num">{a.qty}</span> {mark(a)}</span></div>)}
+      {pending ? <div className="row" style={{ gap: 6 }}><button className="btn sm pri" onClick={() => resolveActions(msg, true)}>{kind === 'send_feedback' ? L('ابعتها', 'Send it') : L('تأكيد', 'Confirm')}</button><button className="btn sm ghost" onClick={() => resolveActions(msg, false)}>{L('إلغاء', 'Cancel')}</button></div>
+        : msg.actions.some((a) => a.status === 'done') ? <div className="row small" style={{ gap: 6 }}><span>{doneMsg}</span>{onOpen && kind === 'add_shortage' && <button className="btn sm ghost" onClick={onOpen}>{L('افتحو', 'Open')}</button>}</div>
+        : <span className="small muted">{msg.actions.some((a) => a.status === 'notfound') ? L('ما انعمل شي', 'Nothing done') : L('انلغى', 'Cancelled')}</span>}
     </div>
   );
 }
@@ -103,11 +134,19 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   const who = await whoIsTalking();
   const history: AIMsg[] = prev.slice(-12).map((m) => ({ role: m.role, text: m.text }));
   const last = history[history.length - 1];
-  if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}]\n${JSON.stringify(await pharmacySnapshot())}`;
+  if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}] (a summary: top items only; use TOOLS for anything not in it)\n${JSON.stringify(await pharmacySnapshot(120))}`;
   else { const [items, sm] = await Promise.all([db.items.toArray(), stockMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
-  const sys = systemFor(s, who) + ACTIONS_RULE + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : '');
-  const raw = await aiChat(s.ai, sys, history);
+  const perms = who?.perms || [];
+  const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : '');
+  let raw = await aiChat(s.ai, sys, history);
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const calls = splitTools(raw); if (!calls.length) break;
+    const results = await Promise.all(calls.slice(0, 6).map(async (c) => `[TOOL RESULT ${c.name} ${JSON.stringify(c.args)}]\n${await runTool(c.name, c.args, perms)}`));
+    history.push({ role: 'assistant', text: raw }, { role: 'user', text: results.join('\n\n') + (round === MAX_ROUNDS - 1 ? '\n\nNow answer the user (no more tools).' : '') });
+    raw = await aiChat(s.ai, sys, history);
+  }
+  raw = raw.replace(/<<\s*TOOL[\s\S]*?>>/g, '').trim();
   const { text: out, actions } = splitActions(raw);
   if (actions?.some((a) => a.type === 'add_to_cart')) {
     const items = await db.items.toArray();

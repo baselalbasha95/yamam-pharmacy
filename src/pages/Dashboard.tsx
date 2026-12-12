@@ -10,6 +10,32 @@ import { aiChat, pharmacySnapshot } from '../ai';
 import { useAuth } from '../auth';
 import { dueRefills } from './Refills';
 import { InstallButton } from '../components/InstallButton';
+import { GettingStarted } from '../components/GettingStarted';
+
+type Smart = { runOut: { name: string; days: number }[]; oldDebts: { id: string; name: string; balance: number; days: number }[]; oldEx: { id: string; name: string; days: number }[] };
+/** Things the plain counters miss: stock that will run out soon at today's pace, debts with no payment for a month, supplier exchanges waiting too long. */
+async function smartAlerts(items: { id: string; name: string; strength?: string; minStock: number }[], stock: Map<string, number>, low: { id: string }[]): Promise<Smart> {
+  const now = Date.now(), DAY = 864e5;
+  const sold = new Map<string, number>();
+  for (const x of await db.sales.where('at').aboveOrEqual(now - 30 * DAY).toArray()) if (!x.returned) for (const l of x.lines) sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty);
+  const lowIds = new Set(low.map((i) => i.id));
+  const runOut = items.filter((i) => !lowIds.has(i.id) && (sold.get(i.id) || 0) >= 3 && (stock.get(i.id) || 0) > 0)
+    .map((i) => ({ name: [i.name, i.strength].filter(Boolean).join(' '), days: Math.floor((stock.get(i.id) || 0) / ((sold.get(i.id) || 0) / 30)) }))
+    .filter((x) => x.days <= 7).sort((a, b) => a.days - b.days);
+  const ledger = (await db.ledger.toArray()).filter((e) => e.party === 'customer');
+  const lastPay = new Map<string, number>(), firstOwe = new Map<string, number>();
+  for (const e of ledger) {
+    if (e.delta < 0) lastPay.set(e.partyId, Math.max(lastPay.get(e.partyId) || 0, e.at));
+    else firstOwe.set(e.partyId, Math.min(firstOwe.get(e.partyId) || Infinity, e.at));
+  }
+  const oldDebts = (await db.customers.toArray()).filter((c) => c.balance > 0).map((c) => {
+    const since = Math.max(lastPay.get(c.id) || 0, firstOwe.get(c.id) || now);
+    return { id: c.id, name: c.name, balance: c.balance, days: Math.floor((now - since) / DAY) };
+  }).filter((c) => c.days >= 30).sort((a, b) => b.balance - a.balance);
+  const sups = new Map((await db.suppliers.toArray()).map((x) => [x.id, x.name]));
+  const oldEx = (await db.exchanges.where('status').equals('open').toArray()).map((x) => ({ id: x.id, name: sups.get(x.supplierId) || '—', days: Math.floor((now - x.at) / DAY) })).filter((x) => x.days >= 14);
+  return { runOut, oldDebts, oldEx };
+}
 
 export default function Dashboard() {
   const { L, s, money } = useSettings();
@@ -35,6 +61,7 @@ export default function Dashboard() {
       todayTotal: tod.reduce((a, x) => a + x.total, 0), todayCount: tod.length,
       todayProfit: tod.reduce((a, x) => a + x.total - x.lines.reduce((c, l) => c + l.cost * l.qty, 0), 0),
       cashToday: tod.reduce((a, x) => a + (x.method === 'debt' ? 0 : x.paid), 0),
+      smart: await smartAlerts(items, stock, low),
       expired, soon, low, debts: customers.reduce((a, c) => a + Math.max(0, c.balance), 0), days, sample: !!sample?.value, refills: dueRefills(customers, s.refillDaysBefore).length, arrived: await db.requests.where('status').equals('arrived').count(),
     };
   }, [s.expiryWarnDays, s.refillDaysBefore]);
@@ -58,6 +85,7 @@ export default function Dashboard() {
         <div className="row"><button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>{can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}</div>
       </div>
       <InstallButton banner />
+      {can('settings') && <GettingStarted />}
       {data.sample && <div className="alert g small">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
       <div className="grid">
         <div className="card stat"><span className="k">{L('مبيعات اليوم', 'Sales today')}</span><span className="v"><Money v={data.todayTotal} /></span><span className="small muted"><Num v={data.todayCount} /> {L('فاتورة', 'invoices')}</span></div>
@@ -72,6 +100,21 @@ export default function Dashboard() {
         <button className={'card alert ' + (data.refills ? '' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'refills')}>{L('زبائن لازم نذكّرهم بدواءهم', 'Customers due a refill reminder')}: <span className="num">{data.refills}</span></button>
         {data.arrived > 0 && <button className="card alert g" style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'shortages')}>{L('وصلت أدوية طلبها زبائن', 'Requested medicines arrived')}: <span className="num">{data.arrived}</span></button>}
       </div>
+      {(data.smart.runOut.length + data.smart.oldDebts.length + data.smart.oldEx.length) > 0 && <div className="card col" data-tour="smart-alerts">
+        <h2>{L('انتبهي لهدول', 'Worth a look')}<Help id="home.smart" /></h2>
+        {data.smart.runOut.length > 0 && <button className="alert a col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('suppliers')}>
+          <b>{L('رح يخلصوا قريباً حسب البيع', 'Will run out soon at the current pace')}</b>
+          <span className="small">{data.smart.runOut.slice(0, 6).map((x, i) => <span key={i}>{i > 0 && '، '}{x.name} (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
+        </button>}
+        {data.smart.oldDebts.length > 0 && <button className="alert r col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('customers')}>
+          <b>{L('ديون صرلها أكتر من شهر بلا دفعة', 'Debts with no payment for over a month')}</b>
+          <span className="small">{data.smart.oldDebts.slice(0, 6).map((x, i) => <span key={x.id}>{i > 0 && '، '}{x.name} <Money v={x.balance} /></span>)}</span>
+        </button>}
+        {data.smart.oldEx.length > 0 && <button className="alert col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('suppliers', 'exchanges')}>
+          <b>{L('تبديلات مستودع عم تستنى', 'Supplier exchanges still waiting')}</b>
+          <span className="small">{data.smart.oldEx.slice(0, 6).map((x, i) => <span key={x.id}>{i > 0 && '، '}{x.name} (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
+        </button>}
+      </div>}
       <div className="card col">
         <div className="spread"><h2>{L('المبيعات آخر', 'Sales, last')} <span className="num">14</span> {L('يوم', 'days')}</h2><span className="muted small">{L('أعلى يوم', 'Best day')}: {money(max)}</span></div>
         <div className="bars" role="img" aria-label={L('مخطط المبيعات اليومية', 'Daily sales chart')}>

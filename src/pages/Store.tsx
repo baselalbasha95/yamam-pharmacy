@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flyToCart } from '../fx';
 import type { StoreInfo } from '../settings';
 import { fingerprint, sealFor, type WebOrder } from '../orderCrypto';
@@ -11,9 +11,92 @@ async function sendOrder(pub: string, o: Omit<WebOrder, 'id' | 'at'>, image?: st
     const te = new TextEncoder();
     const body = { to: await fingerprint(pub), id, blob: await sealFor(pub, te.encode(JSON.stringify({ ...o, id, at: Date.now(), hasImage: !!image }))), image: image ? await sealFor(pub, te.encode(image)) : undefined };
     const r = await fetch('./api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam-store' }, body: JSON.stringify(body) });
+    if (r.ok) saveMine({ id, at: Date.now(), kind: o.kind, what: o.kind === 'rx' ? '' : o.lines.map((l) => l.qty + '× ' + l.name).join('، ') });
     return r.ok;
   } catch { return false; }
 }
+// "My orders": the customer's own orders, kept on this phone only (no sign-in). The pharmacy sets the state in the app.
+type Mine = { id: string; at: number; kind: string; what: string; state?: string; told?: boolean };
+const readMine = (): Mine[] => { try { return JSON.parse(localStorage.getItem('myOrders') || '[]'); } catch { return []; } };
+function writeMine(m: Mine[]) { try { localStorage.setItem('myOrders', JSON.stringify(m.slice(0, 20))); } catch { /* private mode */ } dispatchEvent(new Event('myOrders')); }
+function saveMine(o: Mine) { writeMine([o, ...readMine()]); try { if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission(); } catch { /* */ } }
+function MyOrders({ L, name }: { L: (a: string, e: string) => string; name: string }) {
+  const [m, setM] = useState<Mine[]>(readMine);
+  useEffect(() => { const f = () => setM(readMine()); addEventListener('myOrders', f); return () => removeEventListener('myOrders', f); }, []);
+  useEffect(() => {
+    const poll = async () => {
+      const cur = readMine().filter((o) => Date.now() - o.at < 14 * 864e5 && o.state !== 'done' && o.state !== 'unavailable');
+      if (!cur.length) return;
+      try {
+        const r = await fetch('./api/orders/state?ids=' + cur.map((o) => o.id).join(','), { cache: 'no-store' }); if (!r.ok) return;
+        const { states } = await r.json() as { states: Record<string, string> };
+        const all = readMine(); let changed = false;
+        for (const o of all) {
+          const s = states[o.id]; if (!s || s === o.state) continue;
+          o.state = s; changed = true;
+          if (s === 'ready' && !o.told) { o.told = true; try { if (Notification.permission === 'granted') new Notification(name, { body: L('طلبك جاهز، فيك تجي تاخدو', 'Your order is ready to pick up'), icon: './icon-192.png' }); } catch { /* */ } }
+        }
+        if (changed) writeMine(all);
+      } catch { /* offline */ }
+    };
+    void poll(); const t = setInterval(poll, 60000); return () => clearInterval(t);
+  }, [L, name]);
+  const shown = m.filter((o) => Date.now() - o.at < 14 * 864e5);
+  if (!shown.length) return null;
+  const lab: Record<string, [string, string, string]> = {
+    sent: ['انبعت', 'Sent', ''], received: ['وصل للصيدلية', 'Received', ''], ready: ['جاهز، تعا خدو', 'Ready to pick up', 'ok'],
+    done: ['انستلم ✓', 'Collected ✓', 'ok'], unavailable: ['مش متوفر، رح نتواصل معك', 'Not available, we will contact you', 'bad'],
+  };
+  return (
+    <section className="store-card" data-tour="store-myorders">
+      <h2>{L('طلباتي', 'My orders')}</h2>
+      {shown.map((o) => { const s = lab[o.state || 'sent'] || lab.sent; return (
+        <div key={o.id} className="spread" style={{ gap: 8, alignItems: 'flex-start' }}>
+          <div className="col" style={{ gap: 2, minWidth: 0 }}><b className="small">{o.kind === 'rx' ? L('وصفة', 'Prescription') : o.what}</b><span className="small muted num">{new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>
+          <span className={'pill small ' + (s[2] === 'ok' ? 'g' : s[2] === 'bad' ? 'r' : '')} style={{ whiteSpace: 'nowrap' }}>{L(s[0], s[1])}</span>
+        </div>); })}
+    </section>
+  );
+}
+
+// A short first-visit tour of the customer page (no app, no sign-in: remembered in localStorage). The "?" button replays it.
+type TStep = { sel: string; t: [string, string]; b: [string, string] };
+const STORE_TOUR: TStep[] = [
+  { sel: '.store-hero, .hero3d, .store-bar', t: ['أهلاً فيك 👋', 'Welcome 👋'], b: ['من هون فيك تشوف الأدوية الموجودة عنا وأسعارها، وتطلب، وتبعتلنا وصفتك، بدون ما تنزل تطبيق.', 'Here you can see our medicines and prices, order and send us your prescription, with no app to install.'] },
+  { sel: '.store-search', t: ['دوّر على دوا', 'Search'], b: ['اكتب اسم الدوا أو المادة الفعالة، وبيطلعلك إذا متوفر وسعرو.', 'Type a medicine or active ingredient to see if it is in stock and its price.'] },
+  { sel: '.shop-add', t: ['ضيف للسلة', 'Add to basket'], b: ['كبسة على + بتحط الدوا بالسلة.', 'Tap + to put it in the basket.'] },
+  { sel: '#cart', t: ['السلة والطلب', 'Basket and order'], b: ['من السلة بتكتب اسمك ورقمك (أول مرة بس، بعدين بيتذكرهم تلفونك) وبتبعت الطلب للصيدلية مباشرة.', 'From the basket, enter your name and number (only the first time, your phone remembers them) and send the order straight to the pharmacy.'] },
+  { sel: '.store-bar-btn[aria-label*="وصفة"], .store-bar-btn[aria-label*="prescription"]', t: ['ابعت وصفة', 'Send a prescription'], b: ['صوّر الوصفة وابعتها، والصيدلية بتجهّزلك الأدوية.', 'Photograph the prescription and send it; the pharmacy prepares it.'] },
+  { sel: '[data-tour="store-myorders"]', t: ['طلباتي', 'My orders'], b: ['هون بتشوف شو صار بطلبك: وصل، جاهز، أو مش متوفر. ولما يجهز بيجيك إشعار إذا سمحتلنا.', 'See what happened to your order: received, ready or not available. You get a notification when it is ready if you allow it.'] },
+  { sel: '.store-actions', t: ['تواصل معنا', 'Contact us'], b: ['اتصال، واتساب، والموقع عالخريطة.', 'Call, WhatsApp and directions.'] },
+];
+function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone: () => void }) {
+  const steps = useMemo(() => STORE_TOUR.filter((x) => { const el = document.querySelector(x.sel) as HTMLElement | null; return !!el && el.getClientRects().length > 0; }), []);
+  const [i, setI] = useState(0); const [r, setR] = useState<DOMRect | null>(null);
+  const st = steps[i];
+  useEffect(() => {
+    if (!st) { onDone(); return; }
+    const el = document.querySelector(st.sel) as HTMLElement;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const t = setTimeout(() => setR(el.getBoundingClientRect()), 350);
+    const f = () => setR(el.getBoundingClientRect()); addEventListener('resize', f); addEventListener('scroll', f, true);
+    return () => { clearTimeout(t); removeEventListener('resize', f); removeEventListener('scroll', f, true); };
+  }, [st, onDone]);
+  if (!st || !r) return null;
+  const big = r.height > innerHeight * 0.5;
+  const below = !big && r.bottom + 220 < innerHeight;
+  return (
+    <div className="tour" role="dialog" aria-label={L(...st.t)}>
+      <div className="tour-hole" style={big ? { inset: 'auto', width: 0, height: 0 } : { top: r.top - 6, left: r.left - 6, width: r.width + 12, height: r.height + 12 }} />
+      <div className="tour-card card col" style={{ gap: 8, insetInline: 12, maxWidth: 420, marginInline: 'auto', ...(big ? { top: '30%' } : below ? { top: r.bottom + 14 } : { bottom: innerHeight - r.top + 14 }) }}>
+        <b>{L(...st.t)}</b><span className="small" style={{ lineHeight: 1.8 }}>{L(...st.b)}</span>
+        <div className="spread"><button className="btn ghost sm" onClick={onDone}>{L('تخطّى', 'Skip')}</button><span className="small muted num">{i + 1}/{steps.length}</span>
+          <button className="btn pri sm" onClick={() => (i + 1 < steps.length ? setI(i + 1) : onDone())}>{i + 1 < steps.length ? L('التالي', 'Next') : L('تمام', 'Done')}</button></div>
+      </div>
+    </div>
+  );
+}
+
 /** Shrink a photo before sending (max 1280px JPEG). */
 function shrink(file: File): Promise<string> {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src); res(c.toDataURL('image/jpeg', 0.8)); }; img.onerror = rej; img.src = URL.createObjectURL(file); });
@@ -311,6 +394,9 @@ export default function Store({ card }: { card: StoreCard }) {
   const [lines, setLinesRaw] = useState<Line[]>(() => { try { return JSON.parse(sessionStorage.getItem('storeCart') || '[]'); } catch { return []; } });
   const setLines = (f: (l: Line[]) => Line[]) => setLinesRaw((l) => { const n = f(l); try { sessionStorage.setItem('storeCart', JSON.stringify(n)); } catch { /* private mode */ } return n; });
   const count = lines.reduce((a, l) => a + l.qty, 0);
+  const [tour, setTour] = useState(false);
+  useEffect(() => { let seen = false; try { seen = !!localStorage.getItem('storeTour'); } catch { /* */ } if (!seen && !location.hash.includes('preview')) { const t = setTimeout(() => setTour(true), 1500); return () => clearTimeout(t); } }, []);
+  const endTour = useCallback(() => { setTour(false); try { localStorage.setItem('storeTour', '1'); } catch { /* */ } }, []);
   const hasShop = card.showProducts !== false && (card.products?.length || 0) > 0;
   const share = async () => {
     const data = { title: card.name, text: card.name, url: location.href };
@@ -322,6 +408,7 @@ export default function Store({ card }: { card: StoreCard }) {
       <div className="store-bar">
         <span className="store-bar-logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg></span>
         {hasShop ? <input className="store-search" type="search" placeholder={L('دوّر على دوا…', 'Search medicines…')} value={search} onChange={(e) => { setSearch(e.target.value); if (e.target.value) document.querySelector('.shop')?.scrollIntoView({ block: 'start' }); }} aria-label={L('بحث', 'Search')} /> : <b className="store-bar-name">{card.name}</b>}
+        <button className="store-bar-btn" onClick={() => setTour(true)} aria-label={L('كيف بستعمل الصفحة', 'How to use this page')} title={L('شرح', 'Help')} data-tour="store-help"><b style={{ fontSize: 18 }}>?</b></button>
         <button className="store-bar-btn" onClick={() => setRxOpen(true)} aria-label={L('ارفع وصفة', 'Upload prescription')} title={L('ارفع وصفة', 'Upload prescription')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg></button>
         {hasShop && <button className="store-bar-btn cartbar-store" id="cart" onClick={() => setCartOpen(true)} aria-label={L('السلة', 'Basket')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6" /><circle cx="10" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>{count > 0 && <span className="store-badge num" key={count}>{count}</span>}</button>}
       </div>
@@ -347,6 +434,8 @@ export default function Store({ card }: { card: StoreCard }) {
 
       {hasShop && <Shop card={card} L={L} wa={wa} search={search} setSearch={setSearch} cartOpen={cartOpen} setCartOpen={setCartOpen} rxOpen={rxOpen} setRxOpen={setRxOpen} lines={lines} setLines={setLines} />}
       {!hasShop && <><div className={'sheet-bg' + (rxOpen ? ' on' : '')} onClick={() => setRxOpen(false)} /><RxSheet open={rxOpen} onClose={() => setRxOpen(false)} L={L} wa={wa} name={card.name} /></>}
+      <MyOrders L={L} name={card.name} />
+      {tour && <StoreTour L={L} onDone={endTour} />}
       {card.about && <section className="store-card"><h2><I d={ico.heart} />{L('عنّا', 'About us')}</h2><p style={{ margin: 0, lineHeight: 1.9 }}>{card.about}</p></section>}
 
       <section className="store-card">

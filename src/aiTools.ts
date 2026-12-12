@@ -1,0 +1,127 @@
+// Tool calling for the assistant (plan item 8). Works with every provider (Gemini, OpenAI, Claude, Ollama) because it is plain text:
+// the model writes <<TOOL {"name":"…","args":{…}}>> on its own line, the app runs the query on the local database and sends the result back,
+// up to MAX_ROUNDS times, then the model answers. A small snapshot still goes with the question; the tools fetch exact details.
+// Tools are gated by the user's permissions (a cashier gets no profits, debts or supplier data).
+import { db, stockMap } from './db';
+import type { Perm } from './auth';
+import { addDays, daysUntil, norm, startOfDay, today } from './util';
+
+export const MAX_ROUNDS = 4;
+type Args = Record<string, unknown>;
+type Tool = { desc: string; perm?: Perm; run: (a: Args) => Promise<unknown> };
+
+const str = (v: unknown) => String(v ?? '').trim();
+const num = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+const day = (t: number) => new Date(t).toLocaleDateString('en-CA');
+const match = (q: string, ...xs: (string | undefined)[]) => { const k = norm(q); return !k || xs.some((x) => x && norm(x).includes(k)); };
+const range = (a: Args) => {
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(str(a.from)) ? str(a.from) : addDays(today(), -num(a.days, 30) + 1);
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(str(a.to)) ? str(a.to) : today();
+  return { from, to, a: startOfDay(from), b: startOfDay(addDays(to, 1)) };
+};
+
+const TOOLS: Record<string, Tool> = {
+  searchItems: { desc: 'searchItems {q, limit?}: items whose trade name, generic (active ingredient), barcode or category contains q. Returns price, stock, nearest expiry, rx.', run: async (a) => {
+    const [items, sm, batches] = await Promise.all([db.items.toArray(), stockMap(), db.batches.toArray()]);
+    const q = str(a.q);
+    return items.filter((i) => match(q, i.name, i.generic, i.barcode, i.category, i.company)).slice(0, num(a.limit, 25)).map((i) => {
+      const near = batches.filter((b) => b.itemId === i.id && b.qty > 0).sort((x, y) => (x.expiry < y.expiry ? -1 : 1))[0];
+      return { name: i.name, strength: i.strength, form: i.form, generic: i.generic, barcode: i.barcode, price: i.price, stock: sm.get(i.id) || 0, min: i.minStock, nearestExpiry: near?.expiry, rx: i.rx };
+    });
+  } },
+  itemDetail: { desc: 'itemDetail {name}: one item with every batch (qty, expiry, cost if allowed) and its sales in the last 90 days.', run: async (a) => {
+    const items = await db.items.toArray(); const q = norm(str(a.name));
+    const it = items.find((i) => norm(i.name) === q || i.barcode === str(a.name)) || items.find((i) => norm(i.name).includes(q));
+    if (!it) return { error: 'not found' };
+    const batches = await db.batches.where('itemId').equals(it.id).toArray();
+    const sales = await db.sales.where('at').above(startOfDay(addDays(today(), -90))).toArray();
+    let sold30 = 0, sold90 = 0; const s30 = startOfDay(addDays(today(), -30));
+    for (const s of sales) if (!s.returned) for (const l of s.lines) if (l.itemId === it.id) { sold90 += l.qty; if (s.at >= s30) sold30 += l.qty; }
+    return { name: it.name, strength: it.strength, generic: it.generic, barcode: it.barcode, price: it.price, officialPrice: it.officialPrice, min: it.minStock, rx: it.rx, sold30, sold90,
+      batches: batches.filter((b) => b.qty !== 0).map((b) => ({ qty: b.qty, expiry: b.expiry, daysLeft: daysUntil(b.expiry), cost: b.cost, batchNo: b.batchNo })) };
+  } },
+  salesBetween: { desc: 'salesBetween {from?: YYYY-MM-DD, to?: YYYY-MM-DD, days?}: totals for a period (revenue, count, by payment method, by day; gross profit only if allowed).', perm: 'reports', run: async (a) => {
+    const r = range(a);
+    const sales = (await db.sales.where('at').between(r.a, r.b).toArray()).filter((s) => !s.returned);
+    const byMethod: Record<string, number> = {}, byDay: Record<string, number> = {};
+    let revenue = 0, profit = 0;
+    for (const s of sales) { revenue += s.total; profit += s.total - s.lines.reduce((c, l) => c + l.cost * l.qty, 0); byMethod[s.method] = (byMethod[s.method] || 0) + s.total; byDay[day(s.at)] = (byDay[day(s.at)] || 0) + s.total; }
+    return { from: r.from, to: r.to, revenue, count: sales.length, grossProfit: profit, byMethod, byDay };
+  } },
+  topSellers: { desc: 'topSellers {from?, to?, days?, limit?}: best-selling items by quantity and revenue in a period.', perm: 'reports', run: async (a) => {
+    const r = range(a); const m = new Map<string, { name: string; qty: number; revenue: number }>();
+    for (const s of await db.sales.where('at').between(r.a, r.b).toArray()) if (!s.returned) for (const l of s.lines) {
+      const x = m.get(l.itemId) || { name: l.name, qty: 0, revenue: 0 }; x.qty += l.qty; x.revenue += l.qty * l.price; m.set(l.itemId, x);
+    }
+    return { from: r.from, to: r.to, top: [...m.values()].sort((x, y) => y.qty - x.qty).slice(0, num(a.limit, 15)) };
+  } },
+  lowStock: { desc: 'lowStock {}: items at or under their reorder level, plus items that will run out within 7 days at the last 30 days\' pace.', run: async () => {
+    const [items, sm, sales] = await Promise.all([db.items.toArray(), stockMap(), db.sales.where('at').above(startOfDay(addDays(today(), -30))).toArray()]);
+    const sold = new Map<string, number>(); for (const s of sales) if (!s.returned) for (const l of s.lines) sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty);
+    return items.map((i) => { const st = sm.get(i.id) || 0; const pace = (sold.get(i.id) || 0) / 30; return { name: i.name, strength: i.strength, stock: st, min: i.minStock, sold30: sold.get(i.id) || 0, daysLeft: pace ? Math.floor(st / pace) : null }; })
+      .filter((x) => x.stock <= x.min || (x.daysLeft !== null && x.daysLeft <= 7)).slice(0, 60);
+  } },
+  expiring: { desc: 'expiring {days?}: batches in stock that expire within N days (default 90), and expired ones.', run: async (a) => {
+    const [items, batches] = await Promise.all([db.items.toArray(), db.batches.toArray()]); const nm = new Map(items.map((i) => [i.id, i.name]));
+    return batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= num(a.days, 90)).sort((x, y) => (x.expiry < y.expiry ? -1 : 1)).slice(0, 80).map((b) => ({ item: nm.get(b.itemId), qty: b.qty, expiry: b.expiry, daysLeft: daysUntil(b.expiry) }));
+  } },
+  customer: { desc: 'customer {q}: customers matching a name or phone: debt, loyalty points, allergies, chronic conditions, refills, last 10 purchases, last payments.', run: async (a) => {
+    const cs = (await db.customers.toArray()).filter((c) => match(str(a.q), c.name, c.phone)).slice(0, 5);
+    return Promise.all(cs.map(async (c) => {
+      const sales = (await db.sales.where('customerId').equals(c.id).toArray()).sort((x, y) => y.at - x.at).slice(0, 10);
+      const pays = (await db.payments.where('customerId').equals(c.id).toArray()).sort((x, y) => y.at - x.at).slice(0, 5);
+      return { name: c.name, phone: c.phone, owes: c.balance, points: c.points, allergies: c.allergies, chronic: c.chronic, refills: c.refills?.map((r) => ({ name: r.name, everyDays: r.everyDays, last: r.last })),
+        purchases: sales.map((s) => ({ on: day(s.at), no: s.no, total: s.total, paid: s.paid, items: s.lines.map((l) => `${l.qty}× ${l.name}`).join(', ') })), payments: pays.map((p) => ({ on: day(p.at), amount: p.amount, method: p.method })) };
+    }));
+  } },
+  debts: { desc: 'debts {}: every customer who owes money, with the amount and days since their last payment.', perm: 'reports', run: async () => {
+    const [cs, pays] = await Promise.all([db.customers.toArray(), db.payments.toArray()]);
+    const last = new Map<string, number>(); for (const p of pays) if (p.customerId) last.set(p.customerId, Math.max(last.get(p.customerId) || 0, p.at));
+    return cs.filter((c) => c.balance > 0).sort((x, y) => y.balance - x.balance).map((c) => ({ name: c.name, phone: c.phone, owes: c.balance, daysSincePayment: last.has(c.id) ? Math.floor((Date.now() - last.get(c.id)!) / 864e5) : null }));
+  } },
+  supplier: { desc: 'supplier {q}: suppliers matching q: what we owe, last purchase invoices, open exchanges.', perm: 'suppliers', run: async (a) => {
+    const ss = (await db.suppliers.toArray()).filter((s) => match(str(a.q), s.name, s.phone, s.rep)).slice(0, 5);
+    return Promise.all(ss.map(async (s) => ({
+      name: s.name, phone: s.phone, weOwe: s.balance,
+      purchases: (await db.purchases.where('supplierId').equals(s.id).toArray()).sort((x, y) => y.at - x.at).slice(0, 8).map((p) => ({ on: day(p.at), invoiceNo: p.invoiceNo, total: p.total, paid: p.paid, lines: p.lines.length })),
+      openExchanges: (await db.exchanges.where('supplierId').equals(s.id).toArray()).filter((x) => x.status === 'open').map((x) => ({ since: day(x.at), out: x.out.map((l) => `${l.qty}× ${l.name}`).join(', ') })),
+    })));
+  } },
+  shortages: { desc: 'shortages {}: the shortages / customer requests book (open and arrived).', run: async () =>
+    (await db.requests.toArray()).filter((r) => r.status !== 'done').sort((x, y) => y.at - x.at).slice(0, 80).map((r) => ({ name: r.name, qty: r.qty, status: r.status, customer: r.customerName, phone: r.phone, on: day(r.at) })) },
+  exchanges: { desc: 'exchanges {status?: "open"|"closed"}: supplier exchanges and returns.', perm: 'suppliers', run: async (a) => {
+    const sup = new Map((await db.suppliers.toArray()).map((s) => [s.id, s.name]));
+    return (await db.exchanges.toArray()).filter((x) => !a.status || x.status === a.status).sort((x, y) => y.at - x.at).slice(0, 40)
+      .map((x) => ({ supplier: sup.get(x.supplierId), kind: x.kind || 'exchange', status: x.status, on: day(x.at), out: x.out.map((l) => `${l.qty}× ${l.name}`).join(', '), back: x.back.map((l) => `${l.qty}× ${l.name}`).join(', ') }));
+  } },
+};
+
+const PROFIT_KEYS = ['grossProfit', 'cost'];
+/** Remove cost / profit when the user may not see them. */
+function scrub(v: unknown, perms: Perm[]): unknown {
+  if (perms.includes('profit')) return v;
+  return JSON.parse(JSON.stringify(v, (k, x) => (PROFIT_KEYS.includes(k) ? undefined : x)));
+}
+
+export function toolsRule(perms: Perm[]) {
+  const list = Object.entries(TOOLS).filter(([, t]) => !t.perm || perms.includes(t.perm)).map(([, t]) => '- ' + t.desc).join('\n');
+  return `
+TOOLS (database queries on this pharmacy's live data). When the snapshot is not enough or you need exact numbers, a date range, one customer, one item or one supplier, ask for a tool instead of guessing. Write ONLY this on its own line and nothing else in that message:
+<<TOOL {"name":"searchItems","args":{"q":"augmentin"}}>>
+You may ask for several tools at once (one per line). The app answers with [TOOL RESULT …]; then answer the user (or ask another tool, at most ${MAX_ROUNDS} rounds). Never show the TOOL lines or raw JSON to the user. Available:
+${list}`;
+}
+
+/** Pull <<TOOL …>> lines out of a reply. */
+export function splitTools(text: string): { name: string; args: Args }[] {
+  const out: { name: string; args: Args }[] = [];
+  for (const m of text.matchAll(/<<\s*TOOL\s*(\{[\s\S]*?\})\s*>>/g)) { try { const j = JSON.parse(m[1]) as { name?: string; args?: Args }; if (j.name) out.push({ name: j.name, args: j.args || {} }); } catch { /* bad JSON: ignored */ } }
+  return out;
+}
+
+export async function runTool(name: string, args: Args, perms: Perm[]): Promise<string> {
+  const t = TOOLS[name];
+  if (!t) return JSON.stringify({ error: 'unknown tool ' + name });
+  if (t.perm && !perms.includes(t.perm)) return JSON.stringify({ error: 'this user is not allowed to see this' });
+  try { const r = JSON.stringify(scrub(await t.run(args), perms)); return r.length > 30000 ? r.slice(0, 30000) + '…(cut)' : r; } catch (e) { return JSON.stringify({ error: (e as Error).message }); }
+}

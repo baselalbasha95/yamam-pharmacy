@@ -1,3 +1,4 @@
+import { setWebState } from '../orders';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { syncOrders } from '../orders';
@@ -77,7 +78,12 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
       <PhotoPick onFile={onPhoto} camLabel={p.image ? L('صوّر من جديد', 'Retake') : L('صوّر الوصفة', 'Photograph')} pickLabel={L('من الصور', 'From gallery')} />
       {p.source === 'online' && <div className="alert g col" style={{ gap: 8 }}>
         <b>{L('طلب من صفحة الزبائن', 'Order from the customer page')}</b>
-        <span className="small">{L('اتصلي بالزبون أو ابعتيلو واتساب لتأكدي الطلب والسعر ووقت الاستلام أو التوصيل.', 'Call or WhatsApp the customer to confirm the order, price and pickup or delivery.')}</span>
+        <span className="small">{L('اتصلي بالزبون أو ابعتيلو واتساب لتأكدي الطلب والسعر ووقت الاستلام أو التوصيل. والزبون بيشوف حالة طلبو بصفحة الزبائن.', 'Call or WhatsApp the customer to confirm the order. The customer sees its state on the customer page.')}</span>
+        <div className="row" style={{ gap: 8 }} data-tour="rx-webstate">
+          <span className="small muted">{L('حالة الطلب عند الزبون:', 'State shown to the customer:')} <b>{({ received: L('وصل', 'Received'), ready: L('جاهز', 'Ready'), done: L('انستلم', 'Collected'), unavailable: L('مش متوفر', 'Not available') } as Record<string, string>)[p.webState || 'received']}</b></span>
+          <button className="btn sm pri" disabled={p.webState === 'ready'} onClick={async () => { await setWebState(p.id, 'ready'); set({ webState: 'ready' }); }}>{L('جاهز للاستلام', 'Ready for pickup')}</button>
+          <button className="btn sm" disabled={p.webState === 'unavailable'} onClick={async () => { await setWebState(p.id, 'unavailable'); set({ webState: 'unavailable' }); }}>{L('مش متوفر', 'Not available')}</button>
+        </div>
         {p.phone && <div className="row" style={{ gap: 8 }}>
           <a className="btn sm" href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}>{L('اتصال', 'Call')} <span className="num" dir="ltr">{p.phone}</span></a>
           <a className="btn sm pri" target="_blank" rel="noreferrer" href={`https://wa.me/${p.phone.replace(/[^\d]/g, '').replace(/^0/, '963')}?text=${encodeURIComponent(L('مرحبا ' + (p.patient || '') + '، وصلنا طلبك من ' + s.pharmacyName + '.', 'Hello ' + (p.patient || '') + ', we received your order at ' + s.pharmacyName + '.'))}`}>{L('واتساب', 'WhatsApp')}</a>

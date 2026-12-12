@@ -15,7 +15,7 @@ import ExchangesTab, { PurchaseDetail } from './Exchanges';
 export default function Suppliers() {
   const { L } = useSettings();
   const { param } = useNav();
-  const [tab, setTab] = useState<'sup' | 'pur' | 'ex' | 'order' | 'ins'>('sup');
+  const [tab, setTab] = useState<'sup' | 'pur' | 'ex' | 'order' | 'ins'>(param === 'exchanges' ? 'ex' : 'sup');
   const [openPur, setOpenPur] = useState<string | null>(null);
   const openEx = useLiveQuery(() => db.exchanges.where('status').equals('open').count(), []) || 0;
   const [edit, setEdit] = useState<Supplier | 'new' | null>(null);

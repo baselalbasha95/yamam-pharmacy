@@ -16,6 +16,13 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12e', steps: [
+    { sel: '[data-tour="getting-started"]', route: 'home', topic: 'start' },
+    { sel: '[data-tour="smart-alerts"]', route: 'home', topic: 'home.smart' },
+    { route: 'ai', t: ['المساعد صار يعمل أكتر', 'The assistant does more'], b: ['صار يدوّر بالبيانات لحالو ويجاوب بالأرقام الدقيقة (مبيع أي فترة، زبون معيّن، مورد، صلاحية…). وفيكي تقوليلو: "أبو أحمد دفع 50 ألف" فبيسجّل الدفعة بعد تأكيدك، أو "ابعت ملاحظة لباسل إنو…" فبيكتبها ويبعتها بعد ما تكبسي "ابعتها".', 'It now looks things up itself and answers with exact numbers (any period, one customer, a supplier, expiry…). Say "Abu Ahmad paid 50,000" to record a payment after you confirm, or "send Basel a note that…" to write and send a note.'] },
+    { sel: '[data-tour="wallet-qr"]', route: 'settings', topic: 'settings.qr' },
+    { route: 'rx', t: ['حالة الطلب للزبون', 'Order state for the customer'], b: ['بالطلب الأونلاين صار في "جاهز للاستلام" و"مش متوفر". الزبون بيشوف حالة طلبو بصفحة الزبائن بقسم "طلباتي"، وبيجيه إشعار لما يجهز. وصفحة الزبائن صار فيها شرح صغير أول مرة، وزر "؟".', 'Online orders now have "Ready" and "Not available". Customers see it under "My orders" and get a notification. The customer page also has a short first-visit guide and a "?" button.'] },
+  ] },
   { id: '2026-12-12d', steps: [
     { t: ['كل الأجهزة صارت على نفس البيانات', 'All devices now share the same data'], b: ['بيانات الصيدلية صارت محفوظة بالسحابة لحالها، بدون ما تعملي شي. إذا فتحتي الموقع على تلفون أو تابلت أو كمبيوتر تاني، بيطلعلك اسمك: اكتبي رمزك وبتنزل كل البيانات عليه. البيع والمخزون والديون بيصيروا نفسهن على كل الأجهزة، وكل جهاز بيضل يشتغل إذا انقطع النت.', 'The pharmacy data is now kept in the cloud by itself. Open the site on another phone, tablet or computer, pick your name, type your PIN and everything comes down. Sales, stock and debts match on every device, and each keeps working offline.'] },
     { sel: '[data-tour="sync-cloud"]', route: 'settings', t: ['المزامنة', 'Sync'], b: ['هون بتشوفي إنها شغّالة. ما في روابط ولا رموز لازم تحفظيها.', 'See here that it is on. No links or codes to keep.'] },

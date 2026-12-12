@@ -1,0 +1,17 @@
+# Every data-tour="…" in the app must be explained somewhere a user can find it: a page tour (pageTours.ts),
+# the first-run tour (help.ts TOUR), or the customer page tour (Store.tsx STORE_TOUR). Prints what is missing.
+#   python3 scripts/tour-coverage.py      (exit code 1 if something is missing)
+import re, pathlib, sys
+src = pathlib.Path(__file__).resolve().parent.parent / 'src'
+# explained elsewhere: inside windows (each has a "?" help button) or before sign-in
+MODAL = {'cloud-login': 'sign-in screen (help: login)', 'pur-all': 'purchase window (help: suppliers.exchange)', 'pur-exchange': 'purchase window', 'pur-return': 'purchase window',
+         'item-recall': 'item window (help: items.recall)', 'supplier-abroad': 'supplier window (help: suppliers.find)'}
+ids = {}
+for f in src.rglob('*.tsx'):
+    for m in re.finditer(r'data-tour="([\w-]+)"', f.read_text()):
+        ids.setdefault(m.group(1), f.name)
+tours = (src / 'pageTours.ts').read_text() + (src / 'help.ts').read_text() + (src / 'pages' / 'Store.tsx').read_text().split('const STORE_TOUR')[1].split('];')[0]
+missing = sorted(k for k in ids if k not in MODAL and f'data-tour="{k}"' not in tours and f"data-tour=\\\"{k}\\\"" not in tours)
+for k in missing: print(f'missing tour step: {k}  ({ids[k]})')
+print(f'{len(ids) - len(missing)}/{len(ids)} explained')
+sys.exit(1 if missing else 0)

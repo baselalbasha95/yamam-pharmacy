@@ -74,7 +74,7 @@ with sync_playwright() as p:
     a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1000)
     nav(a, 'pos')
     if not a.locator('select:has(option[value="shamcash"])').count():  # cart emptied: add the item again
-        a.locator('.main input').first.fill(SELL[0][:6]); a.wait_for_timeout(700); a.keyboard.press('Enter'); a.wait_for_timeout(700)
+        a.locator('.main input').first.fill(SELL[0]); a.wait_for_timeout(700); a.locator('.main b', has_text=SELL[0]).first.click(); a.wait_for_timeout(700)
     a.screenshot(path='/tmp/nf-pos.png')
     a.locator('select:has(option[value="shamcash"])').first.select_option('shamcash', timeout=5000); a.wait_for_timeout(500)
     check('wallet QR shows at the till', a.locator('[data-tour="pos-qr"] img').count() == 1)
@@ -173,6 +173,58 @@ with sync_playwright() as p:
     check('customer sees ready', 'جاهز' in c.locator('[data-tour="store-myorders"]').inner_text())
     rxs = [r for r in b.evaluate(READ, 'prescriptions') + a.evaluate(READ, 'prescriptions') if r.get('source') == 'online' and r.get('image')]
     check('photo order read by AI on arrival', any(r['lines'] and r['lines'][0].get('itemId') for r in rxs), [(len(r['lines']), r.get('notes')) for r in rxs])
+    # ---- 7b. v0.19: refuse a medicine with a reason; the next order for it gets the same reason ready
+    def order_basket():
+        c.goto(B + 'store'); c.wait_for_timeout(3500)
+        c.locator('.shop-add:not([disabled])').first.click(); c.wait_for_timeout(400); c.locator('#cart').click(); c.wait_for_timeout(700)
+        try: c.locator('.sheet.on button:has-text("ابعت")').first.click(timeout=8000)
+        except Exception: c.screenshot(path='/tmp/nf-basket.png'); raise
+        c.wait_for_timeout(2500)
+    def open_new_order(pg):
+        for _ in range(2):
+            if pg.locator('.modal').count(): pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+        nav(pg, 'rx')
+        for _ in range(8):
+            cards = pg.locator('.main .grid > button:has([data-tour="rx-online"])')
+            fresh = [i for i in range(cards.count()) if 'ما انقبل' not in cards.nth(i).inner_text() and 'جاهز' not in cards.nth(i).inner_text()]
+            if fresh:
+                try: cards.nth(fresh[0]).click(timeout=8000)
+                except Exception: pg.screenshot(path='/tmp/nf-open.png'); raise
+                pg.wait_for_timeout(900); return True
+            pg.reload(); pg.wait_for_timeout(5000); close_tours(pg)
+        return False
+    order_basket()
+    check('new basket order arrives', open_new_order(b))
+    b.locator('[data-tour="rx-answer"] input[type=checkbox]').first.check(); b.wait_for_timeout(300)
+    b.locator('[data-tour="rx-answer"] input.in').first.fill('هالدوا خالص هلق، بيوصل الأسبوع الجاي'); b.wait_for_timeout(200)
+    b.locator('[data-tour="rx-answer"] button:has-text("ارفضي")').click(); b.wait_for_timeout(2500)
+    check('refusal sent', 'انبعت' in b.locator('[data-tour="rx-answer"]').inner_text())
+    b.keyboard.press('Escape')
+    c.goto(B + 'store'); c.wait_for_timeout(6000)
+    mo = c.locator('[data-tour="store-myorders"]').inner_text()
+    check('customer reads the reason', 'بيوصل الأسبوع الجاي' in mo and 'ما انقبل' in mo, mo[:300])
+    order_basket()
+    check('second order arrives', open_new_order(b))
+    b.locator('[data-tour="rx-answer"] input[type=checkbox]').first.check(); b.wait_for_timeout(500)
+    check('same reason ready for the same medicine', b.locator('[data-tour="rx-answer"] input.in').first.input_value() == 'هالدوا خالص هلق، بيوصل الأسبوع الجاي', b.locator('[data-tour="rx-answer"] input.in').first.input_value())
+    b.keyboard.press('Escape')
+    # doctors, who-brings-it, recall, installable customer page
+    nav(a, 'rx'); a.locator('.tabs button:has-text("الأطباء")').click(); a.wait_for_timeout(800)
+    check('doctors tab lists the doctor read from the photo order', 'د. علي' in a.locator('[data-tour="rx-doctors"]').inner_text() or 'علي' in a.locator('[data-tour="rx-doctors"]').inner_text(), a.locator('[data-tour="rx-doctors"]').inner_text()[:200])
+    nav(a, 'suppliers'); a.locator('.main button:has-text("مورد")').first.click(); a.wait_for_timeout(500)
+    a.locator('.modal label:has-text("الاسم") input').fill('مستودع لبنان'); a.locator('.modal label:has-text("الهاتف") input').fill('+9611234567')
+    a.locator('.modal [data-tour="supplier-abroad"] input').check(); a.locator('.modal label:has-text("البلد") input').fill('لبنان'); a.locator('.modal button:has-text("حفظ")').click(); a.wait_for_timeout(700)
+    a.locator('.tabs button:has-text("مين بيجيب")').click(); a.wait_for_timeout(500)
+    a.locator('[data-tour="find-supplier"] input').first.fill('أوغمنتين'); a.wait_for_timeout(900)
+    fs = a.locator('[data-tour="find-supplier"]').inner_text()
+    check('who-brings-it lists the abroad supplier with a WhatsApp order', 'مستودع لبنان' in fs and a.locator('[data-tour="find-supplier"] a:has-text("واتساب")').count() >= 1, fs[:250])
+    nav(a, 'items'); a.locator('.main tbody tr').first.click(); a.wait_for_timeout(800)
+    a.locator('[data-tour="item-recall"]').click(); a.wait_for_timeout(500)
+    a.locator('.modal select').last.select_option(index=1); a.wait_for_timeout(800)
+    check('batch recall window shows what is left', 'باقي من هالدفعة' in a.locator('.modal').last.inner_text())
+    a.keyboard.press('Escape'); a.keyboard.press('Escape')
+    man = c.evaluate("fetch('./store.webmanifest').then(r=>r.json())")
+    check('customer page has its own install manifest', man.get('start_url') == './store' and c.evaluate("!!document.querySelector('link[rel=manifest]')"))
     # ---- 8. lockout
     d = page(390, 844, True); d.goto(B); d.wait_for_timeout(4000)
     for _ in range(6):

@@ -93,6 +93,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     ...fabs,
   ],
   customers: [
+    { sel: '[data-tour="shortage-find"]', click: 'النواقص', t: ['مين بيجيبو؟', 'Who brings it?'], b: ['على أي طلب ناقص: بياخدك لقائمة الموردين اللي بيجيبوه، من جوّا سوريا ومن برّا.', 'For a missing medicine: the suppliers who can bring it.'] },
     s('h1', ['الزبائن والديون', 'الزبائن وديونهم ونقاطهم، وتذكير الأدوية المزمنة، والنواقص اللي طلبوها.'], ['Customers & debts', 'Customers, debts, points, refill reminders and requested items.']),
     tx('زبون جديد', ['زبون جديد', 'الاسم والهاتف والتحسس والأمراض المزمنة (بيستعملها فحص التداخلات).'], ['New customer', 'Name, phone, allergies and chronic conditions.']),
     s('[data-tour="customers-tabs"]', ['التبويبات', 'الزبائن، وتذكير الأدوية المزمنة (الرقم = قديش واحد مستحق)، والنواقص المطلوبة.'], ['Tabs', 'Customers, refill reminders (number = due) and requested items.'], tab('الزبائن')),
@@ -110,14 +111,18 @@ export const PAGE_TOURS: Record<string, S[]> = {
   rx: [
     s('h1', ['الوصفات', 'وصفات المرضى: صوّري الوصفة، والتطبيق بيقرا الأدوية وبيطابقها مع المخزون.'], ['Prescriptions', 'Photograph a prescription; the app reads and matches the medicines.']),
     s('[data-tour="rx-bell"]', ['إشعار الطلبات', 'اكبسي "إيه، نبّهني" ليجيكي إشعار أول ما يبعت زبون طلب من صفحة الزبائن.'], ['Order notifications', 'Allow notifications to hear about new customer orders.']),
-    s('[data-tour="rx-webstate"]', ['حالة الطلب عند الزبون', 'جوّا الطلب الأونلاين: "جاهز للاستلام" أو "مش متوفر"، والزبون بيشوفها بصفحة الزبائن وبيجيه إشعار لما يجهز. ولما تصرفيه بيصير "انستلم" لحالو.'], ['Order state for the customer', 'Inside an online order: "Ready" or "Not available". The customer sees it and gets a notification when ready; dispensing marks it collected.']),
+    s('[data-tour="rx-webstate"]', ['حالة الطلب عند الزبون', 'جوّا الطلب الأونلاين بتشوفي حالتو عند الزبون: وصل، جاهز، انستلم، أو ما انقبل.'], ['Order state for the customer', 'Inside an online order: what the customer sees.']),
+    s('[data-tour="rx-answer"]', ['الرد على الطلب', 'كل دوا بالطلب مع "متوفر/خالص" و"بوصفة". "ما منعطيه" بيطلّع سبب جاهز (نفس سبب آخر مرة أو اقتراح)، والزبون بيشوف الرد بـ "طلباتي".'], ['Answer the order', 'Refuse any medicine with a ready reason; the customer sees it.']),
     s('[data-tour="rx-online"]', ['طلب أونلاين', 'طلب بعتو زبون من صفحة الزبائن: اسمو ورقمو والأدوية أو صورة الوصفة. افتحيه لتتصلي فيه أو تبعتيلو واتساب، وبعدين اصرفيه.'], ['Online order', 'Sent by a customer from the customer page; open it to contact them, then dispense.']),
     s('[data-tour="rx-new"]', ['وصفة جديدة', 'كاميرا أو من الصور. بعد القراءة راجعي الأدوية، و"اصرف للبيع" بيحطها بالفاتورة.'], ['New prescription', 'Camera or gallery; review, then "Dispense" puts it in the invoice.']),
     { sel: '.tabs button', text: 'بانتظار الصرف', click: 'بانتظار الصرف', t: ['بانتظار الصرف', 'Waiting'], b: ['الوصفات اللي لسا ما انصرفت.', 'Prescriptions not dispensed yet.'] },
     { sel: '.tabs button', text: 'مصروفة', t: ['مصروفة', 'Dispensed'], b: ['الوصفات اللي انصرفت، مع الفاتورة تبعها.', 'Dispensed prescriptions with their invoice.'] },
+    { sel: '[data-tour="rx-doctors"]', click: 'الأطباء', t: ['الأطباء', 'Doctors'], b: ['مين الأطباء اللي وصفاتهن بتجي أكتر: عدد الوصفات، المرضى، المبيع، وأكتر أدوية بيكتبوها.', 'Which doctors send the most prescriptions, with sales and top medicines.'] },
     ...fabs,
   ],
   suppliers: [
+    { sel: '[data-tour="ex-card"]', click: 'تبديلات', t: ['تبديل مفتوح', 'Open exchange'], b: ['كل تبديل: شو طلع للمستودع وشو رجع. "استلام البدل" لما يرجعلك، وواتساب بالقائمة للمورد.', 'What went out and what came back; "Receive" when it returns.'] },
+    { sel: '[data-tour="find-supplier"]', click: 'مين بيجيب', t: ['مين بيجيب دوا؟', 'Who can bring it?'], b: ['اكتبي اسم دوا: مين جابو من جوّا سوريا، مين من برّا، والطلبية جاهزة عالواتساب. الموردين من برّا بتعلّميهن من نافذة المورد ("من برّا سوريا").', 'Local and abroad suppliers for a medicine, with a ready WhatsApp order.'] },
     s('h1', ['الموردين والمشتريات', 'المستودعات، وفواتير الشراء، واقتراح الطلبية، وشركات التأمين.'], ['Suppliers & purchases', 'Suppliers, purchase invoices, order suggestions and insurers.']),
     s('[data-tour="suppliers-receive"]', ['استلام بضاعة', 'صوّري فاتورة المستودع، الذكاء الاصطناعي بيقرا الأصناف والكميات والبونص والانتهاء، وإنتي بتراجعي وبتحفظي.'], ['Receive goods', 'Photograph the invoice; AI reads items, quantities, bonus and expiry for you to review.']),
     tx('مورد', ['مورد جديد', 'ضيفي مستودع: الاسم والمندوب والهاتف.'], ['New supplier', 'Add a supplier.']),

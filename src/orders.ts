@@ -3,7 +3,7 @@
 // The app asks the site's Worker for new encrypted orders every 2 minutes, decrypts them here and saves them as prescriptions
 // with id 'web-<order id>' (the same id on every device, so sync never duplicates them).
 import { db, type Prescription } from './db';
-import { fingerprint, newKeyPair, open, type WebOrder } from './orderCrypto';
+import { fingerprint, newKeyPair, open, sealReply, type WebOrder } from './orderCrypto';
 import { aiChat, parseJSON } from './ai';
 import { norm } from './util';
 import type { AppSettings } from './settings';
@@ -71,7 +71,7 @@ export async function syncOrders(): Promise<number> {
       }
       const items0 = await db.items.toArray();
       const p: Prescription = {
-        id, at: o.at || Date.parse(it.at), patient: o.name, phone: o.phone, source: 'online', image, status: 'open',
+        id, at: o.at || Date.parse(it.at), patient: o.name, phone: o.phone, source: 'online', image, status: 'open', webKey: o.rk,
         notes: o.note || undefined, lines: o.lines.map((l) => ({ name: l.name, qty: l.qty, itemId: l.id && items0.some((x) => x.id === l.id) ? l.id : matchItem(items0, l.name)?.id })),
       };
       await db.prescriptions.put({ ...p, webState: 'received' }); added++;
@@ -83,24 +83,45 @@ export async function syncOrders(): Promise<number> {
     for (const p of web) {
       if (p.status === 'dispensed' && p.webState !== 'done' && p.webState !== 'unavailable') await db.prescriptions.update(p.id, { webState: 'done' });
     }
-    for (const p of (await db.prescriptions.toArray()).filter((p) => p.source === 'online' && p.webState && p.webState !== p.webStateSent)) await pushState(k, fp, p.id, p.webState!);
+    for (const p of (await db.prescriptions.toArray()).filter((p) => p.source === 'online' && p.webState && sentTag(p) !== p.webStateSent)) await pushState(k, fp, p);
     if (added) void notifyOrders(added);
     return added;
   } catch { return 0; } finally { running = false; }
 }
 
-async function pushState(k: Key, fp: string, pid: string, state: WebState) {
-  if (!k.token) return; // the token comes with the first store publish
+const sentTag = (p: Prescription) => (p.webState || '') + '|' + (p.webReason || '');
+async function pushState(k: Key, fp: string, p: Prescription) {
+  if (!k.token || !p.webState) return; // the token comes with the first store publish
   try {
-    const r = await fetch('./api/orders/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fp, token: k.token, id: pid.replace(/^web-/, ''), state }) });
-    if (r.ok || r.status === 404) await db.prescriptions.update(pid, { webStateSent: state });
+    const reason = p.webReason && p.webKey ? await sealReply(p.webKey, p.webReason) : undefined; // only the customer can read it
+    const r = await fetch('./api/orders/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fp, token: k.token, id: p.id.replace(/^web-/, ''), state: p.webState, reason }) });
+    if (r.ok || r.status === 404) await db.prescriptions.update(p.id, { webStateSent: sentTag(p) });
   } catch { /* retried next round */ }
 }
-/** The pharmacy changes an online order's state (the customer sees it on the customer page). */
-export async function setWebState(pid: string, state: WebState) {
-  await db.prescriptions.update(pid, { webState: state });
+/** The pharmacy changes an online order's state, with an optional answer (why something was refused). The customer sees both on the customer page. */
+export async function setWebState(pid: string, state: WebState, reason?: string) {
+  await db.prescriptions.update(pid, { webState: state, webReason: reason || undefined });
   const k = (await db.shared.get('orderKey'))?.value as Key | undefined;
-  if (k?.pub && canCrypt()) await pushState(k, await fingerprint(k.pub), pid, state);
+  const p = await db.prescriptions.get(pid);
+  if (p && k?.pub && canCrypt()) await pushState(k, await fingerprint(k.pub), p);
+}
+
+// ---- reasons remembered per medicine (shared): the next order for the same medicine gets the same answer ready
+export type Reasons = Record<string, string>;
+export const reasonKey = (l: { itemId?: string; name: string }) => l.itemId || 'n:' + norm(l.name);
+export async function getReasons(): Promise<Reasons> { return ((await db.shared.get('rxReasons'))?.value as Reasons) || {}; }
+export async function rememberReasons(lines: { itemId?: string; name: string; refused?: boolean; reason?: string }[]) {
+  const r = await getReasons(); let changed = false;
+  for (const l of lines) if (l.refused && l.reason?.trim()) { r[reasonKey(l)] = l.reason.trim(); changed = true; }
+  if (changed) await db.shared.put({ key: 'rxReasons', value: r });
+}
+/** A ready reason for refusing one line: the one used before for this medicine, else from the data (needs a prescription, out of stock + alternative). */
+export function suggestReason(l: { itemId?: string; name: string }, ctx: { reasons: Reasons; rx?: boolean; stock: number; hasImage: boolean; alt?: string; ar: boolean }) {
+  const prev = ctx.reasons[reasonKey(l)]; if (prev) return prev;
+  if (ctx.rx && !ctx.hasImage) return ctx.ar ? 'هالدوا ما بينصرف إلا بوصفة طبية. ابعتلنا صورة الوصفة من الصفحة.' : 'This medicine needs a prescription. Please send a photo of it.';
+  if (!l.itemId) return ctx.ar ? 'هالدوا مش موجود عنا، منحاول نأمّنلك ياه.' : 'We do not carry this medicine; we will try to get it.';
+  if (ctx.stock <= 0) return ctx.ar ? `خالص هلق، منأمّنلك ياه خلال أيام.${ctx.alt ? ' في بديل بنفس المادة: ' + ctx.alt : ''}` : `Out of stock now; we will get it in a few days.${ctx.alt ? ' Alternative: ' + ctx.alt : ''}`;
+  return ctx.ar ? 'ما منقدر نصرفو أونلاين، تعا عالصيدلية ومنحكي.' : 'We cannot dispense it online; please visit us.';
 }
 
 async function notifyOrders(n: number) {

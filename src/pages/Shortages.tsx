@@ -8,6 +8,8 @@ import { Help } from '../components/Help';
 import { Empty, Field, Icon, Modal } from '../components/ui';
 import { fmtDate, isTouch } from '../util';
 import { waNumber } from './Customers';
+import { useNav } from '../App';
+import { useAuth } from '../auth';
 
 export function RequestModal({ initialName = '', onClose }: { initialName?: string; onClose: () => void }) {
   const { L } = useSettings();
@@ -34,6 +36,7 @@ export function RequestModal({ initialName = '', onClose }: { initialName?: stri
 
 export default function ShortagesTab() {
   const { L, s } = useSettings();
+  const { go } = useNav(); const { can } = useAuth();
   const [st, setSt] = useState<Request['status']>('arrived');
   const [add, setAdd] = useState(false);
   const loaded = useLiveQuery(() => db.requests.orderBy('at').reverse().toArray(), []);
@@ -68,6 +71,7 @@ export default function ShortagesTab() {
               <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
                 {r.status === 'arrived' && r.phone && <a className="btn sm pri" href={`https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><Icon n="whatsapp" />{L('بلّغه', 'Tell them')}</a>}
                 {r.status === 'open' && <button className="btn sm" onClick={() => db.requests.update(r.id, { status: 'arrived', arrivedAt: Date.now() })}>{L('وصل', 'Arrived')}</button>}
+                {r.status === 'open' && can('suppliers') && <button className="btn sm ghost" data-tour="shortage-find" onClick={() => go('suppliers', 'find:' + r.name)}>{L('مين بيجيبو؟', 'Who brings it?')}</button>}
                 {r.status !== 'done' && <button className="btn sm ghost" onClick={() => db.requests.update(r.id, { status: 'done' })}>{L('خلص', 'Done')}</button>}
                 {r.status === 'done' && <button className="btn sm ghost danger" onClick={() => db.requests.delete(r.id)}>{L('حذف', 'Delete')}</button>}
               </div>

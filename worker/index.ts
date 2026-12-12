@@ -220,7 +220,8 @@ ${String(b.catalog || '').slice(0, 50_000)}`;
 }
 async function setOrderState(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
-  const b = await req.json() as { fp: string; token: string; id: string; state: string };
+  const b = await req.json() as { fp: string; token: string; id: string; state: string; reason?: string };
+  if (b.reason && (b.reason.length > 6000 || !/^[A-Za-z0-9+/=]+$/.test(b.reason))) return json({ error: 'bad reason' }, 400);
   if (!/^[0-9a-f]{12}$/.test(b?.fp || '') || !/^[\w-]{20,80}$/.test(b.token || '') || !/^[\w-]{6,40}$/.test(b.id || '') || !ORDER_STATES.includes(b.state)) return json({ error: 'bad request' }, 400);
   const store = await readAsset(env, `stores/${b.fp}.json`);
   const auth = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.token)));
@@ -230,6 +231,7 @@ async function setOrderState(req: Request, env: Env) {
   if (!is) return json({ error: 'missing' }, 404);
   for (const l of is.labels.filter((l) => l.name.startsWith('st-') && l.name !== 'st-' + b.state)) await gh(env, `/issues/${is.number}/labels/${encodeURIComponent(l.name)}`, { method: 'DELETE' });
   await gh(env, `/issues/${is.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: ['st-' + b.state] }) });
+  if (b.reason) await gh(env, `/issues/${is.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- reason:${b.reason} -->` }) }); // encrypted: only the customer's phone can read it
   if (b.state === 'done' || b.state === 'unavailable') await gh(env, `/issues/${is.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
   return json({ ok: true });
 }
@@ -237,10 +239,17 @@ async function orderStates(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const ids = (url.searchParams.get('ids') || '').split(',').filter((x) => /^[\w-]{6,40}$/.test(x)).slice(0, 30);
   if (!ids.length) return json({ states: {} });
-  const list = await (await gh(env, '/issues?labels=order&state=all&per_page=100&sort=created&direction=desc')).json() as { body: string; labels: { name: string }[] }[];
-  const states: Record<string, string> = {};
-  for (const i of list) { const m = / id:([\w-]+)/.exec(i.body || ''); if (m && ids.includes(m[1])) states[m[1]] = i.labels.find((l) => l.name.startsWith('st-'))?.name.slice(3) || 'sent'; }
-  return new Response(JSON.stringify({ states }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  const list = await (await gh(env, '/issues?labels=order&state=all&per_page=100&sort=created&direction=desc')).json() as { number: number; body: string; comments: number; labels: { name: string }[] }[];
+  const states: Record<string, string> = {}; const reasons: Record<string, string> = {};
+  for (const i of list) {
+    const m = / id:([\w-]+)/.exec(i.body || ''); if (!m || !ids.includes(m[1])) continue;
+    states[m[1]] = i.labels.find((l) => l.name.startsWith('st-'))?.name.slice(3) || 'sent';
+    if (i.comments) {
+      const cs = await (await gh(env, `/issues/${i.number}/comments?per_page=100`)).json() as { body: string }[];
+      for (const c of cs) { const r = /<!-- reason:([A-Za-z0-9+/=]+) -->/.exec(c.body || ''); if (r) reasons[m[1]] = r[1]; }
+    }
+  }
+  return new Response(JSON.stringify({ states, reasons }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
 async function status(url: URL, env: Env) {

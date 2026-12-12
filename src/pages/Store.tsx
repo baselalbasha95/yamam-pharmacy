@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flyToCart } from '../fx';
 import type { StoreInfo } from '../settings';
-import { fingerprint, sealFor, type WebOrder } from '../orderCrypto';
+import { canPrompt, isInstalled, isIOS, onInstallChange, promptInstall } from '../install';
+import { fingerprint, newSecret, openReply, sealFor, type WebOrder } from '../orderCrypto';
 
 /** Send an order straight to the pharmacy app (encrypted on this phone). Returns false if it could not (no key, offline, no server). */
 async function sendOrder(pub: string, o: Omit<WebOrder, 'id' | 'at'>, image?: string): Promise<boolean> {
   try {
     if (!crypto.subtle) return false;
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    const te = new TextEncoder();
-    const body = { to: await fingerprint(pub), id, blob: await sealFor(pub, te.encode(JSON.stringify({ ...o, id, at: Date.now(), hasImage: !!image }))), image: image ? await sealFor(pub, te.encode(image)) : undefined };
+    const te = new TextEncoder(); const rk = newSecret(); // lets this phone (only) read the pharmacy's answer
+    const body = { to: await fingerprint(pub), id, blob: await sealFor(pub, te.encode(JSON.stringify({ ...o, id, at: Date.now(), hasImage: !!image, rk }))), image: image ? await sealFor(pub, te.encode(image)) : undefined };
     const r = await fetch('./api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam-store' }, body: JSON.stringify(body) });
-    if (r.ok) saveMine({ id, at: Date.now(), kind: o.kind, what: o.kind === 'rx' ? '' : o.lines.map((l) => l.qty + '× ' + l.name).join('، ') });
+    if (r.ok) saveMine({ id, rk, at: Date.now(), kind: o.kind, what: o.kind === 'rx' ? '' : o.lines.map((l) => l.qty + '× ' + l.name).join('، ') });
     return r.ok;
   } catch { return false; }
 }
 // "My orders": the customer's own orders, kept on this phone only (no sign-in). The pharmacy sets the state in the app.
-type Mine = { id: string; at: number; kind: string; what: string; state?: string; told?: boolean };
+type Mine = { id: string; rk?: string; at: number; kind: string; what: string; state?: string; told?: boolean; reason?: string; rcv?: string };
 const readMine = (): Mine[] => { try { return JSON.parse(localStorage.getItem('myOrders') || '[]'); } catch { return []; } };
 function writeMine(m: Mine[]) { try { localStorage.setItem('myOrders', JSON.stringify(m.slice(0, 20))); } catch { /* private mode */ } dispatchEvent(new Event('myOrders')); }
 function saveMine(o: Mine) { writeMine([o, ...readMine()]); try { if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission(); } catch { /* */ } }
@@ -29,9 +30,13 @@ function MyOrders({ L, name }: { L: (a: string, e: string) => string; name: stri
       if (!cur.length) return;
       try {
         const r = await fetch('./api/orders/state?ids=' + cur.map((o) => o.id).join(','), { cache: 'no-store' }); if (!r.ok) return;
-        const { states } = await r.json() as { states: Record<string, string> };
+        const { states, reasons = {} } = await r.json() as { states: Record<string, string>; reasons?: Record<string, string> };
         const all = readMine(); let changed = false;
         for (const o of all) {
+          const rb = reasons[o.id];
+          if (rb && rb !== o.rcv && o.rk) {
+            try { o.reason = await openReply(o.rk, rb); o.rcv = rb; changed = true; if (Notification.permission === 'granted') new Notification(name, { body: o.reason.slice(0, 140), icon: './icon-192.png' }); } catch { /* not ours */ }
+          }
           const s = states[o.id]; if (!s || s === o.state) continue;
           o.state = s; changed = true;
           if (s === 'ready' && !o.told) { o.told = true; try { if (Notification.permission === 'granted') new Notification(name, { body: L('طلبك جاهز، فيك تجي تاخدو', 'Your order is ready to pick up'), icon: './icon-192.png' }); } catch { /* */ } }
@@ -45,14 +50,15 @@ function MyOrders({ L, name }: { L: (a: string, e: string) => string; name: stri
   if (!shown.length) return null;
   const lab: Record<string, [string, string, string]> = {
     sent: ['انبعت', 'Sent', ''], received: ['وصل للصيدلية', 'Received', ''], ready: ['جاهز، تعا خدو', 'Ready to pick up', 'ok'],
-    done: ['انستلم ✓', 'Collected ✓', 'ok'], unavailable: ['مش متوفر، رح نتواصل معك', 'Not available, we will contact you', 'bad'],
+    done: ['انستلم ✓', 'Collected ✓', 'ok'], unavailable: ['ما انقبل', 'Not accepted', 'bad'],
   };
   return (
     <section className="store-card" data-tour="store-myorders">
       <h2>{L('طلباتي', 'My orders')}</h2>
       {shown.map((o) => { const s = lab[o.state || 'sent'] || lab.sent; return (
         <div key={o.id} className="spread" style={{ gap: 8, alignItems: 'flex-start' }}>
-          <div className="col" style={{ gap: 2, minWidth: 0 }}><b className="small">{o.kind === 'rx' ? L('وصفة', 'Prescription') : o.what}</b><span className="small muted num">{new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>
+          <div className="col" style={{ gap: 2, minWidth: 0 }}><b className="small">{o.kind === 'rx' ? L('وصفة', 'Prescription') : o.what}</b><span className="small muted num">{new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+            {o.reason && <span className="small" style={{ whiteSpace: 'pre-wrap' }} data-tour="store-reason">💬 {o.reason}</span>}</div>
           <span className={'pill small ' + (s[2] === 'ok' ? 'g' : s[2] === 'bad' ? 'r' : '')} style={{ whiteSpace: 'nowrap' }}>{L(s[0], s[1])}</span>
         </div>); })}
     </section>
@@ -63,12 +69,16 @@ function MyOrders({ L, name }: { L: (a: string, e: string) => string; name: stri
 type TStep = { sel: string; t: [string, string]; b: [string, string] };
 const STORE_TOUR: TStep[] = [
   { sel: '.store-hero, .hero3d, .store-bar', t: ['أهلاً فيك 👋', 'Welcome 👋'], b: ['من هون فيك تشوف الأدوية الموجودة عنا وأسعارها، وتطلب، وتبعتلنا وصفتك، بدون ما تنزل تطبيق.', 'Here you can see our medicines and prices, order and send us your prescription, with no app to install.'] },
+  { sel: '[data-tour="store-install"]', t: ['ثبّت التطبيق', 'Install the app'], b: ['كبسة وحدة بتحط أيقونة الصيدلية على شاشة تلفونك، وبتفتح متل التطبيق.', 'One tap puts the pharmacy icon on your phone; it opens like an app.'] },
   { sel: '.store-search', t: ['دوّر على دوا', 'Search'], b: ['اكتب اسم الدوا أو المادة الفعالة، وبيطلعلك إذا متوفر وسعرو.', 'Type a medicine or active ingredient to see if it is in stock and its price.'] },
   { sel: '[data-tour="store-ask"]', t: ['اسأل الصيدلية', 'Ask the pharmacy'], b: ['اكتب سؤالك متل ما بتحكي: "عندكن أوغمنتين؟" أو "شي بديل عن بانادول؟"، وبيجاوبك إذا موجود وسعرو والبدائل، وفيك تضيفو للسلة.', 'Ask in your own words, e.g. "Do you have Augmentin?". You get availability, price and alternatives, and can add to the basket.'] },
   { sel: '.shop-add', t: ['ضيف للسلة', 'Add to basket'], b: ['كبسة على + بتحط الدوا بالسلة.', 'Tap + to put it in the basket.'] },
   { sel: '#cart', t: ['السلة والطلب', 'Basket and order'], b: ['من السلة بتكتب اسمك ورقمك (أول مرة بس، بعدين بيتذكرهم تلفونك) وبتبعت الطلب للصيدلية مباشرة.', 'From the basket, enter your name and number (only the first time, your phone remembers them) and send the order straight to the pharmacy.'] },
   { sel: '.store-bar-btn[aria-label*="وصفة"], .store-bar-btn[aria-label*="prescription"]', t: ['ابعت وصفة', 'Send a prescription'], b: ['صوّر الوصفة وابعتها، والصيدلية بتجهّزلك الأدوية.', 'Photograph the prescription and send it; the pharmacy prepares it.'] },
+  { sel: '[data-tour="store-rx-warn"]', t: ['أدوية بوصفة', 'Prescription-only'], b: ['إذا بالسلة دوا ما بينصرف إلا بوصفة، ابعت صورة الوصفة كمان، وإلا ممكن ما ينقبل.', 'Send the prescription photo for prescription-only items.'] },
   { sel: '[data-tour="store-myorders"]', t: ['طلباتي', 'My orders'], b: ['هون بتشوف شو صار بطلبك: وصل، جاهز، أو مش متوفر. ولما يجهز بيجيك إشعار إذا سمحتلنا.', 'See what happened to your order: received, ready or not available. You get a notification when it is ready if you allow it.'] },
+  { sel: '[data-tour="store-reason"]', t: ['رد الصيدلية', 'The pharmacy\'s answer'], b: ['إذا في دوا ما انعطى، هون بتلاقي السبب من الصيدلية (بس إنت بتشوفو).', 'If something was refused, the reason shows here (only you can read it).'] },
+  { sel: '[data-tour="store-help"]', t: ['شرح الصفحة', 'Help'], b: ['زر "؟" بيعيدلك هالشرح أي وقت.', 'The "?" button replays this guide any time.'] },
   { sel: '.store-actions', t: ['تواصل معنا', 'Contact us'], b: ['اتصال، واتساب، والموقع عالخريطة.', 'Call, WhatsApp and directions.'] },
 ];
 function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone: () => void }) {
@@ -95,6 +105,27 @@ function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone:
           <button className="btn pri sm" onClick={() => (i + 1 < steps.length ? setI(i + 1) : onDone())}>{i + 1 < steps.length ? L('التالي', 'Next') : L('تمام', 'Done')}</button></div>
       </div>
     </div>
+  );
+}
+
+/** "ثبّت تطبيق الصيدلية": the customer page installs as its own small app on the customer's phone (store.webmanifest). */
+function InstallStore({ L, name }: { L: (a: string, e: string) => string; name: string }) {
+  const [, tick] = useState(0);
+  const [hidden, setHidden] = useState(() => { try { return !!localStorage.getItem('storeInstallHide'); } catch { return false; } });
+  const [ios, setIos] = useState(false);
+  useEffect(() => onInstallChange(() => tick((x) => x + 1)), []);
+  if (isInstalled() || hidden || (!canPrompt() && !isIOS())) return null;
+  const hide = () => { setHidden(true); try { localStorage.setItem('storeInstallHide', '1'); } catch { /* */ } };
+  return (
+    <section className="store-card col store-install" data-tour="store-install" style={{ gap: 8 }}>
+      <div className="spread" style={{ gap: 8 }}>
+        <div className="col" style={{ gap: 2 }}><b>{L('ثبّت تطبيق', 'Install the app of')} {name}</b><span className="small muted">{L('بيصير عندك أيقونة عالشاشة: بتطلب وبتتابع طلباتك بكبسة.', 'Get an icon on your screen: order and follow your orders in one tap.')}</span></div>
+        <button className="sheet-x" onClick={hide} aria-label={L('سكّر', 'Close')}>×</button>
+      </div>
+      {canPrompt() ? <button className="btn pri" onClick={async () => { if (await promptInstall()) hide(); }}>{L('ثبّت التطبيق', 'Install')}</button>
+        : <><button className="btn pri" onClick={() => setIos(!ios)}>{L('ثبّت التطبيق', 'Install')}</button>
+          {ios && <span className="small" style={{ lineHeight: 1.9 }}>{L('بالآيفون: اكبس زر المشاركة', 'On iPhone: tap Share')} <b>⎋</b> {L('تحت، بعدين "إضافة إلى الشاشة الرئيسية".', 'then "Add to Home Screen".')}</span>}</>}
+    </section>
   );
 }
 
@@ -291,6 +322,10 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
             {lines.some((l) => l.p.rx) && <div className="small" style={{ color: 'var(--amber)' }}>{L('بعض الأدوية بدها وصفة. ابعتلنا صورتها.', 'Some items need a prescription. Please send it.')} <button className="linkbtn" onClick={() => { setCartOpen(false); setRxOpen(true); }}>{L('ارفع الوصفة', 'Upload prescription')}</button></div>}
             {card.orderKey && <>
               <ContactFields c={who} set={setWho} L={L} />
+              {lines.some((l) => l.p.rx) && <div className="alert a small col" style={{ gap: 6 }} data-tour="store-rx-warn">
+                <span>{L('بالسلة أدوية ما بتنصرف إلا بوصفة طبية: ', 'Your basket has prescription-only medicines: ')}<b>{lines.filter((l) => l.p.rx).map((l) => l.p.name).join('، ')}</b>. {L('ابعت صورة الوصفة كمان، وإلا ممكن ما ينقبل الطلب.', 'Please send the prescription photo too, or the order may not be accepted.')}</span>
+                <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => { setCartOpen(false); setRxOpen(true); }}>{L('ارفع الوصفة', 'Upload prescription')}</button>
+              </div>}
               <input className="in" placeholder={L('ملاحظة (اختياري): توصيل، عنوان، وقت…', 'Note (optional): delivery, address, time…')} value={note} onChange={(e) => setNote(e.target.value)} />
               <button className="btn pri" style={{ minHeight: 52 }} disabled={state === 'sending'} onClick={sendDirect}>{state === 'sending' ? L('عم نبعت…', 'Sending…') : L('ابعت الطلب للصيدلية', 'Send order to the pharmacy')}</button>
               {state === 'fail' && <div className="small" style={{ color: 'var(--red)' }}>{!who.name.trim() || !phoneOk(who.phone) ? L('اكتب اسمك ورقم تلفونك لنقدر نتواصل معك.', 'Write your name and phone so we can reach you.') : L('ما قدرنا نبعت هلق. جرّب واتساب.', 'Could not send now. Try WhatsApp.')}</div>}
@@ -465,6 +500,7 @@ export default function Store({ card }: { card: StoreCard }) {
         {hasShop && <button className="store-bar-btn cartbar-store" id="cart" onClick={() => setCartOpen(true)} aria-label={L('السلة', 'Basket')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6" /><circle cx="10" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>{count > 0 && <span className="store-badge num" key={count}>{count}</span>}</button>}
       </div>
       <Hero3D card={card} open={open} L={L} onShop={() => { const el = document.querySelector('.shop') || document.querySelector('.store-actions'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} onRx={() => setRxOpen(true)} />
+      <InstallStore L={L} name={card.name} />
 
       {card.ownerNote && (
         <section className="store-owner lift">

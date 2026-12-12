@@ -16,6 +16,13 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12g', steps: [
+    { route: 'rx', topic: 'rx.answer' },
+    { sel: '[data-tour="rx-doctors"]', route: 'rx', topic: 'rx.doctors' },
+    { sel: '.tabs button', text: 'مين بيجيب', route: 'suppliers', topic: 'suppliers.find' },
+    { route: 'items', topic: 'items.recall' },
+    { route: 'settings', t: ['صفحة الزبائن صارت تطبيق', 'The customer page is now an app'], b: ['الزبون أول ما يفتح صفحة الصيدلية بيطلعلو "ثبّت التطبيق"، وبكبسة بتصير أيقونة صيدليتك على تلفونو. وإذا حط بالسلة دوا بوصفة، بيطلعلو تنبيه يبعت صورة الوصفة.', 'Customers see "Install the app" on the customer page; one tap puts your pharmacy on their phone. A prescription-only item in the basket reminds them to send the prescription.'] },
+  ] },
   { id: '2026-12-12f', steps: [
     { sel: '[data-tour="auto-today"]', route: 'home', topic: 'home.auto' },
     { route: 'home', t: ['نصيحة اليوم لحالها', 'The daily briefing writes itself'], b: ['كل صبح المساعد بيكتب نصيحة اليوم لحالو (ما عاد في داعي تكبسي)، وبيجيكي إشعار واحد بشو جاهز: الطلبية، النصيحة، وإذا في شي غريب.', 'Every morning the assistant writes the briefing by itself, with one notification about what is ready.'] },

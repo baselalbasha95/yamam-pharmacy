@@ -94,7 +94,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   const { L, s } = useSettings();
   const [it, setIt] = useState<Item>(item || { id: uid(), name: '', price: 0, minStock: 5, rx: false, createdAt: Date.now() });
   const [qty, setQty] = useState(''); const [exp, setExp] = useState(''); const [cost, setCost] = useState('');
-  const [adj, setAdj] = useState(''); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false);
+  const [adj, setAdj] = useState(''); const [recall, setRecall] = useState(false); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false);
   const batches = useLiveQuery(() => (item ? db.batches.where('itemId').equals(item.id).toArray() : Promise.resolve([] as Batch[])), [item?.id]) || [];
   const refs = useLiveQuery(() => (item ? Promise.resolve([] as DrugRef[]) : db.drugref.toArray()), [item?.id]) || [];
   const set = (p: Partial<Item>) => setIt({ ...it, ...p });
@@ -173,6 +173,9 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
             <button className="btn" onClick={async () => { const d = Number(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } }}>{L('تطبيق', 'Apply')}</button>
           </div>
           <div className="small muted">{L('لإضافة بضاعة جديدة مع تاريخ انتهاء استعمل "استلام بضاعة" من صفحة الموردين.', 'To add new stock with an expiry date, use "Receive stock" on the Suppliers page.')}</div>
+          <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} data-tour="item-recall" onClick={() => setRecall(true)}>{L('سحب دفعة (مين اشترى من دفعة معيّنة)', 'Batch recall (who bought a batch)')}</button>
+          <Help id="items.recall" />
+          {recall && <RecallModal item={it} onClose={() => setRecall(false)} />}
         </div>
       )}
     </Modal>
@@ -293,6 +296,43 @@ function ImportModal({ onClose }: { onClose: () => void }) {
           <tbody>{rows.map((r, i) => <tr key={i}><td><input type="checkbox" checked={r.pick} onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, pick: e.target.checked } : x)))} aria-label={r.name} /></td><td>{r.name} <span className="small muted">{r.strength}</span>{r.existingId && <span className="pill">{L('موجود', 'exists')}</span>}</td><td>{r.price ? <Money v={r.price} /> : '—'}</td><td><span className="num">{r.qty || '—'}</span></td><td><span className="num small">{r.expiry || '—'}</span></td></tr>)}</tbody></table></div>
         <div className="small muted">{L('الصنف الموجود ما بيتكرر: إذا السطر فيه كمية، بتنضاف دفعة جديدة على الصنف الموجود. راجع الأسعار والتواريخ، خصوصاً إذا الملف انقرأ بالذكاء الاصطناعي.', 'Existing items are not duplicated: a row with a quantity adds a new batch to it. Check prices and dates, especially when the AI read the file.')}</div>
       </> : <div className="alert">{L('ما لقينا أصناف بالملف.', 'No items found in the file.')}</div>)}
+    </Modal>
+  );
+}
+
+/** Batch recall: a batch number is withdrawn (by the ministry or the company) → which customers bought from that batch, with a WhatsApp message each. */
+function RecallModal({ item, onClose }: { item: Item; onClose: () => void }) {
+  const { L, s } = useSettings();
+  const batches = useLiveQuery(() => db.batches.where('itemId').equals(item.id).toArray(), [item.id]) || [];
+  const [bid, setBid] = useState('');
+  const res = useLiveQuery(async () => {
+    if (!bid) return null;
+    const moves = (await db.moves.where('batchId').equals(bid).toArray()).filter((m) => m.ref.startsWith('sale:') && m.delta < 0);
+    const sales = (await db.sales.bulkGet([...new Set(moves.map((m) => m.ref.slice(5)))])).filter((x) => x && !x.returned);
+    const cs = await db.customers.toArray();
+    const people = new Map<string, { name: string; phone?: string; qty: number; last: number }>(); let anon = 0;
+    for (const sale of sales) {
+      const q = moves.filter((m) => m.ref === 'sale:' + sale!.id).reduce((a, m) => a - m.delta, 0);
+      const c = cs.find((x) => x.id === sale!.customerId);
+      if (!c) { anon += q; continue; }
+      const p = people.get(c.id) || { name: c.name, phone: c.phone, qty: 0, last: 0 }; p.qty += q; p.last = Math.max(p.last, sale!.at); people.set(c.id, p);
+    }
+    return { people: [...people.values()], anon, left: batches.find((b) => b.id === bid)?.qty || 0 };
+  }, [bid, batches.length]);
+  const b = batches.find((x) => x.id === bid);
+  const msg = (name: string) => L(`مرحبا ${name}، معك ${s.pharmacyName}. الدوا ${item.name} اللي اشتريتو من عنا (دفعة ${b?.batchNo || b?.expiry || ''}) انسحب من السوق. لا تستعملو، ورجّعو عالصيدلية ومنبدّلك ياه.`, `Hello ${name}, this is ${s.pharmacyName}. The ${item.name} you bought from us (batch ${b?.batchNo || b?.expiry || ''}) has been recalled. Please do not use it and bring it back for a replacement.`);
+  return (
+    <Modal title={L('سحب دفعة', 'Batch recall') + ' · ' + item.name} onClose={onClose}>
+      <Field label={L('الدفعة', 'Batch')}><select className="in" value={bid} onChange={(e) => setBid(e.target.value)}><option value="">—</option>{batches.sort((a, x) => a.expiry.localeCompare(x.expiry)).map((x) => <option key={x.id} value={x.id}>{(x.batchNo || L('بلا رقم', 'no number'))} · {x.expiry} · {L('باقي', 'left')} {x.qty}</option>)}</select></Field>
+      {res && <div className="col" style={{ gap: 8 }}>
+        <div className="small">{L('باقي من هالدفعة بالصيدلية:', 'Still in the pharmacy:')} <b className="num">{res.left}</b>{res.left > 0 && <> · {L('وقّفي بيعها ورجّعيها للمستودع من "تبديلات ومرتجعات".', 'Stop selling it and return it from "Exchanges & returns".')}</>}</div>
+        {res.people.map((p, i) => <div key={i} className="spread small" style={{ gap: 8 }}>
+          <span>{p.name} · <span className="num">{p.qty}</span> {L('علبة', 'packs')} · <span className="num">{new Date(p.last).toLocaleDateString('en-GB')}</span></span>
+          {p.phone ? <a className="btn sm pri" target="_blank" rel="noreferrer" href={`https://wa.me/${p.phone.replace(/[^\d]/g, '').replace(/^0/, '963')}?text=${encodeURIComponent(msg(p.name))}`}>{L('بلّغيه واتساب', 'Tell on WhatsApp')}</a> : <span className="muted">{L('ما في رقم', 'No phone')}</span>}
+        </div>)}
+        {!res.people.length && <Empty>{L('ما في زبائن مسجّلين اشتروا من هالدفعة.', 'No registered customers bought from this batch.')}</Empty>}
+        {res.anon > 0 && <div className="small muted">{L('وكمان انباع منها لزباين بدون اسم:', 'Also sold to unnamed customers:')} <span className="num">{res.anon}</span></div>}
+      </div>}
     </Modal>
   );
 }

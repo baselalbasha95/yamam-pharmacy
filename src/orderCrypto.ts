@@ -42,5 +42,18 @@ export async function open(priv: JsonWebKey, blob: string) {
   return new Uint8Array(await C.decrypt({ name: 'AES-GCM', iv: a.slice(65, 77) }, key, a.slice(77)));
 }
 
+/** The pharmacy's answer to one order (e.g. why a medicine was refused), readable only with the order's secret that the customer keeps. */
+async function replyKey(secret: string) { return C.importKey('raw', await C.digest('SHA-256', new TextEncoder().encode('reply:' + secret)), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+export const newSecret = () => url(toB64(crypto.getRandomValues(new Uint8Array(16))));
+export async function sealReply(secret: string, text: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await C.encrypt({ name: 'AES-GCM', iv }, await replyKey(secret), new TextEncoder().encode(text)));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return toB64(out);
+}
+export async function openReply(secret: string, blob: string) {
+  const a = fromB64(blob);
+  return new TextDecoder().decode(await C.decrypt({ name: 'AES-GCM', iv: a.slice(0, 12) }, await replyKey(secret), a.slice(12)));
+}
+
 /** What a customer sends. */
-export interface WebOrder { id: string; at: number; name: string; phone: string; note?: string; lines: { id?: string; name: string; qty: number }[]; total?: number; kind: 'basket' | 'rx'; hasImage?: boolean }
+export interface WebOrder { id: string; at: number; name: string; phone: string; note?: string; lines: { id?: string; name: string; qty: number }[]; total?: number; kind: 'basket' | 'rx'; hasImage?: boolean; rk?: string /* per-order secret for the pharmacy's answer */ }

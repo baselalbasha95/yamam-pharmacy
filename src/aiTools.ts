@@ -87,6 +87,11 @@ const TOOLS: Record<string, Tool> = {
       openExchanges: (await db.exchanges.where('supplierId').equals(s.id).toArray()).filter((x) => x.status === 'open').map((x) => ({ since: day(x.at), out: x.out.map((l) => `${l.qty}× ${l.name}`).join(', ') })),
     })));
   } },
+  doctors: { desc: 'doctors {}: doctors whose prescriptions come to the pharmacy, with prescription counts, dispensed counts and their most prescribed medicines.', run: async () => {
+    const m = new Map<string, { doctor: string; prescriptions: number; dispensed: number; meds: Record<string, number> }>();
+    for (const r of await db.prescriptions.toArray()) { const d = (r.doctor || '').trim(); if (!d) continue; const x = m.get(norm(d)) || { doctor: d, prescriptions: 0, dispensed: 0, meds: {} }; x.prescriptions++; if (r.status === 'dispensed') x.dispensed++; for (const l of r.lines) x.meds[l.name] = (x.meds[l.name] || 0) + 1; m.set(norm(d), x); }
+    return [...m.values()].sort((a, b) => b.prescriptions - a.prescriptions).slice(0, 40);
+  } },
   shortages: { desc: 'shortages {}: the shortages / customer requests book (open and arrived).', run: async () =>
     (await db.requests.toArray()).filter((r) => r.status !== 'done').sort((x, y) => y.at - x.at).slice(0, 80).map((r) => ({ name: r.name, qty: r.qty, status: r.status, customer: r.customerName, phone: r.phone, on: day(r.at) })) },
   exchanges: { desc: 'exchanges {status?: "open"|"closed"}: supplier exchanges and returns.', perm: 'suppliers', run: async (a) => {

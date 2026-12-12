@@ -7,6 +7,8 @@ import Store, { readStoreLink, type StoreCard } from './pages/Store';
 import { applyFx, startTilt, startRipple } from './fx';
 
 applyFx('auto'); startTilt(); startRipple();
+import('./install'); // catches the browser's install offer early (the button shows it)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('./sw.js').catch(() => { /* not allowed here */ });
 const root = createRoot(document.getElementById('root')!);
 (async () => {
   let card: StoreCard | null = readStoreLink();

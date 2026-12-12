@@ -927,3 +927,13 @@ html[data-scheme=dark] .si-strip,html[data-scheme=dark] .sa-card,html[data-schem
 .hp-tag{top:auto;bottom:44%;inset-inline-end:-2%}
 @media (max-width:860px){.hp .bld{left:3%;width:94%;height:92%}.hp-person{height:78%}.hp .cross-spot,[dir=ltr] .hp .cross-spot{inset-inline-end:0;top:0}.hp-tag{bottom:40%;inset-inline-end:0}}
 .hp .cross-spot,[dir=ltr] .hp .cross-spot{inset-inline-end:3%;top:5%}
+/* the catalogue scrolls inside its own box, so the rest of the page is one swipe away (Basel) */
+.store .shop-grid{max-height:min(720px,70vh);overflow-y:auto;overscroll-behavior-y:auto;padding:6px 6px 18px;margin:-6px;border-radius:22px;scrollbar-width:thin;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 36px),transparent)}
+.shop-hint{margin-top:-4px}
+@media (max-width:860px){.store .shop-grid{max-height:62vh;grid-template-columns:repeat(2,1fr);gap:10px}}
+/* the white cards on the hero stay light with dark text in dark mode too (Basel: "متوفر" was hard to read) */
+.hp-tag,.hp-feature{background:#fff;color:#14201b}
+.hp-tag b,.hp-feature b{color:#14201b}
+.hp-feature-pic{background:color-mix(in srgb,var(--green) 12%,#fff);color:var(--green)}
+.hp-feature-ok{color:color-mix(in srgb,var(--green) 80%,#000)}
+@media (max-width:860px){.hp-feature b{font-size:15px}.hp-feature-ok{font-size:13px}.hp-feature{width:min(250px,72%)}}

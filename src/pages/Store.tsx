@@ -272,7 +272,8 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
           <div className="shop-head"><h2>{L('أدويتنا ومنتجاتنا', 'Our medicines & products')}</h2>{card.updated && <span className="small muted">{L('آخر تحديث', 'Updated')} <span className="num">{card.updated}</span></span>}</div>
           <AskBox card={card} L={L} money={money} onAdd={add} />
           {cats.length > 1 && <div className="chips shop-cats"><button className={'chip' + (!cat ? ' on' : '')} onClick={() => setCat('')}>{L('الكل', 'All')}</button>{cats.map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>}
-          <div className="shop-grid">
+          {list.length > 6 && <div className="shop-hint small muted"><span className="num">{list.length}</span> {L('صنف · مرّر جوّا القائمة لتشوف الباقي', 'items · scroll inside the list to see more')}</div>}
+          <div className="shop-grid" ref={(el) => { if (el && el.dataset.k !== cat + '|' + search) { el.dataset.k = cat + '|' + search; el.scrollTop = 0; } }}>
             {list.map((p) => (
               <article key={p.id} className={'shop-card tilt' + (p.inStock ? '' : ' out')}>
                 <div className="shop-pic">{p.pic ? <img src={p.pic} alt="" loading="lazy" /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="5" /><path d="M12 8v10" /></svg>}{p.ai && <span className="ai-mark">AI</span>}{p.rx && <span className="shop-rx">{L('بوصفة', 'Rx')}</span>}</div>

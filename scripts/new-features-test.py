@@ -16,6 +16,12 @@ def close_tours(pg):
         b.first.click()
 def nav(pg, h): pg.evaluate(f"location.hash='{h}'"); pg.wait_for_timeout(900); close_tours(pg)
 
+
+# Basel (v0.21.1): AI and sync/server settings are for the admin only. Tests act as Basel: the owner made into an admin.
+MAKE_ADMIN = """() => new Promise((res) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const t = r.result.transaction('users', 'readwrite'); const s = t.objectStore('users'); s.getAll().onsuccess = (e) => { for (const u of e.target.result) if (u.role === 'owner') { u.role = 'admin'; s.put(u); } }; t.oncomplete = () => res(true); }; })"""
+def make_admin(pg):
+    pg.evaluate(MAKE_ADMIN); pg.reload(); pg.wait_for_timeout(3500)
+
 AI = []; SELL = ['']
 def gemini(route):
     body = route.request.post_data_json; AI.append(body)
@@ -44,6 +50,9 @@ with sync_playwright() as p:
         if site.get('users'): break
         a.wait_for_timeout(2000)
     check('site claimed by first owner device', site.get('claimed') and site['users'][0]['name'] == 'يمام', site)
+    nav(a, 'settings')
+    check('owner does not see AI or server settings', a.locator('[data-tour="settings-ai"]').count() == 0 and a.locator('[data-tour="sync-cloud"]').count() == 0)
+    make_admin(a); close_tours(a)
     # AI key so the assistant works (fake Gemini answers)
     nav(a, 'settings')
     a.locator('select:has(option[value=gemini])').first.select_option('gemini'); a.wait_for_timeout(200)

@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12m', steps: [
+    { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن أسهل عالتلفون', 'Customer page easier on phones'], b: ['الأدوية صارت بقائمة لحالها بتتمرّر جوّاتها، فالزبون بيوصل لـ"عنّا" والخدمات والتواصل بسرعة. وبطاقة "متوفّر" صارت أوضح بالوضع الغامق.', 'The catalogue scrolls inside its own box, so the rest of the page is quick to reach.'] },
+    { sel: '[data-tour="settings-users"]', route: 'settings', t: ['إعدادات النظام للأدمن بس', 'System settings for the admin only'], b: ['إعدادات الذكاء الاصطناعي والمزامنة والسيرفر صارت تبين بس لحساب "أدمن" (باسل)، فالإعدادات عندك صارت أبسط.', 'AI, sync and server settings now show only to the admin account.'] },
+  ] },
   { id: '2026-12-12l', steps: [
     { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن بشكل جديد', 'A new customer page'], b: ['صورتك واقفة قدّام الصيدلية الـ 3D مع إشارة الصيدلية، ومعلومات الاتصال والدوام والعنوان تحتها، وقسم "عنّا" و"خدماتنا" والخريطة. افتحي الصفحة من هون وشوفيها.', 'You standing in front of the 3D pharmacy with the 3D cross, then contact info, about, services and a map.'] },
     { sel: '[data-tour="owner-photo"]', route: 'settings', t: ['صورتك بلا خلفية، لحالها', 'Your photo, background removed'], b: ['إذا غيّرتي صورتك، الخلفية بتنشال لحالها بثواني وبتطلعي بنفس الشكل. اكبسي حفظ بعدها.', 'Pick a new photo and the background is removed by itself. Then save.'] },

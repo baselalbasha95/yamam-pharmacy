@@ -13,12 +13,19 @@ URL=os.environ.get("SYNC_URL", "http://127.0.0.1:8090/")
 KEY=os.environ.get("SYNC_KEY", "test123")
 READ = """async (store) => new Promise((res, rej) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const db = r.result; const tx = db.transaction(store); const q = tx.objectStore(store).getAll(); q.onsuccess = () => res(q.result); q.onerror = rej; }; r.onerror = rej; })"""
 errs=[]
+
+# Basel (v0.21.1): AI and sync/server settings are for the admin only. Tests act as Basel: the owner made into an admin.
+MAKE_ADMIN = """() => new Promise((res) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const t = r.result.transaction('users', 'readwrite'); const s = t.objectStore('users'); s.getAll().onsuccess = (e) => { for (const u of e.target.result) if (u.role === 'owner') { u.role = 'admin'; s.put(u); } }; t.oncomplete = () => res(true); }; })"""
+def make_admin(pg):
+    pg.evaluate(MAKE_ADMIN); pg.reload(); pg.wait_for_timeout(3500)
+
 def setup(pg, name, sample, prefix):
     pg.goto(URL); pg.wait_for_timeout(1200)
     ins = pg.locator("input.in")
     ins.nth(0).fill(name); ins.nth(1).fill("1234"); ins.nth(2).fill("1234")
     if sample: pg.check("input[type=checkbox]")
     pg.click("button.btn.pri"); pg.wait_for_timeout(1500); close_tours(pg); pg.wait_for_timeout(300)
+    make_admin(pg); close_tours(pg)
     pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(700)
     pg.fill("input[placeholder='http://192.168.1.10:8090']", URL.rstrip('/'))
     sec = pg.locator("section", has_text="المزامنة بين الأجهزة")

@@ -169,6 +169,8 @@ export default function Settings() {
         <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('اضرب كل الأسعار بـ', 'Multiply all prices by')}><input className="in" dir="ltr" inputMode="decimal" placeholder="0.01" value={factor} onChange={(e) => setFactor(e.target.value)} style={{ width: 140 }} /></Field><button className="btn" onClick={convert}>{L('حوّل', 'Convert')}</button></div>
       </section>
 
+      {/* Basel: AI keys and the computer/server (sync) settings are for the admin only, not the pharmacy's owner */}
+      {can('system') && <>
       <section className="card col" data-tour="settings-ai"><h2>{L('الذكاء الاصطناعي', 'AI')}<Help id="settings.ai" /></h2>
         <div className="form">
           <Field label={L('المزوّد', 'Provider')}><select className="in" value={d.ai.provider} onChange={(e) => { const p = e.target.value as AIProvider; setAI({ provider: p, model: DEFAULT_MODELS[p], baseUrl: p === 'ollama' ? 'http://localhost:11434' : '' }); }}>
@@ -186,6 +188,7 @@ export default function Settings() {
         <div className="row"><button className="btn" onClick={testAI}><Icon n="spark" />{L('جرّب الاتصال', 'Test connection')}</button><span className="small" style={{ whiteSpace: 'pre-wrap' }}>{test === '…' ? <span className="spin" /> : test}</span></div>
         <div className="small muted">{L('اضغط حفظ بعد ما تجرب.', 'Press Save after testing.')}</div>
       </section>
+      </>}
 
       <section className="card col" data-tour="wallet-qr"><h2>{L('الدفع بالمحفظة (QR)', 'Wallet payments (QR)')}<Help id="settings.qr" /></h2>
         <div className="small muted">{L('صوّري أو نزّلي صورة رمز QR تبع محفظة الصيدلية من تطبيق المحفظة. لما تختاري هالمحفظة بالبيع، بيطلع الرمز عالشاشة والزبون بيمسحو ويدفع.', 'Add a picture of the pharmacy wallet\'s QR code from the wallet app. When you choose that wallet at the till, the code shows on screen for the customer to scan.')}</div>
@@ -218,7 +221,7 @@ export default function Settings() {
         <div className="small muted">{L('مثال: نقطة عن كل ١٠٠، وقيمة النقطة ١ = يعني الزبون بيرجعلو ١٪ من مشترياته.', 'Example: 1 point per 100 and a point worth 1 = customers get 1% back.')}</div>
       </section>
       <Users />
-      <SyncSection />
+      {can('system') && <SyncSection />}
       <DocsSection />
       <section className="card col" data-tour="settings-backup"><h2>{L('النسخ الاحتياطي', 'Backup')}<Help id="settings.backup" /></h2>
         <div className="small muted">{L('كل البيانات محفوظة على هالجهاز. خود نسخة كل يوم وحطها على فلاشة أو ابعتها لحالك، وبتقدر تفتحها على جهاز تاني.', 'All data lives on this device. Take a backup daily and keep it on a USB stick or send it to yourself; you can open it on another device.')}</div>
@@ -278,7 +281,7 @@ function Users() {
         <tr key={u.id} className="click" onClick={() => setEdit(u)}><td><b>{u.name}</b>{u.id === me.id && <span className="small muted"> ({L('أنت', 'you')})</span>}</td><td>{roleLabel(u.role, L)}</td><td>{!u.active && <span className="pill r">{L('موقوف', 'Disabled')}</span>}</td></tr>))}</tbody></table>
       <div className="small muted" style={{ lineHeight: 1.8 }}>
         <div><b>{L('المالك', 'Owner')}:</b> {L('كل شي.', 'Everything.')}</div>
-        <div><b>{L('أدمن', 'Admin')}:</b> {L('كل شي متل المالك (للمطوّر أو اللي بيدير النظام).', 'Everything, like the owner (for the developer or whoever runs the system).')}</div>
+        <div><b>{L('أدمن', 'Admin')}:</b> {L('كل شي متل المالك، وكمان إعدادات الذكاء الاصطناعي والمزامنة والسيرفر (للمطوّر).', 'Everything like the owner, plus AI, sync and server settings (for the developer).')}</div>
         <div><b>{L('صيدلي', 'Pharmacist')}:</b> {L('بيع، خصم، مرتجعات، تعديل الأصناف، الموردين، التقارير بدون أرباح، المساعد الذكي كامل.', 'Sell, discounts, returns, edit items, suppliers, reports without profit, full AI assistant.')}</div>
         <div><b>{L('كاشير', 'Cashier')}:</b> {L('بيع بدون خصم، الزبائن والدفعات، الوصفات، مساعد الصيدلي. ما بيشوف الأرباح ولا التقارير ولا الموردين.', 'Sell without discounts, customers and payments, prescriptions, pharmacist helper. No profit, reports or suppliers.')}</div>
       </div>

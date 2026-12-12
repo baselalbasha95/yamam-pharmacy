@@ -10,16 +10,16 @@ import { isTouch } from './util';
 import { DEMO } from './demo';
 import { InstallButton } from './components/InstallButton';
 
-export type Perm = 'settings' | 'users' | 'reports' | 'profit' | 'suppliers' | 'items.edit' | 'returns' | 'discount' | 'ai.data' | 'delete';
+export type Perm = 'settings' | 'users' | 'reports' | 'profit' | 'suppliers' | 'items.edit' | 'returns' | 'discount' | 'ai.data' | 'delete' | 'system'; // system: AI and server/sync settings (admin only)
 
 export const MATRIX: Record<Role, Perm[]> = {
   owner: ['settings', 'users', 'reports', 'profit', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data', 'delete'],
-  admin: ['settings', 'users', 'reports', 'profit', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data', 'delete'],
+  admin: ['settings', 'users', 'reports', 'profit', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data', 'delete', 'system'],
   pharmacist: ['reports', 'suppliers', 'items.edit', 'returns', 'discount', 'ai.data'],
   cashier: [],
 };
 
-export const roleLabel = (r: Role, L: (a: string, e: string) => string) => ({ owner: L('المالك', 'Owner'), admin: L('أدمن (كل شي)', 'Admin (everything)'), pharmacist: L('صيدلي', 'Pharmacist'), cashier: L('كاشير', 'Cashier') })[r];
+export const roleLabel = (r: Role, L: (a: string, e: string) => string) => ({ owner: L('المالك', 'Owner'), admin: L('أدمن (كل شي + النظام)', 'Admin (everything + system)'), pharmacist: L('صيدلي', 'Pharmacist'), cashier: L('كاشير', 'Cashier') })[r];
 
 // ---- SHA-256 (works on plain-http LAN where crypto.subtle is missing) ----
 function sha256(msg: string): string {

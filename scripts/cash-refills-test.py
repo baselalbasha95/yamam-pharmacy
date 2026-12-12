@@ -1,9 +1,17 @@
 from playwright.sync_api import sync_playwright
+def close_tours(pg):
+    """First run shows the full tour, then the notes tour, sometimes "what's new": close them all."""
+    for _ in range(8):
+        pg.wait_for_timeout(700)
+        b = pg.locator(".tour button:has-text('إنهاء الجولة'), .tour button:has-text('خلصنا'), .tour button:has-text('تمام')")
+        if not b.count(): break
+        b.first.click()
+
 errs=[]
 with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={'width':1366,'height':900}); pg.on("pageerror",lambda e:errs.append(str(e)))
     pg.goto("http://127.0.0.1:8090/"); pg.wait_for_timeout(1200)
-    ins=pg.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); pg.check("input[type=checkbox]"); pg.click("button.btn.pri"); pg.wait_for_timeout(1500); (pg.click("text=إنهاء الجولة") if pg.locator(".tour").count() else None); pg.wait_for_timeout(300)
+    ins=pg.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); pg.check("input[type=checkbox]"); pg.click("button.btn.pri"); pg.wait_for_timeout(1500); close_tours(pg); pg.wait_for_timeout(300)
     pg.screenshot(path="/home/claude/shots/v3-home.jpg",type="jpeg",quality=70)
     pg.evaluate("location.hash='cash'"); pg.wait_for_timeout(600)
     pg.fill("input.in","1000"); pg.click("button:has-text('افتح الصندوق')"); pg.wait_for_timeout(600)

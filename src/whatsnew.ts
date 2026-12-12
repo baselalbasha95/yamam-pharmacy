@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12a', steps: [
+    { sel: '.tabs button:nth-child(2)', route: 'suppliers', t: ['ترجيع وتبديل من الفاتورة', 'Return or exchange from an invoice'], b: ['متل ما طلبتي: بـ "فواتير الشراء" اكبسي على أي فاتورة، بتشوفي شو كان فيها بالزبط وقديش باقي من كل دوا. اختاري كل الفاتورة أو بعض الأدوية، وكبسي "ترجيع" أو "تبديل".', 'As you asked: open any purchase invoice to see exactly what was on it and what is left, then return or exchange all or some of it.'] },
+    { sel: '.tabs button:nth-child(3)', route: 'suppliers', topic: 'suppliers.exchange' },
+  ] },
   { id: '2026-12-11i', steps: [
     { sel: '[data-tour="settings-look"]', route: 'settings', t: ['ألوان أكتر', 'More colours'], b: ['انضافوا ٦ ألوان، منهن غامقين: فيروزي، كحلي، زيتي، خمري، برقوقي، فحمي. اللون بيمشي على التطبيق وصفحة الزبائن.', 'Six more colours, some deep: teal, navy, olive, burgundy, plum, charcoal.'] },
     { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', t: ['الملاحظة صارت أبسط', 'Simpler notes'], b: ['ما عاد في "مشكلة / اقتراح / مش واضح": بس احكي شو بدك، والذكاء الاصطناعي بيفهم. والمايك صار يستنى وانتي عم تفكري: بيوقف بعد ٤ ثواني سكوت أو لما تكبسيه.', 'No more problem/idea/unclear: just say it. The mic now waits through pauses and stops after 4 seconds of silence or a tap.'] },

@@ -10,11 +10,14 @@ import { aiChat, parseJSON, pharmacySnapshot } from '../ai';
 import { waNumber } from './Customers';
 import { useAuth } from '../auth';
 import InsurersTab from './Insurers';
+import ExchangesTab, { PurchaseDetail } from './Exchanges';
 
 export default function Suppliers() {
   const { L } = useSettings();
   const { param } = useNav();
-  const [tab, setTab] = useState<'sup' | 'pur' | 'order' | 'ins'>('sup');
+  const [tab, setTab] = useState<'sup' | 'pur' | 'ex' | 'order' | 'ins'>('sup');
+  const [openPur, setOpenPur] = useState<string | null>(null);
+  const openEx = useLiveQuery(() => db.exchanges.where('status').equals('open').count(), []) || 0;
   const [edit, setEdit] = useState<Supplier | 'new' | null>(null);
   const [buy, setBuy] = useState(param === 'new-purchase');
   const sups = useLiveQuery(() => db.suppliers.orderBy('name').toArray(), []) || [];
@@ -23,15 +26,18 @@ export default function Suppliers() {
     <>
       <div className="head"><h1>{L('الموردين والمشتريات', 'Suppliers & purchases')}<Help id="suppliers" /></h1>
         <div className="row"><button className="btn" onClick={() => setEdit('new')}><Icon n="plus" />{L('مورد', 'Supplier')}</button><button className="btn pri" data-tour="suppliers-receive" onClick={() => setBuy(true)}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button></div></div>
-      <div className="tabs" data-tour="suppliers-tabs">{([['sup', L('الموردين', 'Suppliers')], ['pur', L('فواتير الشراء', 'Purchase invoices')], ['order', L('اقتراح طلبية', 'Suggested order')], ['ins', L('شركات التأمين', 'Insurers')]] as const).map(([k, t]) => <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t}</button>)}</div>
+      <div className="tabs" data-tour="suppliers-tabs">{([['sup', L('الموردين', 'Suppliers')], ['pur', L('فواتير الشراء', 'Purchase invoices')], ['ex', L('تبديلات ومرتجعات', 'Exchanges & returns')], ['order', L('اقتراح طلبية', 'Suggested order')], ['ins', L('شركات التأمين', 'Insurers')]] as const).map(([k, t]) => <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t}{k === 'ex' && openEx > 0 && <> (<span className="num">{openEx}</span>)</>}</button>)}</div>
       {tab === 'sup' && <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('المورد', 'Supplier')}</th><th>{L('المندوب', 'Rep')}</th><th>{L('الهاتف', 'Phone')}</th><th>{L('لهم علينا', 'We owe')}</th></tr></thead>
         <tbody>{sups.map((x) => <tr key={x.id} className="click" onClick={() => setEdit(x)}><td data-l={L('المورد', 'Supplier')}><b>{x.name}</b></td><td data-l={L('المندوب', 'Rep')}>{x.rep}</td><td data-l={L('الهاتف', 'Phone')}><span className="num">{x.phone}</span></td><td data-l={L('لهم علينا', 'We owe')}>{x.balance > 0 ? <span className="pill a"><Money v={x.balance} /></span> : <span className="pill g">0</span>}</td></tr>)}</tbody></table>{!sups.length && <Empty>{L('ضيف أول مورد', 'Add your first supplier')}</Empty>}</div>}
       {tab === 'pur' && <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('التاريخ', 'Date')}</th><th>{L('المورد', 'Supplier')}</th><th>{L('رقم الفاتورة', 'Invoice no.')}</th><th>{L('الأصناف', 'Lines')}</th><th>{L('المجموع', 'Total')}</th></tr></thead>
-        <tbody>{purs.map((p) => <tr key={p.id}><td data-l={L('التاريخ', 'Date')}><span className="num">{fmtDate(p.at)}</span></td><td data-l={L('المورد', 'Supplier')}>{sups.find((x) => x.id === p.supplierId)?.name || '—'}</td><td data-l={L('رقم الفاتورة', 'Invoice no.')}>{p.invoiceNo}</td><td data-l={L('الأصناف', 'Lines')}><span className="num">{p.lines.length}</span></td><td data-l={L('المجموع', 'Total')}><Money v={p.total} /></td></tr>)}</tbody></table>{!purs.length && <Empty>{L('ما في فواتير شراء', 'No purchases yet')}</Empty>}</div>}
+        <tbody>{purs.map((p) => <tr key={p.id} className="click" onClick={() => setOpenPur(p.id)}><td data-l={L('التاريخ', 'Date')}><span className="num">{fmtDate(p.at)}</span></td><td data-l={L('المورد', 'Supplier')}>{sups.find((x) => x.id === p.supplierId)?.name || '—'}</td><td data-l={L('رقم الفاتورة', 'Invoice no.')}>{p.invoiceNo}</td><td data-l={L('الأصناف', 'Lines')}><span className="num">{p.lines.length}</span></td><td data-l={L('المجموع', 'Total')}><Money v={p.total} /></td></tr>)}</tbody></table>{!purs.length && <Empty>{L('ما في فواتير شراء', 'No purchases yet')}</Empty>}</div>}
+      {tab === 'pur' && purs.length > 0 && <div className="small muted">{L('اكبسي على أي فاتورة لتشوفي شو كان فيها بالزبط، وترجّعي أو تبدّلي كلها أو بعض الأدوية منها.', 'Tap an invoice to see exactly what was on it, and return or exchange all of it or some items.')}</div>}
+      {tab === 'ex' && <ExchangesTab suppliers={sups} />}
       {tab === 'order' && <OrderSuggest suppliers={sups} />}
       {tab === 'ins' && <InsurersTab />}
       {edit && <SupplierModal x={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
       {buy && <PurchaseModal onClose={() => setBuy(false)} />}
+      {openPur && purs.find((x) => x.id === openPur) && <PurchaseDetail p={purs.find((x) => x.id === openPur)!} supName={sups.find((x) => x.id === purs.find((y) => y.id === openPur)!.supplierId)?.name || '—'} onClose={() => setOpenPur(null)} />}
     </>
   );
 }

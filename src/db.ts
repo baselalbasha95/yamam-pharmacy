@@ -46,6 +46,9 @@ export interface RxLine { name: string; dose?: string; qty?: number; itemId?: st
 export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; phone?: string; source?: 'online'; }
 export interface PurchaseLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchNo?: string; }
 export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; image?: string; userId?: string; }
+/** Exchange with a supplier: what we gave (usually near expiry) and what came back (same item with a later date, or another item). */
+export interface ExLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchId?: string; batchNo?: string; at?: number }
+export interface Exchange extends Synced { id: string; at: number; supplierId: string; kind?: 'exchange' | 'return' /* return = goods back to the supplier for credit, closed at once */; purchaseId?: string /* the invoice it came from */; status: 'open' | 'closed'; out: ExLine[]; back: ExLine[]; note?: string; settled?: number /* difference put on the supplier balance at closing */; closedAt?: number; userId?: string; }
 export interface Adjust extends Synced { id: string; at: number; itemId: string; batchId?: string; delta: number; reason: string; userId?: string; }
 export interface User extends Synced { id: string; name: string; role: Role; pinHash: string; salt: string; active: boolean; createdAt: number; }
 export interface Shared extends Synced { key: string; value: unknown; } // settings shared by all devices
@@ -65,6 +68,7 @@ export const db = new Dexie('pharmacy') as Dexie & {
   offers: EntityTable<Offer, 'id'>; insurers: EntityTable<Insurer, 'id'>; counts: EntityTable<StockCount, 'id'>;
   feedback: EntityTable<Feedback, 'id'>;
   drugref: EntityTable<DrugRef, 'id'>;
+  exchanges: EntityTable<Exchange, 'id'>;
 };
 
 db.version(1).stores({
@@ -115,9 +119,10 @@ db.version(5).stores({
 });
 db.version(6).stores({ feedback: 'id, at, status, _dirty' });
 db.version(7).stores({ drugref: 'id, name, barcode, source, _dirty' });
+db.version(8).stores({ exchanges: 'id, at, supplierId, status, _dirty' });
 
 /** Tables copied between devices. chats, settings and tombstones stay on the device. */
-export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref'] as const;
+export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref', 'exchanges'] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto && typeof crypto.randomUUID === 'function' && isSecureContext ? crypto.randomUUID() : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
@@ -301,6 +306,54 @@ export async function adjustStock(itemId: string, delta: number, reason: string)
     await db.adjusts.add({ id, at: Date.now(), itemId, delta, reason, userId: currentUserId });
   });
 }
+
+// ---------- exchanges with suppliers ----------
+const exValue = (ls: ExLine[]) => ls.reduce((a, l) => a + l.qty * l.cost, 0);
+/** Give stock to a supplier: takes it out of the chosen batches now. kind 'exchange' waits for the replacement;
+ *  kind 'return' is goods sent back for credit: closed at once and its value comes off what we owe the supplier. */
+export async function sendExchange(supplierId: string, lines: { batchId: string; qty: number }[], note?: string, opts: { kind?: 'exchange' | 'return'; purchaseId?: string } = {}) {
+  const kind = opts.kind || 'exchange';
+  const ex = await db.transaction('rw', [db.exchanges, db.batches, db.moves, db.items, db.suppliers, db.ledger], async () => {
+    const id = uid(); const out: ExLine[] = [];
+    for (const l of lines) {
+      const b = await db.batches.get(l.batchId); if (!b || l.qty <= 0) continue;
+      const it = await db.items.get(b.itemId);
+      await move(b, -l.qty, 'exch:' + id);
+      out.push({ itemId: b.itemId, name: [it?.name, it?.strength].filter(Boolean).join(' '), qty: l.qty, cost: b.cost, expiry: b.expiry, batchId: b.id, batchNo: b.batchNo });
+    }
+    if (!out.length) throw new Error('nothing to send');
+    const e: Exchange = { id, at: Date.now(), supplierId, kind, purchaseId: opts.purchaseId, status: kind === 'return' ? 'closed' : 'open', out, back: [], note: note || undefined, userId: currentUserId };
+    if (kind === 'return') { const v = exValue(out); await ledgerAdd('supplier', supplierId, -v, 'return-sup:' + id); e.settled = -v; e.closedAt = e.at; }
+    await db.exchanges.add(e);
+    return e;
+  });
+  await audit(kind === 'return' ? 'supplier-return' : 'exchange-out', `${(await db.suppliers.get(supplierId))?.name || ''}: ${ex.out.map((l) => l.qty + '× ' + l.name).join('، ')}`);
+  return ex;
+}
+/** What the supplier gave back (can happen in several deliveries). Each line becomes a new batch. `close` ends the exchange;
+ *  `settle` then puts the value difference (at cost) on the supplier's balance. */
+export async function receiveExchange(id: string, lines: Omit<ExLine, 'at' | 'batchId'>[], close: boolean, settle: boolean) {
+  const ex = await db.transaction('rw', [db.exchanges, db.batches, db.moves, db.suppliers, db.ledger], async () => {
+    const e = await db.exchanges.get(id); if (!e || e.status === 'closed') throw new Error('exchange is closed');
+    const back = [...e.back];
+    for (const l of lines) {
+      if (l.qty <= 0 || !l.itemId) continue;
+      const b = await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: l.expiry || '9999-12-31', batchNo: l.batchNo || undefined, supplierId: e.supplierId }, 'exch:' + id);
+      back.push({ ...l, batchId: b.id, at: Date.now() });
+    }
+    const patch: Partial<Exchange> = { back };
+    if (close) {
+      patch.status = 'closed'; patch.closedAt = Date.now();
+      const diff = exValue(e.out) - exValue(back); // > 0: we gave more than we got, so we owe them less
+      if (settle && Math.abs(diff) > 0.005) { await ledgerAdd('supplier', e.supplierId, -diff, 'exch:' + id); patch.settled = -diff; }
+    }
+    await db.exchanges.update(id, patch);
+    return { ...e, ...patch } as Exchange;
+  });
+  if (lines.length) await audit('exchange-in', `${(await db.suppliers.get(ex.supplierId))?.name || ''}: ${lines.map((l) => l.qty + '× ' + l.name).join('، ')}`);
+  return ex;
+}
+export const exchangeValues = (e: Exchange) => ({ out: exValue(e.out), back: exValue(e.back) });
 
 /** Write off every expired unit of an item. */
 export async function disposeExpired(itemId: string) {

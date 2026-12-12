@@ -1,5 +1,13 @@
 import json, sys
 from playwright.sync_api import sync_playwright
+def close_tours(pg):
+    """First run shows the full tour, then the notes tour, sometimes "what's new": close them all."""
+    for _ in range(8):
+        pg.wait_for_timeout(700)
+        b = pg.locator(".tour button:has-text('إنهاء الجولة'), .tour button:has-text('خلصنا'), .tour button:has-text('تمام')")
+        if not b.count(): break
+        b.first.click()
+
 ROUTES=['home','pos','cash','items','customers','rx','suppliers','reports','ai','settings','feedback','guide']
 CHECK = r"""() => {
   const W = innerWidth, H = innerHeight, out = {overflow: [], covered: [], wide: []};
@@ -32,7 +40,7 @@ def login(m):
     m.goto("http://127.0.0.1:8090/"); m.wait_for_timeout(1000)
     if m.locator("input.in").count()>=3:
         ins=m.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); m.check("input[type=checkbox]"); m.click("button.btn.pri"); m.wait_for_timeout(1500)
-    if m.locator(".tour").count(): m.click("text=إنهاء الجولة")
+    close_tours(m)
 def check(m,label):
     m.evaluate("document.documentElement.dataset.fx='on';document.documentElement.dataset.motion='on'")
     m.wait_for_timeout(250)

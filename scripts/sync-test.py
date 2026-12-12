@@ -1,4 +1,12 @@
 from playwright.sync_api import sync_playwright
+def close_tours(pg):
+    """First run shows the full tour, then the notes tour, sometimes "what's new": close them all."""
+    for _ in range(8):
+        pg.wait_for_timeout(700)
+        b = pg.locator(".tour button:has-text('إنهاء الجولة'), .tour button:has-text('خلصنا'), .tour button:has-text('تمام')")
+        if not b.count(): break
+        b.first.click()
+
 URL="http://127.0.0.1:8090/"
 READ = """async (store) => new Promise((res, rej) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const db = r.result; const tx = db.transaction(store); const q = tx.objectStore(store).getAll(); q.onsuccess = () => res(q.result); q.onerror = rej; }; r.onerror = rej; })"""
 errs=[]
@@ -7,7 +15,7 @@ def setup(pg, name, sample, prefix):
     ins = pg.locator("input.in")
     ins.nth(0).fill(name); ins.nth(1).fill("1234"); ins.nth(2).fill("1234")
     if sample: pg.check("input[type=checkbox]")
-    pg.click("button.btn.pri"); pg.wait_for_timeout(1500); (pg.click("text=إنهاء الجولة") if pg.locator(".tour").count() else None); pg.wait_for_timeout(300)
+    pg.click("button.btn.pri"); pg.wait_for_timeout(1500); close_tours(pg); pg.wait_for_timeout(300)
     pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(700)
     pg.fill("input[placeholder='http://192.168.1.10:8090']", URL.rstrip('/'))
     sec = pg.locator("section", has_text="المزامنة بين الأجهزة")

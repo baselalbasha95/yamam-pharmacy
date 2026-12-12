@@ -165,7 +165,8 @@ export const PAGE_TOURS: Record<string, S[]> = {
     { sel: 'h2', text: 'المزامنة', t: ['المزامنة', 'Sync'], b: ['الأجهزة كلها بتشوف نفس البيانات.', 'All devices share the same data.'] },
     s('[data-tour="sync-cloud"]', ['المزامنة السحابية', 'كبسة وحدة بتحط بيانات الصيدلية بالسحابة (مجاناً)، بدون كمبيوتر شغّال بالصيدلية.'], ['Cloud sync', 'One tap puts the pharmacy data in the cloud (free), no pharmacy PC needed.']),
     s('[data-tour="sync-join"]', ['ربط جهاز تاني', 'بيعطيكي رابط، افتحيه على التلفون أو التابلت التاني وبيصير عليه كل شي.'], ['Another device', 'Gives you a link; open it on the other device and everything appears there.']),
-    s('[data-tour="settings-backup"]', ['النسخ الاحتياطي', 'نزّلي نسخة كل يوم واحفظيها برّا التلفون.'], ['Backup', 'Download a copy every day and keep it off the phone.']),
+    s('[data-tour="settings-backup"]', ['النسخ الاحتياطي', 'نسخة كاملة بتنحفظ أونلاين كل يوم لحالها، وفيكي تنزّلي نسخة كملف كمان.'], ['Backup', 'A full copy is saved online every day by itself; you can also download a file.']),
+    s('[data-tour="backup-online"]', ['رمز الاسترجاع', 'أهم شي: احفظي رمز الاسترجاع. فيه بترجعي كل البيانات على أي جهاز إذا ضاع التلفون.'], ['Recovery code', 'Most important: keep the recovery code; it brings all data back on any device.']),
   ],
   feedback: [
     s('h1', ['ملاحظات التجربة', 'كل ملاحظاتك وحالة كل وحدة.'], ['Test notes', 'All your notes and their status.']),

@@ -1,3 +1,4 @@
+import { RestoreOnline } from './components/RestoreOnline';
 import { onSyncState, saveConfig, syncNow, type SyncState } from './sync';
 // Users, PIN login and role permissions.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -108,7 +109,7 @@ function Shell({ children }: { children: ReactNode }) {
 
 function FirstOwner({ onDone }: { onDone: (id: string) => void }) {
   const { L, s } = useSettings();
-  const [name, setName] = useState(''); const [pin, setPinV] = useState(''); const [pin2, setPin2] = useState(''); const [err, setErr] = useState(''); const [sample, setSample] = useState(DEMO);
+  const [name, setName] = useState(''); const [pin, setPinV] = useState(''); const [pin2, setPin2] = useState(''); const [err, setErr] = useState(''); const [sample, setSample] = useState(DEMO); const [restore, setRestore] = useState(false);
   async function go() {
     if (!name.trim()) return setErr(L('اكتب اسمك', 'Enter your name'));
     if (!/^\d{4,8}$/.test(pin)) return setErr(L('الرمز لازم يكون من ٤ لـ ٨ أرقام', 'PIN must be 4–8 digits'));
@@ -125,6 +126,8 @@ function FirstOwner({ onDone }: { onDone: (id: string) => void }) {
       <label className="check"><input type="checkbox" checked={sample} onChange={(e) => setSample(e.target.checked)} />{L('عبّي بيانات تجريبية لأجرّب التطبيق', 'Fill in sample data to try the app')}</label>
       {err && <div className="alert r">{err}</div>}
       <button className="btn pri" onClick={go}>{L('ابدأ', 'Start')}</button>
+      <button className="btn ghost sm" onClick={() => setRestore(true)}>{L('عندي رمز استرجاع، رجّعلي بياناتي', 'I have a recovery code, bring my data back')}</button>
+      {restore && <RestoreOnline onClose={() => setRestore(false)} />}
       <InstallButton banner />
       <p className="small muted" style={{ margin: 0 }}>{L('إذا عندك صيدلية شغّالة على جهاز تاني: فعّل المزامنة من هون بعد الدخول، وبتنزل كل البيانات والمستخدمين.', 'Already running on another device? After this, turn on sync in Settings and everything (users too) will download.')}</p>
     </Shell>

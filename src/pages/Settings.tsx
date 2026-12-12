@@ -8,6 +8,8 @@ import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
 import { InstallButton } from '../components/InstallButton';
 import { isInstalled } from '../install';
+import { backupKey, backupNow, markCodeSaved, type BackupResult } from '../cloudBackup';
+import { RestoreOnline } from '../components/RestoreOnline';
 import { buildStoreCard, publishStore, storeUrl, type PublishState } from '../storePublish';
 import { ensureOrderKey } from '../orders';
 import { useSettings, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
@@ -188,6 +190,7 @@ export default function Settings() {
       <SyncSection />
       <section className="card col" data-tour="settings-backup"><h2>{L('النسخ الاحتياطي', 'Backup')}<Help id="settings.backup" /></h2>
         <div className="small muted">{L('كل البيانات محفوظة على هالجهاز. خود نسخة كل يوم وحطها على فلاشة أو ابعتها لحالك، وبتقدر تفتحها على جهاز تاني.', 'All data lives on this device. Take a backup daily and keep it on a USB stick or send it to yourself; you can open it on another device.')}</div>
+        <CloudBackupBox />
         <div className="row"><button className="btn pri" onClick={backup}><Icon n="download" />{L('نزّل نسخة احتياطية', 'Download backup')}</button>
           <label className="btn"><Icon n="upload" />{L('استعادة من نسخة', 'Restore backup')}<input type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} /></label></div>
       </section>
@@ -277,6 +280,33 @@ function UserModal({ u, onClose }: { u: User | null; onClose: () => void }) {
       </div>
       {err && <div className="alert r">{err}</div>}
     </Modal>
+  );
+}
+
+function CloudBackupBox() {
+  const { L, s } = useSettings();
+  const k = useLiveQuery(async () => (await db.shared.get('backupKey'))?.value as { k: string; saved?: number; lastDay?: string } | undefined, []);
+  const [res, setRes] = useState<BackupResult | null>(null); const [show, setShow] = useState(false); const [restore, setRestore] = useState(false);
+  const supported = typeof CompressionStream !== 'undefined' && !!crypto.subtle;
+  if (!supported) return null;
+  const code = k?.k || '';
+  const now = async () => { setRes({ ok: false, error: '…' }); setRes(await backupNow(true)); };
+  return (
+    <div className="alert g col" style={{ gap: 8 }} data-tour="backup-online">
+      <b>{L('نسخة احتياطية أونلاين كل يوم', 'Daily online backup')}</b>
+      <span className="small">{L('كل يوم التطبيق بياخد نسخة مشفّرة من كل البيانات وبيحفظها أونلاين (آخر ١٤ يوم). إذا ضاع التلفون أو انمسح المتصفح، بترجعيها بـ "رمز الاسترجاع". احفظي الرمز بمكان أمين، لأنو بدونو ما حدا بيقدر يفتح النسخة، ولا حتى نحنا.', 'Every day the app saves an encrypted copy of all data online (last 14 days). If the phone is lost or the browser cleared, restore it with the recovery code. Keep the code safe: without it nobody can open the backup, not even us.')}</span>
+      <span className="small">{k?.lastDay ? <>{L('آخر نسخة:', 'Last backup:')} <span className="num">{k.lastDay}</span></> : L('لسا ما انعملت نسخة أونلاين.', 'No online backup yet.')} {res?.error === '…' ? <span className="spin" /> : res?.ok ? <span style={{ color: 'var(--green)' }}>✓</span> : res?.error ? <span style={{ color: 'var(--red)' }}>{res.error === 'no server' ? L('هالنسخة ما فيها نسخ أونلاين (سيرفر الصيدلية).', 'No online backup on this server.') : res.error === 'empty' ? L('ما في بيانات لسا.', 'No data yet.') : res.error}</span> : null}</span>
+      {!k?.saved && code && <div className="alert a small">{L('لسا ما حفظتي رمز الاسترجاع. احفظيه هلق.', 'You have not saved the recovery code yet. Save it now.')}</div>}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn sm pri" onClick={now}>{L('خدي نسخة هلق', 'Back up now')}</button>
+        <button className="btn sm" onClick={async () => { if (!code) await backupKey(); setShow(!show); }}>{show ? L('خبّي الرمز', 'Hide code') : L('رمز الاسترجاع', 'Recovery code')}</button>
+        {show && code && <a className="btn sm" target="_blank" rel="noreferrer" onClick={() => markCodeSaved()} href={`https://wa.me/?text=${encodeURIComponent(L('رمز استرجاع نسخة ', 'Backup recovery code for ') + s.pharmacyName + ':\n' + code)}`}>{L('ابعتيه لحالك واتساب', 'Send it to yourself on WhatsApp')}</a>}
+        {show && code && <button className="btn sm ghost" onClick={async () => { try { await navigator.clipboard.writeText(code); await markCodeSaved(); alert(L('انتسخ الرمز', 'Code copied')); } catch { prompt(L('انسخي الرمز:', 'Copy the code:'), code); await markCodeSaved(); } }}>{L('انسخ', 'Copy')}</button>}
+        <button className="btn sm ghost" onClick={() => setRestore(true)}>{L('استرجاع من نسخة أونلاين', 'Restore from online backup')}</button>
+      </div>
+      {show && code && <code dir="ltr" style={{ wordBreak: 'break-all', fontSize: 13 }}>{code}</code>}
+      {restore && <RestoreOnline onClose={() => setRestore(false)} />}
+    </div>
   );
 }
 

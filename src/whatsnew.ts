@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12c', steps: [
+    { sel: '[data-tour="backup-online"]', route: 'settings', t: ['نسخة احتياطية أونلاين كل يوم', 'Daily online backup'], b: ['ما عاد لازم تتذكّري: كل يوم التطبيق بياخد نسخة مشفّرة من كل شي وبيحفظها أونلاين. كبسي "رمز الاسترجاع" وابعتيه لحالك واتساب واحفظيه، فيه بترجعي كل البيانات إذا ضاع التلفون.', 'Every day the app saves an encrypted copy online. Tap "Recovery code", send it to yourself and keep it: it brings everything back if the phone is lost.'] },
+  ] },
   { id: '2026-12-12b', steps: [
     { sel: '[data-tour="sync-cloud"]', route: 'settings', t: ['كل الأجهزة على نفس البيانات', 'All devices on the same data'], b: ['صار فيكي تحطي بيانات الصيدلية بالسحابة بكبسة، بدون كمبيوتر شغّال بالصيدلية ومجاناً. بعدين "رابط ربط جهاز تاني" بيخلّي التلفون والتابلت والكمبيوتر يشوفوا نفس البيع والمخزون والديون. وكل جهاز بيضل يشتغل بدون نت.', 'Put the pharmacy data in the cloud with one tap, free and with no pharmacy PC. Then "Link for another device" puts phone, tablet and computer on the same sales, stock and debts. Each device keeps working offline.'] },
   ] },

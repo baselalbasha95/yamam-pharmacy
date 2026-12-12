@@ -8,13 +8,16 @@
 // /api/store          PUT   the customer page card, published by the pharmacy app itself (storePublish.ts) → stores/<fp>.json on the
 //                            feedback-assets branch. The first publish sets the owner (hash of a secret token); later ones must match it.
 // /api/store          GET   ?p=<fp> → that pharmacy's card; without p → the pharmacy that published last (stores/latest.txt)
+// /api/backup         PUT   ?fp=<12 hex>&d=<YYYY-MM-DD>  body = base64 of an ENCRYPTED backup (encrypted in the app with the pharmacy's
+//                            backup key; header x-backup-token proves the writer). → backups/<fp>/<d>.bin on feedback-assets, last 14 kept.
+// /api/backup         GET   ?fp=  → list of dates;   /api/backup/file?fp=&d= → the encrypted file (raw bytes)
 // /api/collections/records/records…  cloud sync database (worker/syncdb.ts): one SQLite Durable Object per sync key,
 //                            same API as the PocketBase server, so devices sync without a pharmacy PC.
 // Secrets (Cloudflare → Settings → Variables): GITHUB_TOKEN (fine-grained, this repo: Issues + Contents read/write), FEEDBACK_KEY (base64, 32 bytes).
 import { SyncDB } from './syncdb';
 export { SyncDB };
 
-interface Env { SYNC: DurableObjectNamespace<SyncDB>; ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string }
+interface Env { GH_API?: string /* tests only: a fake GitHub */; SYNC: DurableObjectNamespace<SyncDB>; ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const b64 = (buf: ArrayBuffer | Uint8Array) => { const a = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); };
@@ -29,7 +32,7 @@ async function encrypt(env: Env, data: Uint8Array) {
 }
 
 async function gh(env: Env, path: string, init: RequestInit = {}) {
-  const r = await fetch(`https://api.github.com/repos/${env.REPO}${path}`, { ...init, headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'yamam-pharmacy-feedback', 'content-type': 'application/json', ...(init.headers || {}) } });
+  const r = await fetch(`${env.GH_API || 'https://api.github.com'}/repos/${env.REPO}${path}`, { ...init, headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'yamam-pharmacy-feedback', 'content-type': 'application/json', ...(init.headers || {}) } });
   if (!r.ok && r.status !== 404) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return r;
 }
@@ -148,6 +151,50 @@ async function getStore(url: URL, env: Env) {
   return new Response(JSON.stringify(card), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' } });
 }
 
+async function assetSha(env: Env, path: string): Promise<string | undefined> {
+  const r = await gh(env, `/contents/${path}?ref=feedback-assets`);
+  return r.ok ? ((await r.json()) as { sha: string }).sha : undefined;
+}
+async function putBackup(req: Request, url: URL, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  const fp = url.searchParams.get('fp') || '', d = url.searchParams.get('d') || '', token = req.headers.get('x-backup-token') || '';
+  if (!/^[0-9a-f]{12}$/.test(fp) || !/^\d{4}-\d\d-\d\d$/.test(d) || !/^[0-9a-f]{64}$/.test(token)) return json({ error: 'bad request' }, 400);
+  const body = await req.text();
+  if (!body || body.length > 30_000_000 || !/^[A-Za-z0-9+/=]+$/.test(body.slice(0, 200))) return json({ error: 'bad backup' }, 400);
+  await ensureAssetsBranch(env);
+  const auth = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+  const authPath = `backups/${fp}/auth.txt`;
+  const old = await readAsset(env, authPath);
+  if (old && old.text.trim() !== auth) return json({ error: 'not yours' }, 403);
+  if (!old) await writeAsset(env, authPath, auth);
+  const path = `backups/${fp}/${d}.bin`;
+  const sha = await assetSha(env, path);
+  // built by hand: the body is already base64, so no big JSON work (the free plan has little CPU time)
+  const payload = '{"message":"backup ' + d + ' [skip ci]","branch":"feedback-assets","content":"' + body + '"' + (sha ? ',"sha":"' + sha + '"' : '') + '}';
+  await gh(env, `/contents/${path}`, { method: 'PUT', body: payload });
+  // keep the newest 14
+  const list = await gh(env, `/contents/backups/${fp}?ref=feedback-assets`);
+  if (list.ok) {
+    const files = ((await list.json()) as { name: string; sha: string }[]).filter((f) => /^\d{4}-\d\d-\d\d\.bin$/.test(f.name)).sort((a, b) => b.name.localeCompare(a.name));
+    for (const f of files.slice(14)) await gh(env, `/contents/backups/${fp}/${f.name}`, { method: 'DELETE', body: JSON.stringify({ message: 'old backup [skip ci]', sha: f.sha, branch: 'feedback-assets' }) });
+  }
+  return json({ ok: true });
+}
+async function listBackups(url: URL, env: Env) {
+  const fp = url.searchParams.get('fp') || ''; if (!/^[0-9a-f]{12}$/.test(fp) || !env.GITHUB_TOKEN) return json({ error: 'bad request' }, 400);
+  const r = await gh(env, `/contents/backups/${fp}?ref=feedback-assets`);
+  if (!r.ok) return json({ dates: [] });
+  const files = (await r.json()) as { name: string; size: number }[];
+  return json({ dates: files.filter((f) => /\.bin$/.test(f.name)).map((f) => ({ d: f.name.slice(0, 10), size: f.size })).sort((a, b) => b.d.localeCompare(a.d)) });
+}
+async function backupFile(url: URL, env: Env) {
+  const fp = url.searchParams.get('fp') || '', d = url.searchParams.get('d') || '';
+  if (!/^[0-9a-f]{12}$/.test(fp) || !/^\d{4}-\d\d-\d\d$/.test(d) || !env.GITHUB_TOKEN) return json({ error: 'bad request' }, 400);
+  const r = await gh(env, `/contents/backups/${fp}/${d}.bin?ref=feedback-assets`, { headers: { accept: 'application/vnd.github.raw' } });
+  if (!r.ok) return json({ error: 'missing' }, 404);
+  return new Response(r.body, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } });
+}
+
 async function status(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const ns = (url.searchParams.get('n') || '').split(',').map(Number).filter((n) => n > 0).slice(0, 30);
@@ -179,6 +226,9 @@ export default {
         const name = 'k:' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))); // the key itself never leaves the request
         return await env.SYNC.get(env.SYNC.idFromName(name)).fetch(req);
       }
+      if (url.pathname === '/api/backup' && req.method === 'PUT') return await putBackup(req, url, env);
+      if (url.pathname === '/api/backup' && req.method === 'GET') return await listBackups(url, env);
+      if (url.pathname === '/api/backup/file' && req.method === 'GET') return await backupFile(url, env);
       if (url.pathname === '/api/store' && req.method === 'PUT') return await putStore(req, env);
       if (url.pathname === '/api/store' && req.method === 'GET') return await getStore(url, env);
       if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);

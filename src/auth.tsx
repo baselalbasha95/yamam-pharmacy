@@ -1,4 +1,7 @@
-import { RestoreOnline } from './components/RestoreOnline';
+import Dexie from 'dexie';
+import { createPortal } from 'react-dom';
+import { Modal } from './components/ui';
+import { getSite, siteLogin, type SiteUser } from './site';
 import { onSyncState, saveConfig, syncNow, type SyncState } from './sync';
 // Users, PIN login and role permissions.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -58,6 +61,49 @@ const Ctx = createContext<AuthCtx | null>(null);
 export const useAuth = () => { const c = useContext(Ctx); if (!c) throw new Error('AuthProvider missing'); return c; };
 
 /** A device joining through a link waits here until the pharmacy's users arrive from the cloud. */
+/** Sign in to the site's pharmacy from a new device: pick your name, type your PIN (checked by the cloud). */
+function CloudLogin({ users, onDone, wipe }: { users: SiteUser[]; onDone: (id: string) => void; wipe?: () => Promise<void> }) {
+  const { L, s } = useSettings();
+  const [sel, setSel] = useState<SiteUser | null>(users.length === 1 ? users[0] : null);
+  const [pin, setPin] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  async function go() {
+    if (!sel || pin.length < 4) return;
+    setBusy(true); setErr('');
+    const r = await siteLogin(sel.id, pin, wipe).catch(() => ({ ok: false, error: 'net' } as { ok: boolean; error?: string; wait?: number }));
+    setBusy(false);
+    if (r.ok) { onDone(sel.id); return; }
+    setPin('');
+    setErr(r.error === 'locked' ? L(`محاولات غلط كتير. جرّبي بعد ${r.wait || 15} دقيقة.`, `Too many wrong tries. Try again in ${r.wait || 15} min.`) : r.error === 'wrong' ? L('الرمز غلط', 'Wrong PIN') : L('ما قدرنا نوصل. تأكدي من النت.', 'Could not connect. Check the internet.'));
+  }
+  return (
+    <div className="col" style={{ gap: 14 }} data-tour="cloud-login">
+      <h1 style={{ margin: 0 }}>{s.pharmacyName}</h1>
+      <p className="muted" style={{ margin: 0 }}>{L('هالصيدلية شغّالة على أجهزة تانية. اختاري اسمك واكتبي رمزك، وبتنزل كل البيانات على هالجهاز.', 'This pharmacy runs on other devices. Pick your name and enter your PIN to bring everything to this device.')}</p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{users.map((u) => <button key={u.id} className={'btn' + (sel?.id === u.id ? ' pri' : '')} onClick={() => { setSel(u); setErr(''); }}>{u.name} <span className="small muted">· {roleLabel(u.role as Role, L)}</span></button>)}</div>
+      {sel && <label className="field"><span>{L('رمز الدخول (PIN)', 'PIN')}</span><input className="in" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))} onKeyDown={(e) => e.key === 'Enter' && go()} autoFocus /></label>}
+      {err && <div className="alert r">{err}</div>}
+      <button className="btn pri" disabled={!sel || pin.length < 4 || busy} onClick={go}>{busy ? <span className="spin" /> : L('دخول', 'Sign in')}</button>
+    </div>
+  );
+}
+/** Settings: a device with its own data signs in to the site's pharmacy (its local data is replaced). */
+export function CloudLoginModal({ onClose }: { onClose: () => void }) {
+  const { L } = useSettings();
+  const [site, setSite] = useState<Awaited<ReturnType<typeof getSite>> | undefined>(undefined);
+  useEffect(() => { void getSite().then(setSite); }, []);
+  return createPortal(
+    <Modal title={L('صيدلية الموقع', 'The site\'s pharmacy')} onClose={onClose}>
+      {site === undefined ? <span className="spin" /> : !site?.claimed ? <div className="small">{L('ما في صيدلية بالموقع لسا.', 'No pharmacy on the site yet.')}</div> :
+        <><div className="alert a small">{L('بعد الدخول، بيانات هالجهاز بتنمسح وبتنزل بيانات صيدلية الموقع.', 'After signing in, this device\'s data is replaced with the site\'s pharmacy.')}</div>
+          <CloudLogin users={site.users} wipe={wipeLocalForJoin} onDone={(id) => { try { sessionStorage.setItem('uid', id); } catch { /* */ } location.reload(); }} /></>}
+    </Modal>, document.body);
+}
+async function wipeLocalForJoin() {
+  const keep = (await db.settings.bulkGet(['devicePrefix', 'lang'])).filter(Boolean) as { key: string; value: unknown }[];
+  db.close(); await Dexie.delete('pharmacy'); await db.open();
+  await db.settings.bulkPut(keep);
+}
+
 function Joining() {
   const { L } = useSettings();
   const [st, setSt] = useState<SyncState>({ status: 'syncing' });
@@ -76,6 +122,10 @@ function Joining() {
 export function AuthGate({ children }: { children: ReactNode }) {
   const users = useLiveQuery(() => db.users.toArray(), []);
   const joining = useLiveQuery(async () => (await db.settings.get('joining'))?.value === true, []);
+  // a new device on a site that already has a pharmacy signs in to it (no links, no codes)
+  const [site, setSite] = useState<Awaited<ReturnType<typeof getSite>> | undefined>(undefined);
+  const empty = users !== undefined && !users.some((u) => u.active);
+  useEffect(() => { if (empty && site === undefined) void getSite().then(setSite); }, [empty, site]);
   useEffect(() => { if (joining && users?.some((u) => u.active)) void db.settings.delete('joining'); }, [joining, users]);
   const [userId, setUserId] = useState<string | null>(() => { try { return sessionStorage.getItem('uid'); } catch { return null; } });
   const { s } = useSettings();
@@ -97,6 +147,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (!users || joining === undefined) return null;
   if (!users.some((u) => u.active) && joining) return <Joining />;
+  if (!users.some((u) => u.active) && site === undefined) return <Shell><span className="spin" /></Shell>;
+  if (!users.some((u) => u.active) && site?.claimed) return <Shell><CloudLogin users={site.users} onDone={login} /></Shell>;
   if (!users.some((u) => u.active)) return <FirstOwner onDone={login} />;
   if (!user) return <LockScreen users={users.filter((u) => u.active)} onLogin={login} />;
   const can = (p: Perm) => MATRIX[user.role].includes(p);
@@ -109,7 +161,7 @@ function Shell({ children }: { children: ReactNode }) {
 
 function FirstOwner({ onDone }: { onDone: (id: string) => void }) {
   const { L, s } = useSettings();
-  const [name, setName] = useState(''); const [pin, setPinV] = useState(''); const [pin2, setPin2] = useState(''); const [err, setErr] = useState(''); const [sample, setSample] = useState(DEMO); const [restore, setRestore] = useState(false);
+  const [name, setName] = useState(''); const [pin, setPinV] = useState(''); const [pin2, setPin2] = useState(''); const [err, setErr] = useState(''); const [sample, setSample] = useState(DEMO);
   async function go() {
     if (!name.trim()) return setErr(L('اكتب اسمك', 'Enter your name'));
     if (!/^\d{4,8}$/.test(pin)) return setErr(L('الرمز لازم يكون من ٤ لـ ٨ أرقام', 'PIN must be 4–8 digits'));
@@ -126,8 +178,6 @@ function FirstOwner({ onDone }: { onDone: (id: string) => void }) {
       <label className="check"><input type="checkbox" checked={sample} onChange={(e) => setSample(e.target.checked)} />{L('عبّي بيانات تجريبية لأجرّب التطبيق', 'Fill in sample data to try the app')}</label>
       {err && <div className="alert r">{err}</div>}
       <button className="btn pri" onClick={go}>{L('ابدأ', 'Start')}</button>
-      <button className="btn ghost sm" onClick={() => setRestore(true)}>{L('عندي رمز استرجاع، رجّعلي بياناتي', 'I have a recovery code, bring my data back')}</button>
-      {restore && <RestoreOnline onClose={() => setRestore(false)} />}
       <InstallButton banner />
       <p className="small muted" style={{ margin: 0 }}>{L('إذا عندك صيدلية شغّالة على جهاز تاني: فعّل المزامنة من هون بعد الدخول، وبتنزل كل البيانات والمستخدمين.', 'Already running on another device? After this, turn on sync in Settings and everything (users too) will download.')}</p>
     </Shell>

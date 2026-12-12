@@ -5,6 +5,8 @@
 //                            public key (orderCrypto.ts) → GitHub issue labelled "order". This Worker never sees the content.
 // /api/orders          GET   ?to=<key fingerprint>&since=<ISO> → that pharmacy's encrypted orders; only the app with the private key can read them
 // /api/orders/file     GET   ?path=orders/<id>.bin → an encrypted prescription photo
+// /api/orders/state   POST  { fp, token, id, state } the pharmacy marks an order received / ready / done / unavailable (label st-<state>);
+//                            token = the store token (its hash is in stores/<fp>.json).   GET ?ids=a,b → { states: { a: 'ready', … } } for the customer page
 // /api/store          PUT   the customer page card, published by the pharmacy app itself (storePublish.ts) → stores/<fp>.json on the
 //                            feedback-assets branch. The first publish sets the owner (hash of a secret token); later ones must match it.
 // /api/store          GET   ?p=<fp> → that pharmacy's card; without p → the pharmacy that published last (stores/latest.txt)
@@ -195,6 +197,32 @@ async function backupFile(url: URL, env: Env) {
   return new Response(r.body, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } });
 }
 
+const ORDER_STATES = ['received', 'ready', 'done', 'unavailable'];
+async function setOrderState(req: Request, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  const b = await req.json() as { fp: string; token: string; id: string; state: string };
+  if (!/^[0-9a-f]{12}$/.test(b?.fp || '') || !/^[\w-]{20,80}$/.test(b.token || '') || !/^[\w-]{6,40}$/.test(b.id || '') || !ORDER_STATES.includes(b.state)) return json({ error: 'bad request' }, 400);
+  const store = await readAsset(env, `stores/${b.fp}.json`);
+  const auth = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.token)));
+  if (!store || (JSON.parse(store.text) as { _auth?: string })._auth !== auth) return json({ error: 'not yours' }, 403);
+  const list = await (await gh(env, '/issues?labels=order&state=all&per_page=100&sort=created&direction=desc')).json() as { number: number; body: string; labels: { name: string }[] }[];
+  const is = list.find((i) => (i.body || '').includes(`<!-- to:${b.fp} id:${b.id}`));
+  if (!is) return json({ error: 'missing' }, 404);
+  for (const l of is.labels.filter((l) => l.name.startsWith('st-') && l.name !== 'st-' + b.state)) await gh(env, `/issues/${is.number}/labels/${encodeURIComponent(l.name)}`, { method: 'DELETE' });
+  await gh(env, `/issues/${is.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: ['st-' + b.state] }) });
+  if (b.state === 'done' || b.state === 'unavailable') await gh(env, `/issues/${is.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
+  return json({ ok: true });
+}
+async function orderStates(url: URL, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  const ids = (url.searchParams.get('ids') || '').split(',').filter((x) => /^[\w-]{6,40}$/.test(x)).slice(0, 30);
+  if (!ids.length) return json({ states: {} });
+  const list = await (await gh(env, '/issues?labels=order&state=all&per_page=100&sort=created&direction=desc')).json() as { body: string; labels: { name: string }[] }[];
+  const states: Record<string, string> = {};
+  for (const i of list) { const m = / id:([\w-]+)/.exec(i.body || ''); if (m && ids.includes(m[1])) states[m[1]] = i.labels.find((l) => l.name.startsWith('st-'))?.name.slice(3) || 'sent'; }
+  return new Response(JSON.stringify({ states }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 async function status(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const ns = (url.searchParams.get('n') || '').split(',').map(Number).filter((n) => n > 0).slice(0, 30);
@@ -220,6 +248,14 @@ export default {
     try {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
       if (url.pathname === '/api/feedback/status' && req.method === 'GET') return await status(url, env);
+      if (url.pathname.startsWith('/api/site')) { // the site's pharmacy: claim by the first owner device, sign-in for new devices
+        const site = env.SYNC.get(env.SYNC.idFromName('site'));
+        if (url.pathname === '/api/site' && req.method === 'GET') return json(await site.siteInfo());
+        if (url.pathname === '/api/site/claim' && req.method === 'POST') { const key = await site.claim(req.headers.get('x-sync-key') || undefined); return key ? json({ key }) : json({ error: 'taken' }, 409); }
+        if (url.pathname === '/api/site/login' && req.method === 'POST') { const b = await req.json() as { userId: string; pin: string }; const r = await site.login(String(b.userId || ''), String(b.pin || '')); return json(r, r.key ? 200 : r.error === 'locked' ? 429 : 403); }
+        if (url.pathname === '/api/site/release' && req.method === 'POST') return json({ ok: await site.release(req.headers.get('x-sync-key') || '') });
+        return json({ error: 'not found' }, 404);
+      }
       if (url.pathname.startsWith('/api/collections/records/records')) {
         const key = req.headers.get('x-sync-key') || '';
         if (key.length < 16) return json({ message: 'A sync key of at least 16 characters is needed' }, 403);
@@ -231,6 +267,8 @@ export default {
       if (url.pathname === '/api/backup/file' && req.method === 'GET') return await backupFile(url, env);
       if (url.pathname === '/api/store' && req.method === 'PUT') return await putStore(req, env);
       if (url.pathname === '/api/store' && req.method === 'GET') return await getStore(url, env);
+      if (url.pathname === '/api/orders/state' && req.method === 'POST') return await setOrderState(req, env);
+      if (url.pathname === '/api/orders/state' && req.method === 'GET') return await orderStates(url, env);
       if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);
       if (url.pathname === '/api/orders' && req.method === 'GET') return await listOrders(url, env);
       if (url.pathname === '/api/orders/file' && req.method === 'GET') return await orderFile(url, env);

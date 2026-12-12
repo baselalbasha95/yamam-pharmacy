@@ -18,7 +18,8 @@ export class SyncDB extends DurableObject {
     super(ctx, env as never);
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, tbl TEXT NOT NULL, key TEXT NOT NULL, data TEXT, updatedAt INTEGER, deleted INTEGER DEFAULT 0, device TEXT, created TEXT, updated TEXT);
-      CREATE INDEX IF NOT EXISTS idx_updated ON records(updated, id);`);
+      CREATE INDEX IF NOT EXISTS idx_updated ON records(updated, id);
+      CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);`);
   }
   private now() { const t = Math.max(Date.now(), this.last); this.last = t; return stamp(t); }
 
@@ -59,6 +60,57 @@ export class SyncDB extends DurableObject {
       return json(out(this.sql.exec('SELECT * FROM records WHERE id = ?', b.id).toArray()[0] as unknown as Row));
     }
     return json({ message: 'Method not allowed' }, 405);
+  }
+
+  // ---------- the site's pharmacy (used on the instance named "site") ----------
+  private meta(k: string) { return (this.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0] as { v: string } | undefined)?.v; }
+  private setMeta(k: string, v: string | null) { if (v === null) this.sql.exec('DELETE FROM meta WHERE k = ?', k); else this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); }
+  private dataDb(key: string) { return (async () => { const env = this.env as unknown as { SYNC: DurableObjectNamespace<SyncDB> }; const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((x) => x.toString(16).padStart(2, '0')).join(''); return env.SYNC.get(env.SYNC.idFromName('k:' + h)); })(); }
+  /** Is there a pharmacy on this site yet, and who can sign in (names only). */
+  async siteInfo(): Promise<{ claimed: boolean; users: { id: string; name: string; role: string }[] }> {
+    const key = this.meta('siteKey'); if (!key) return { claimed: false, users: [] };
+    return { claimed: true, users: await (await this.dataDb(key)).activeUsers() };
+  }
+  /** The first owner device makes the site's pharmacy: gets the sync key once. */
+  /** `own`: a device already on cloud sync (v0.14 key) keeps its key, so nothing has to move. */
+  async claim(own?: string): Promise<string | null> {
+    if (this.meta('siteKey')) return null;
+    const a = crypto.getRandomValues(new Uint8Array(24));
+    const key = own && own.length >= 16 ? own : btoa(String.fromCharCode(...a)).replace(/[+/=]/g, (c) => ({ '+': 'x', '/': 'y', '=': '' })[c] as string);
+    this.setMeta('siteKey', key); return key;
+  }
+  async release(key: string) { if (this.meta('siteKey') === key) { this.setMeta('siteKey', null); return true; } return false; }
+  /** A new device signs in with a user and PIN; the sync key is given only if the PIN is right. 5 wrong tries lock that user
+   *  for 15 minutes, 30 wrong tries in an hour lock everyone (the site is public, PINs are short). */
+  async login(userId: string, pin: string): Promise<{ key?: string; error?: string; wait?: number }> {
+    const key = this.meta('siteKey'); if (!key) return { error: 'none' };
+    const now = Date.now();
+    const all = JSON.parse(this.meta('fails') || '[]') as number[]; const recent = all.filter((t) => now - t < 3600_000);
+    const mine = JSON.parse(this.meta('fails:' + userId) || '[]') as number[]; const mineRecent = mine.filter((t) => now - t < 900_000);
+    if (recent.length >= 30) return { error: 'locked', wait: Math.ceil((recent[0] + 3600_000 - now) / 60000) };
+    if (mineRecent.length >= 5) return { error: 'locked', wait: Math.ceil((mineRecent[0] + 900_000 - now) / 60000) };
+    if (!/^\d{4,8}$/.test(pin) || !(await (await this.dataDb(key)).pinOk(userId, pin))) {
+      this.setMeta('fails', JSON.stringify([...recent, now])); this.setMeta('fails:' + userId, JSON.stringify([...mineRecent, now]));
+      return { error: 'wrong' };
+    }
+    this.setMeta('fails:' + userId, null);
+    return { key };
+  }
+
+  // ---------- on a pharmacy's data instance ----------
+  async activeUsers() {
+    return (this.sql.exec("SELECT data FROM records WHERE tbl = 'users' AND deleted = 0").toArray() as { data: string }[])
+      .map((r) => JSON.parse(r.data) as { id: string; name: string; role: string; active?: boolean }).filter((u) => u.active !== false).map((u) => ({ id: u.id, name: u.name, role: u.role }));
+  }
+  async pinOk(userId: string, pin: string) {
+    const r = this.sql.exec("SELECT data FROM records WHERE tbl = 'users' AND key = ? AND deleted = 0", userId).toArray()[0] as { data: string } | undefined;
+    if (!r) return false;
+    const u = JSON.parse(r.data) as { salt: string; pinHash: string; active?: boolean };
+    if (u.active === false) return false;
+    // same as hashPin() in src/auth.tsx: 2000 rounds of SHA-256 over hex strings
+    let h = u.salt + ':' + pin; const enc = new TextEncoder();
+    for (let i = 0; i < 2000; i++) h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(h + u.salt)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return h === u.pinHash;
   }
 
   /** Everything, for the daily backup. */

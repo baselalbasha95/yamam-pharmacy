@@ -16,11 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
-  { id: '2026-12-12c', steps: [
-    { sel: '[data-tour="backup-online"]', route: 'settings', t: ['نسخة احتياطية أونلاين كل يوم', 'Daily online backup'], b: ['ما عاد لازم تتذكّري: كل يوم التطبيق بياخد نسخة مشفّرة من كل شي وبيحفظها أونلاين. كبسي "رمز الاسترجاع" وابعتيه لحالك واتساب واحفظيه، فيه بترجعي كل البيانات إذا ضاع التلفون.', 'Every day the app saves an encrypted copy online. Tap "Recovery code", send it to yourself and keep it: it brings everything back if the phone is lost.'] },
-  ] },
-  { id: '2026-12-12b', steps: [
-    { sel: '[data-tour="sync-cloud"]', route: 'settings', t: ['كل الأجهزة على نفس البيانات', 'All devices on the same data'], b: ['صار فيكي تحطي بيانات الصيدلية بالسحابة بكبسة، بدون كمبيوتر شغّال بالصيدلية ومجاناً. بعدين "رابط ربط جهاز تاني" بيخلّي التلفون والتابلت والكمبيوتر يشوفوا نفس البيع والمخزون والديون. وكل جهاز بيضل يشتغل بدون نت.', 'Put the pharmacy data in the cloud with one tap, free and with no pharmacy PC. Then "Link for another device" puts phone, tablet and computer on the same sales, stock and debts. Each device keeps working offline.'] },
+  { id: '2026-12-12d', steps: [
+    { t: ['كل الأجهزة صارت على نفس البيانات', 'All devices now share the same data'], b: ['بيانات الصيدلية صارت محفوظة بالسحابة لحالها، بدون ما تعملي شي. إذا فتحتي الموقع على تلفون أو تابلت أو كمبيوتر تاني، بيطلعلك اسمك: اكتبي رمزك وبتنزل كل البيانات عليه. البيع والمخزون والديون بيصيروا نفسهن على كل الأجهزة، وكل جهاز بيضل يشتغل إذا انقطع النت.', 'The pharmacy data is now kept in the cloud by itself. Open the site on another phone, tablet or computer, pick your name, type your PIN and everything comes down. Sales, stock and debts match on every device, and each keeps working offline.'] },
+    { sel: '[data-tour="sync-cloud"]', route: 'settings', t: ['المزامنة', 'Sync'], b: ['هون بتشوفي إنها شغّالة. ما في روابط ولا رموز لازم تحفظيها.', 'See here that it is on. No links or codes to keep.'] },
   ] },
   { id: '2026-12-12a', steps: [
     { sel: '.tabs button:nth-child(2)', route: 'suppliers', t: ['ترجيع وتبديل من الفاتورة', 'Return or exchange from an invoice'], b: ['متل ما طلبتي: بـ "فواتير الشراء" اكبسي على أي فاتورة، بتشوفي شو كان فيها بالزبط وقديش باقي من كل دوا. اختاري كل الفاتورة أو بعض الأدوية، وكبسي "ترجيع" أو "تبديل".', 'As you asked: open any purchase invoice to see exactly what was on it and what is left, then return or exchange all or some of it.'] },

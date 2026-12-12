@@ -23,7 +23,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { PAGE_TOURS } from './pageTours';
 import { startOrderSync } from './orders';
 import { startStorePublish } from './storePublish';
-import { startCloudBackup } from './cloudBackup';
+import { autoCloud } from './site';
 import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 
@@ -49,7 +49,7 @@ export default function App() {
   const [news, setNews] = useState<NewsStep[] | null>(null);
   const [pageTour, setPageTour] = useState(false);
   const sRef = useRef(s); sRef.current = s;
-  useEffect(() => { startFeedbackSync(); startOrderSync(); startStorePublish(() => sRef.current); startCloudBackup(); }, []);
+  useEffect(() => { startFeedbackSync(); startOrderSync(); startStorePublish(() => sRef.current); void autoCloud(); }, []);
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone).toArray(), []) || [];
   useEffect(() => {
     (async () => {

@@ -6,6 +6,7 @@ import { SettingsProvider } from './settings';
 import Dexie from 'dexie';
 import { db } from './db';
 import { installHooks, startSync, readJoinLink, saveConfig } from './sync';
+import { getSite } from './site';
 import { DEMO, demoResetIfNeeded } from './demo';
 import { loadSample } from './seed';
 import { AuthGate } from './auth';
@@ -45,7 +46,7 @@ if (storeCard) {
     }
     history.replaceState(null, '', location.pathname + location.search);
   }
-  if (DEMO && (await db.items.count()) === 0 && !(await db.settings.get('sampleLoaded'))) { await loadSample(); await db.settings.put({ key: 'sampleLoaded', value: true }); }
+  if (DEMO && (await db.items.count()) === 0 && !(await db.settings.get('sampleLoaded')) && !(await getSite(3000))?.claimed) { await loadSample(); await db.settings.put({ key: 'sampleLoaded', value: true }); }
   createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SettingsProvider><AuthGate><App /></AuthGate></SettingsProvider>

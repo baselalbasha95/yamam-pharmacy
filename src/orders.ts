@@ -5,7 +5,8 @@
 import { db, type Prescription } from './db';
 import { fingerprint, newKeyPair, open, type WebOrder } from './orderCrypto';
 
-type Key = { pub: string; priv: JsonWebKey };
+type Key = { pub: string; priv: JsonWebKey; token?: string };
+export type WebState = 'received' | 'ready' | 'done' | 'unavailable';
 const canCrypt = () => typeof crypto !== 'undefined' && !!crypto.subtle; // missing on plain http
 
 /** The pharmacy's public key (made once, then shared through sync). Empty when this device cannot do the crypto. */
@@ -50,12 +51,32 @@ export async function syncOrders(): Promise<number> {
         id, at: o.at || Date.parse(it.at), patient: o.name, phone: o.phone, source: 'online', image, status: 'open',
         notes: o.note || undefined, lines: o.lines.map((l) => ({ name: l.name, qty: l.qty, itemId: l.id && items0.some((x) => x.id === l.id) ? l.id : undefined })),
       };
-      await db.prescriptions.put(p); added++;
+      await db.prescriptions.put({ ...p, webState: 'received' }); added++;
     }
     if (newest && newest !== since) await db.settings.put({ key: 'ordersSince', value: newest });
+    // tell customers how their orders are doing: dispensed → done; anything not sent yet → send
+    const web = (await db.prescriptions.toArray()).filter((p) => p.source === 'online');
+    for (const p of web) {
+      if (p.status === 'dispensed' && p.webState !== 'done' && p.webState !== 'unavailable') await db.prescriptions.update(p.id, { webState: 'done' });
+    }
+    for (const p of (await db.prescriptions.toArray()).filter((p) => p.source === 'online' && p.webState && p.webState !== p.webStateSent)) await pushState(k, fp, p.id, p.webState!);
     if (added) void notifyOrders(added);
     return added;
   } catch { return 0; } finally { running = false; }
+}
+
+async function pushState(k: Key, fp: string, pid: string, state: WebState) {
+  if (!k.token) return; // the token comes with the first store publish
+  try {
+    const r = await fetch('./api/orders/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fp, token: k.token, id: pid.replace(/^web-/, ''), state }) });
+    if (r.ok || r.status === 404) await db.prescriptions.update(pid, { webStateSent: state });
+  } catch { /* retried next round */ }
+}
+/** The pharmacy changes an online order's state (the customer sees it on the customer page). */
+export async function setWebState(pid: string, state: WebState) {
+  await db.prescriptions.update(pid, { webState: state });
+  const k = (await db.shared.get('orderKey'))?.value as Key | undefined;
+  if (k?.pub && canCrypt()) await pushState(k, await fingerprint(k.pub), pid, state);
 }
 
 async function notifyOrders(n: number) {

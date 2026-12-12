@@ -1,3 +1,4 @@
+import { getConfig } from './sync';
 // The customer page publishes itself: the app builds the page card (info, photos, catalogue with price and stock,
 // the pharmacy's public order key) and sends it to the site's Worker, which keeps it as stores/<key fingerprint>.json.
 // The page at /store (or store?p=<fingerprint>) reads it, so nobody downloads or uploads store.json any more.
@@ -30,10 +31,9 @@ async function ownerKey(): Promise<Key | null> {
 }
 
 /** Short public link of this pharmacy's page, or '' before it is published / when there is no Worker. */
+/** One customer link per site (Basel): /store always shows the site's pharmacy. (Pharmacy PC server: store.html reads store.json next to it.) */
 export async function storeUrl(): Promise<string> {
-  const k = (await db.shared.get('orderKey'))?.value as Key | undefined;
-  if (!k?.pub || !crypto.subtle) return '';
-  return new URL('store?p=' + await fingerprint(k.pub), location.href.split('#')[0]).href;
+  return new URL('store', location.href.split('#')[0]).href;
 }
 
 let online = true; let busy = false;
@@ -49,13 +49,13 @@ export async function publishStore(d: AppSettings, force = false): Promise<Publi
     if (body.length > 2_500_000) { card.products = card.products?.map((p) => (p.pic && p.pic.length > 8000 ? { ...p, pic: undefined, ai: undefined } : p)); body = JSON.stringify(card); }
     if (body.length > 2_900_000) { card.products = card.products?.map((p) => ({ ...p, pic: undefined, ai: undefined })); body = JSON.stringify(card); }
     const sum = toB64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body.replace(/"updated":"[^"]*"/, '')))));
-    const last = (await db.settings.get('storePublished'))?.value as { sum: string; at: number } | undefined;
+    const last = (await db.settings.get('storePublished2'))?.value as { sum: string; at: number } | undefined;
     if (!force && last?.sum === sum) return { ok: true, at: last.at };
-    const r = await fetch('./api/store', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-app': 'yamam' }, body: JSON.stringify({ fp: await fingerprint(k.pub), pub: k.pub, token: k.token, card }) });
+    const r = await fetch('./api/store', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-app': 'yamam', 'x-sync-key': (await getConfig()).key || '' }, body: JSON.stringify({ fp: await fingerprint(k.pub), pub: k.pub, token: k.token, card }) });
     if (r.status === 404 || r.status === 405) { online = false; return { ok: false, error: 'no server' }; }
     if (!r.ok) return { ok: false, error: (await r.json().catch(() => ({ error: String(r.status) })) as { error: string }).error };
     const at = Date.now();
-    await db.settings.put({ key: 'storePublished', value: { sum, at } });
+    await db.settings.put({ key: 'storePublished2', value: { sum, at } });
     return { ok: true, at };
   } catch (e) { return { ok: false, error: (e as Error).message }; } finally { busy = false; }
 }

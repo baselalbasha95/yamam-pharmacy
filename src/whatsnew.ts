@@ -16,6 +16,13 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-12k', steps: [
+    { sel: '[data-tour="settings-users"]', route: 'settings', t: ['نوافذ الإضافة صارت تطلع صح', 'Windows open in the right place'], b: ['"+ موظف" وكل نوافذ الإضافة صارت تطلع فوق كل شي بنص الشاشة، على التابلت كمان. وجولة صفحة الزبائن صارت تأشّر على الزر الصح، وصفحة الزبائن بتتحدّث لحالها متل التطبيق.', '"+ Staff" and every add window now open on top, on tablets too. The customer page tour points at the right buttons, and the customer page updates itself.'] },
+  ] },
+  { id: '2026-12-12j', steps: [
+    { sel: '[data-tour="settings-store"]', route: 'settings', t: ['رابط واحد للزبائن', 'One link for customers'], b: ['صفحة الزبائن إلها رابط واحد بس: عنوان الموقع وبآخرو /store، ودايماً بتعرض صيدليتك. ما في شي تاخديه من حساب معيّن.', 'The customer page has one link (the site address + /store) and always shows your pharmacy.'] },
+    { sel: '[data-tour="sync-cloud"]', route: 'settings', topic: 'settings.sync' },
+  ] },
   { id: '2026-12-12i', steps: [
     { route: 'home', topic: 'update' },
     { sel: '[data-tour="settings-docs"]', route: 'settings', topic: 'docs' },

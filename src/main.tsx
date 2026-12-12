@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import App from './App';
+import { autoCloud } from './site';
 import { SettingsProvider } from './settings';
 import Dexie from 'dexie';
 import { db } from './db';
@@ -47,6 +48,8 @@ if (storeCard) {
     history.replaceState(null, '', location.pathname + location.search);
   }
   if (DEMO && (await db.items.count()) === 0 && !(await db.settings.get('sampleLoaded')) && !(await getSite(3000))?.claimed) { await loadSample(); await db.settings.put({ key: 'sampleLoaded', value: true }); }
+  // one pharmacy per site: a separate (test) device is cleared before its lock screen shows (never waits long offline)
+  await Promise.race([autoCloud().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
   createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SettingsProvider><AuthGate><App /></AuthGate></SettingsProvider>

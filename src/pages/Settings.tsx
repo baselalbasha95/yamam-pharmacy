@@ -5,7 +5,6 @@ import { db, exportAll, importAll, wipeData, audit, type Role, type User } from 
 import { useAuth, createUser, setPin, roleLabel } from '../auth';
 import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, cloudUrl, type SyncConfig, type SyncState } from '../sync';
 import { siteCapable, releaseSite } from '../site';
-import { CloudLoginModal } from '../auth';
 import { Modal , payLabel } from '../components/ui';
 import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
@@ -256,7 +255,7 @@ function Users() {
   const users = useLiveQuery(() => db.users.orderBy('name').toArray(), []) || [];
   const [edit, setEdit] = useState<User | 'new' | null>(null);
   return (
-    <section className="card col">
+    <section className="card col" data-tour="settings-users">
       <div className="spread"><h2>{L('الموظفين والصلاحيات', 'Staff & permissions')}<Help id="settings.users" /></h2><button className="btn sm" onClick={() => setEdit('new')}><Icon n="plus" />{L('موظف', 'Staff')}</button></div>
       <table className="tbl"><tbody>{users.map((u) => (
         <tr key={u.id} className="click" onClick={() => setEdit(u)}><td><b>{u.name}</b>{u.id === me.id && <span className="small muted"> ({L('أنت', 'you')})</span>}</td><td>{roleLabel(u.role, L)}</td><td>{!u.active && <span className="pill r">{L('موقوف', 'Disabled')}</span>}</td></tr>))}</tbody></table>
@@ -303,8 +302,6 @@ function SyncSection() {
   const [c, setC] = useState<SyncConfig | null>(null);
   const [st, setSt] = useState<SyncState>({ status: 'off' });
   const [msg, setMsg] = useState(''); const [prefix, setPrefix] = useState('');
-  const [login, setLogin] = useState(false);
-  const other = useLiveQuery(async () => (await db.settings.get('cloudOther'))?.value === true, []);
   useEffect(() => { getConfig().then(setC); db.settings.get('devicePrefix').then((r) => setPrefix((r?.value as string) || '')); return onSyncState(setSt); }, []);
   if (!c) return null;
   const set = (p: Partial<SyncConfig>) => setC({ ...c, ...p });
@@ -314,16 +311,14 @@ function SyncSection() {
   const canCloud = siteCapable();
   return (
     <section className="card col"><h2>{L('المزامنة بين الأجهزة', 'Sync between devices')}<Help id="settings.sync" /></h2>
-      {canCloud && <div className={'alert col ' + (other ? 'a' : 'g')} style={{ gap: 8 }} data-tour="sync-cloud">
-        <b>{isCloud ? L('المزامنة السحابية شغّالة لحالها ✓', 'Cloud sync is on by itself ✓') : other ? L('هالجهاز مش مربوط بصيدلية الموقع', 'This device is not linked to the site\'s pharmacy') : L('المزامنة السحابية', 'Cloud sync')}</b>
-        <span className="small">{isCloud ? L('كل جهاز بيفتح الموقع وبيدخل باسمو ورمزو بيشوف نفس البيانات. كل جهاز بيضل يشتغل بدون نت، وبيزامن لما يرجع.', 'Every device that opens the site and signs in sees the same data, and keeps working offline.') : other ? L('الموقع فيه صيدلية تانية. إذا بدك هالجهاز يشتغل عليها، ادخلي باسمك ورمزك فيها (بيانات هالجهاز بتنمسح).', 'The site already has another pharmacy. To work on it, sign in with your name and PIN there (this device\'s data is replaced).') : L('بتشتغل لحالها أول ما يكون في نت.', 'Starts by itself when online.')}</span>
+      {canCloud && <div className="alert col g" style={{ gap: 8 }} data-tour="sync-cloud">
+        <b>{isCloud ? L('المزامنة السحابية شغّالة لحالها ✓', 'Cloud sync is on by itself ✓') : L('المزامنة السحابية', 'Cloud sync')}</b>
+        <span className="small">{isCloud ? L('كل جهاز بيفتح الموقع وبيدخل باسمو ورمزو بيشوف نفس البيانات. كل جهاز بيضل يشتغل بدون نت، وبيزامن لما يرجع.', 'Every device that opens the site and signs in sees the same data, and keeps working offline.') : L('بتشتغل لحالها أول ما يكون في نت.', 'Starts by itself when online.')}</span>
         <div className="row" style={{ gap: 8 }}>
           {isCloud && <button className="btn" onClick={() => syncNow()}>{L('زامن هلق', 'Sync now')}</button>}
-          {other && <button className="btn pri" onClick={() => setLogin(true)}>{L('ادخلي على صيدلية الموقع', 'Sign in to the site\'s pharmacy')}</button>}
           {isCloud && <button className="btn ghost sm" onClick={async () => { if (confirm(L('هالجهاز بيوقف مزامنة، والموقع بيصير فاضي لأول جهاز بيعمل مالك. البيانات اللي بالسحابة بتضل محفوظة. بس استعمليها إذا الجهاز الغلط صار هو الصيدلية. متأكدة؟', 'This device stops syncing and the site becomes free for the next owner device. Cloud data stays stored. Only for when the wrong device became the pharmacy. Continue?'))) { await releaseSite(); location.reload(); } }}>{L('فكّي هالجهاز عن السحابة', 'Unlink this device from the cloud')}</button>}
         </div>
       </div>}
-      {login && <CloudLoginModal onClose={() => setLogin(false)} />}
       <details open={!canCloud || (!!c.url && !isCloud)}><summary className="small">{L('أو سيرفر على كمبيوتر الصيدلية (PocketBase)', 'Or a server on the pharmacy PC (PocketBase)')}</summary>
       <div className="small muted" style={{ lineHeight: 1.8 }}>{L('شغّل برنامج المزامنة (PocketBase) على كمبيوتر الصيدلية، وحط عنوانه ومفتاحه هون على كل جهاز. الأجهزة بتتبادل البيانات كل شوي، وكل جهاز بيضل يشتغل لحالو إذا انقطع الاتصال، وبيزامن لما يرجع.', 'Run the sync server (PocketBase) on the pharmacy PC and enter its address and key here on every device. Devices exchange data every few seconds; each keeps working on its own when the connection drops and catches up later.')}</div>
       <div className="form">

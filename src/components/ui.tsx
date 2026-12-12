@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, type ReactNode } from 'react';
 import { useSettings } from '../settings';
 
@@ -8,14 +9,17 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // portal to <body>: a card with a transform (reveal/tilt effects) would trap position:fixed inside it
+  // (Basel's tablet: "new employee" opened at the bottom of the staff card, under the sync section)
+  return createPortal(
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <div className="spread"><h2>{title}</h2><button className="btn ghost sm" onClick={onClose} aria-label={L('إغلاق', 'Close')}><Icon n="x" /></button></div>
         {children}
         {footer && <div className="row modal-foot" style={{ justifyContent: 'flex-end' }}>{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

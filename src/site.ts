@@ -2,6 +2,7 @@
 // - the first device that has an owner "claims" the site and gets the sync key (stored in its sync config);
 // - any other device signs in with a user name + PIN, checked by the cloud (worker/syncdb.ts login, with lockout),
 //   and receives the same key, then downloads everything.
+import Dexie from 'dexie';
 import { db } from './db';
 import { cloudUrl, getConfig, saveConfig, syncNow } from './sync';
 
@@ -32,14 +33,24 @@ export async function autoCloud() {
   if (!(await db.users.count())) return;                     // the sign-in screen handles new devices
   const site = await getSite(); if (!site) return;
   if (onCloud) {                                             // already syncing: claim the site with the same key if it is free
-    if (!site.claimed) await fetch('./api/site/claim', { method: 'POST', headers: { 'x-sync-key': c.key } });
+    if (!site.claimed) { await fetch('./api/site/claim', { method: 'POST', headers: { 'x-sync-key': c.key } }); return; }
+    const r = await fetch('./api/site/mine', { method: 'POST', headers: { 'x-sync-key': c.key } }).then((x) => x.json()).catch(() => null) as { mine?: boolean } | null;
+    if (!r || r.mine !== false) return;                      // ours (or could not tell: change nothing)
+  } else if (!site.claimed) {
+    const r = await fetch('./api/site/claim', { method: 'POST' });
+    if (r.ok) { await useKey(((await r.json()) as { key: string }).key); syncNow(); return; }
     return;
   }
-  if (!site.claimed) {
-    const r = await fetch('./api/site/claim', { method: 'POST' });
-    if (r.ok) { await useKey(((await r.json()) as { key: string }).key); await db.settings.delete('cloudOther'); syncNow(); return; }
-  }
-  await db.settings.put({ key: 'cloudOther', value: true }); // this device has its own data, the site belongs to another pharmacy
+  // Basel: one pharmacy per site. A device with its own separate data (an old test) is cleared, and then signs in
+  // with an account the owner made (the cloud sign-in screen). Its data never reaches the site's pharmacy.
+  await wipeThisDevice(); location.reload();
+}
+
+/** Clear this device's pharmacy data and settings (keeps only the device code and language). */
+export async function wipeThisDevice() {
+  const keep = (await db.settings.bulkGet(['devicePrefix', 'lang'])).filter(Boolean) as { key: string; value: unknown }[];
+  db.close(); await Dexie.delete('pharmacy'); await db.open();
+  await db.settings.bulkPut(keep);
 }
 
 /** Sign a device in to the site's pharmacy. Returns '' on success or an error code. */
@@ -50,7 +61,6 @@ export async function siteLogin(userId: string, pin: string, wipe?: () => Promis
   if (!j.key) return { ok: false, error: j.error || String(r.status), wait: j.wait };
   if (wipe) await wipe(); // before the key is saved, so nothing of this device's old data is pushed
   await db.settings.bulkPut([{ key: 'sampleLoaded', value: true }, { key: 'joining', value: true }]);
-  await db.settings.delete('cloudOther');
   await useKey(j.key); syncNow();
   return { ok: true };
 }

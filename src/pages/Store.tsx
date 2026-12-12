@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flyToCart } from '../fx';
 import type { StoreInfo } from '../settings';
@@ -66,9 +67,9 @@ function MyOrders({ L, name }: { L: (a: string, e: string) => string; name: stri
 }
 
 // A short first-visit tour of the customer page (no app, no sign-in: remembered in localStorage). The "?" button replays it.
-type TStep = { sel: string; t: [string, string]; b: [string, string] };
+type TStep = { sel: string; center?: boolean; t: [string, string]; b: [string, string] };
 const STORE_TOUR: TStep[] = [
-  { sel: '.store-hero, .hero3d, .store-bar', t: ['أهلاً فيك 👋', 'Welcome 👋'], b: ['من هون فيك تشوف الأدوية الموجودة عنا وأسعارها، وتطلب، وتبعتلنا وصفتك، بدون ما تنزل تطبيق.', 'Here you can see our medicines and prices, order and send us your prescription, with no app to install.'] },
+  { sel: 'body', center: true, t: ['أهلاً فيك 👋', 'Welcome 👋'], b: ['من هون فيك تشوف الأدوية الموجودة عنا وأسعارها، وتطلب، وتبعتلنا وصفتك، بدون ما تنزل تطبيق.', 'Here you can see our medicines and prices, order and send us your prescription, with no app to install.'] },
   { sel: '[data-tour="store-install"]', t: ['ثبّت التطبيق', 'Install the app'], b: ['كبسة وحدة بتحط أيقونة الصيدلية على شاشة تلفونك، وبتفتح متل التطبيق.', 'One tap puts the pharmacy icon on your phone; it opens like an app.'] },
   { sel: '.store-search', t: ['دوّر على دوا', 'Search'], b: ['اكتب اسم الدوا أو المادة الفعالة، وبيطلعلك إذا متوفر وسعرو.', 'Type a medicine or active ingredient to see if it is in stock and its price.'] },
   { sel: '[data-tour="store-ask"]', t: ['اسأل الصيدلية', 'Ask the pharmacy'], b: ['اكتب سؤالك متل ما بتحكي: "عندكن أوغمنتين؟" أو "شي بديل عن بانادول؟"، وبيجاوبك إذا موجود وسعرو والبدائل، وفيك تضيفو للسلة.', 'Ask in your own words, e.g. "Do you have Augmentin?". You get availability, price and alternatives, and can add to the basket.'] },
@@ -79,7 +80,7 @@ const STORE_TOUR: TStep[] = [
   { sel: '[data-tour="store-myorders"]', t: ['طلباتي', 'My orders'], b: ['هون بتشوف شو صار بطلبك: وصل، جاهز، أو مش متوفر. ولما يجهز بيجيك إشعار إذا سمحتلنا.', 'See what happened to your order: received, ready or not available. You get a notification when it is ready if you allow it.'] },
   { sel: '[data-tour="store-reason"]', t: ['رد الصيدلية', 'The pharmacy\'s answer'], b: ['إذا في دوا ما انعطى، هون بتلاقي السبب من الصيدلية (بس إنت بتشوفو).', 'If something was refused, the reason shows here (only you can read it).'] },
   { sel: '[data-tour="store-help"]', t: ['شرح الصفحة', 'Help'], b: ['زر "؟" بيعيدلك هالشرح أي وقت.', 'The "?" button replays this guide any time.'] },
-  { sel: '.store-actions', t: ['تواصل معنا', 'Contact us'], b: ['اتصال، واتساب، والموقع عالخريطة.', 'Call, WhatsApp and directions.'] },
+  { sel: '.store-actions', t: ['تواصل معنا', 'Contact us'], b: ['من هون بتتصل أو بتحكي واتساب أو بتشوف الموقع عالخريطة (إذا الصيدلية حاطتهن)، وبتشارك الصفحة مع غيرك.', 'Call, WhatsApp or directions (if the pharmacy added them), and share this page.'] },
 ];
 function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone: () => void }) {
   const steps = useMemo(() => STORE_TOUR.filter((x) => { const el = document.querySelector(x.sel) as HTMLElement | null; return !!el && el.getClientRects().length > 0; }), []);
@@ -88,6 +89,7 @@ function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone:
   useEffect(() => {
     if (!st) { onDone(); return; }
     const el = document.querySelector(st.sel) as HTMLElement;
+    if (st.center) { scrollTo({ top: 0 }); setR(new DOMRect(0, 0, innerWidth, innerHeight)); return; }
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     const t = setTimeout(() => setR(el.getBoundingClientRect()), 350);
     const f = () => setR(el.getBoundingClientRect()); addEventListener('resize', f); addEventListener('scroll', f, true);
@@ -96,7 +98,9 @@ function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone:
   if (!st || !r) return null;
   const big = r.height > innerHeight * 0.5;
   const below = !big && r.bottom + 220 < innerHeight;
-  return (
+  // portal to <body>: the page wrapper has a transform, which made position:fixed relative to it, so on wide screens
+  // the highlight and the card landed beside the real button (Basel's tablet)
+  return createPortal(
     <div className="tour" role="dialog" aria-label={L(...st.t)}>
       <div className="tour-hole" style={big ? { inset: 'auto', width: 0, height: 0 } : { top: r.top - 6, left: r.left - 6, width: r.width + 12, height: r.height + 12 }} />
       <div className="tour-card card col" style={{ gap: 8, insetInline: 12, maxWidth: 420, marginInline: 'auto', ...(big ? { top: '30%' } : below ? { top: r.bottom + 14 } : { bottom: innerHeight - r.top + 14 }) }}>
@@ -104,7 +108,8 @@ function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone:
         <div className="spread"><button className="btn ghost sm" onClick={onDone}>{L('تخطّى', 'Skip')}</button><span className="small muted num">{i + 1}/{steps.length}</span>
           <button className="btn pri sm" onClick={() => (i + 1 < steps.length ? setI(i + 1) : onDone())}>{i + 1 < steps.length ? L('التالي', 'Next') : L('تمام', 'Done')}</button></div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -491,7 +496,7 @@ export default function Store({ card }: { card: StoreCard }) {
   };
 
   return (
-    <div className="store">
+    <div className="store" data-busy={cartOpen || rxOpen ? 1 : 0}>
       <div className="store-bar">
         <span className="store-bar-logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg></span>
         {hasShop ? <input className="store-search" type="search" placeholder={L('دوّر على دوا…', 'Search medicines…')} value={search} onChange={(e) => { setSearch(e.target.value); if (e.target.value) document.querySelector('.shop')?.scrollIntoView({ block: 'start' }); }} aria-label={L('بحث', 'Search')} /> : <b className="store-bar-name">{card.name}</b>}

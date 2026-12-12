@@ -148,8 +148,10 @@ with sync_playwright() as p:
     t1 = c.locator('[data-tour="store-ask"]').inner_text()
     check('ask the pharmacy: AI answer with an item to add', 'FAKEAI' in t1 and c.locator('[data-tour="store-ask"] button:has-text("ضيف")').count() >= 1, t1[:200])
     name = SELL[0].split(' ')[0]
-    c.locator('[data-tour="store-ask"] input').fill('LOCAL ' + name); c.locator('[data-tour="store-ask"] button').first.click(); c.wait_for_timeout(2500)
-    t2 = c.locator('[data-tour="store-ask"]').inner_text()
+    c.locator('[data-tour="store-ask"] input').fill('LOCAL ' + name); c.locator('[data-tour="store-ask"] button').first.click()
+    for _ in range(20):
+        c.wait_for_timeout(500); t2 = c.locator('[data-tour="store-ask"]').inner_text()
+        if name in t2: break
     check('ask the pharmacy: local answer when AI is off', 'FAKEAI' not in t2 and name in t2, t2[:200])
     c.locator('.shop-add:not([disabled])').first.click(); c.wait_for_timeout(400); c.locator('#cart').click(); c.wait_for_timeout(700)
     sh = c.locator('.sheet.on'); sh.locator('input').nth(0).fill('سامر'); sh.locator('input').nth(1).fill('0944123456')
@@ -249,6 +251,14 @@ with sync_playwright() as p:
     b.locator('.bottom .nav').last.click(); b.wait_for_timeout(600)
     check('phone "More" shows the groups', b.locator('.modal .more-tile').count() >= 5 and b.locator('.modal .nav-head').count() >= 3)
     b.keyboard.press('Escape')
+    # ---- 7d. v0.20.1: a separate (old test) device is cleared and must sign in with an account of the site's pharmacy
+    e = page(390, 844, True); e.goto(B); e.wait_for_timeout(4000)
+    e.evaluate('''async () => { const r = indexedDB.open('pharmacy'); await new Promise(x => r.onsuccess = x); const d = r.result;
+      await new Promise(x => { const t = d.transaction('users', 'readwrite'); t.objectStore('users').put({ id: 'test-basel', name: 'باسل', role: 'owner', pinHash: 'x', salt: 'y', active: true, createdAt: Date.now(), updatedAt: Date.now() }); t.oncomplete = x; }); }''')
+    e.reload(); e.wait_for_timeout(9000)
+    check('separate test device is cleared and shows the sign-in with the pharmacy\'s staff', len(e.evaluate(READ, 'users')) == 0 and e.locator('[data-tour="cloud-login"]').count() == 1 and 'باسل' not in e.locator('body').inner_text(), (len(e.evaluate(READ, 'users')), e.locator('body').inner_text()[:120]))
+    bad_pub = e.evaluate("fetch('./api/store', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-app': 'yamam', 'x-sync-key': 'not-the-site-key-123456' }, body: '{}' }).then(r => r.status)")
+    check('only the site pharmacy can publish the customer page', bad_pub == 403, bad_pub)
     # ---- 8. lockout
     d = page(390, 844, True); d.goto(B); d.wait_for_timeout(4000)
     for _ in range(6):

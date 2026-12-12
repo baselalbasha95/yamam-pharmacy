@@ -132,6 +132,8 @@ async function writeAsset(env: Env, path: string, text: string, sha?: string) {
 
 async function putStore(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  // one customer page per site (Basel): only devices of the site's pharmacy (holding its sync key) may publish it
+  if (!(await env.SYNC.get(env.SYNC.idFromName('site')).isKey(req.headers.get('x-sync-key') || ''))) return json({ error: 'not the site pharmacy' }, 403);
   if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
   const text = await req.text(); if (text.length > 3_200_000) return json({ error: 'too big' }, 413);
   const b = JSON.parse(text) as { fp: string; pub: string; token: string; card: Record<string, unknown> };
@@ -314,6 +316,7 @@ export default {
         if (url.pathname === '/api/site' && req.method === 'GET') return json(await site.siteInfo());
         if (url.pathname === '/api/site/claim' && req.method === 'POST') { const key = await site.claim(req.headers.get('x-sync-key') || undefined); return key ? json({ key }) : json({ error: 'taken' }, 409); }
         if (url.pathname === '/api/site/login' && req.method === 'POST') { const b = await req.json() as { userId: string; pin: string }; const r = await site.login(String(b.userId || ''), String(b.pin || '')); return json(r, r.key ? 200 : r.error === 'locked' ? 429 : 403); }
+        if (url.pathname === '/api/site/mine' && req.method === 'POST') return json({ mine: await site.isKey(req.headers.get('x-sync-key') || '') });
         if (url.pathname === '/api/site/release' && req.method === 'POST') return json({ ok: await site.release(req.headers.get('x-sync-key') || '') });
         return json({ error: 'not found' }, 404);
       }

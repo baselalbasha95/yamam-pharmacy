@@ -1,6 +1,3 @@
-import Dexie from 'dexie';
-import { createPortal } from 'react-dom';
-import { Modal } from './components/ui';
 import { getSite, siteLogin, type SiteUser } from './site';
 import { onSyncState, saveConfig, syncNow, type SyncState } from './sync';
 // Users, PIN login and role permissions.
@@ -86,24 +83,6 @@ function CloudLogin({ users, onDone, wipe }: { users: SiteUser[]; onDone: (id: s
     </div>
   );
 }
-/** Settings: a device with its own data signs in to the site's pharmacy (its local data is replaced). */
-export function CloudLoginModal({ onClose }: { onClose: () => void }) {
-  const { L } = useSettings();
-  const [site, setSite] = useState<Awaited<ReturnType<typeof getSite>> | undefined>(undefined);
-  useEffect(() => { void getSite().then(setSite); }, []);
-  return createPortal(
-    <Modal title={L('صيدلية الموقع', 'The site\'s pharmacy')} onClose={onClose}>
-      {site === undefined ? <span className="spin" /> : !site?.claimed ? <div className="small">{L('ما في صيدلية بالموقع لسا.', 'No pharmacy on the site yet.')}</div> :
-        <><div className="alert a small">{L('بعد الدخول، بيانات هالجهاز بتنمسح وبتنزل بيانات صيدلية الموقع.', 'After signing in, this device\'s data is replaced with the site\'s pharmacy.')}</div>
-          <CloudLogin users={site.users} wipe={wipeLocalForJoin} onDone={(id) => { try { sessionStorage.setItem('uid', id); } catch { /* */ } location.reload(); }} /></>}
-    </Modal>, document.body);
-}
-async function wipeLocalForJoin() {
-  const keep = (await db.settings.bulkGet(['devicePrefix', 'lang'])).filter(Boolean) as { key: string; value: unknown }[];
-  db.close(); await Dexie.delete('pharmacy'); await db.open();
-  await db.settings.bulkPut(keep);
-}
-
 function Joining() {
   const { L } = useSettings();
   const [st, setSt] = useState<SyncState>({ status: 'syncing' });

@@ -23,8 +23,8 @@ export function markBusy<T>(p: Promise<T>): Promise<T> { busy++; return p.finall
 /** Nothing would be lost by reloading now: no window or tour open, nothing typed anywhere, the invoice empty, nothing loading or uploading. */
 function nothingInHand() {
   if (busy > 0) return false;
-  if (document.querySelector('.modal, .tour, .sheet.on, .callbar, .aipanel, .spin')) return false;
-  for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.main input:not([type=checkbox]):not([type=radio]):not([type=file]), .main textarea'))
+  if (document.querySelector('.modal, .tour, .sheet.on, .callbar, .aipanel, .spin, [data-busy="1"]')) return false; // data-busy: the customer page's basket/prescription panel
+  for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(':is(.main, .store) input:not([type=checkbox]):not([type=radio]):not([type=file]), :is(.main, .store) textarea'))
     if (el.value && el.value !== el.defaultValue) return false; // something typed and not saved yet
   if (document.querySelector('[data-cart-lines]:not([data-cart-lines="0"])')) return false;
   return true;

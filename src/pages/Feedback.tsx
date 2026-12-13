@@ -10,7 +10,7 @@ import { Help } from '../components/Help';
 import { fmtDate, fmtTime, imageToDataURL } from '../util';
 import { aiChat } from '../ai';
 import { waNumber } from './Customers';
-import { sendNote, lastSendError } from '../feedbackRemote';
+import { sendNote, lastSendError, deleteNote } from '../feedbackRemote';
 import { captureView } from '../screenshot';
 import { createPortal } from 'react-dom';
 
@@ -53,6 +53,7 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
   const { L } = useSettings();
   const [text, setText] = useState(''); const [image, setImage] = useState<string>(); const [saved, setSaved] = useState(false);
   const [sent, setSent] = useState<'' | 'sending' | 'ok' | 'later'>('');
+  const [micReset, setMicReset] = useState(0);
   const [shooting, setShooting] = useState(route !== 'feedback');
   // take a picture of the page she is on, exactly where she scrolled, as soon as the window opens
   useEffect(() => { if (route === 'feedback') return; let on = true; captureView().then((img) => { if (on && img) setImage((cur) => cur ?? img); }).finally(() => on && setShooting(false)); return () => { on = false; }; }, [route]);
@@ -60,6 +61,7 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
     if (!text.trim() && !image) return;
     try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission(); } catch { /* not supported */ }
     const f: Feedback = { id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route, kind: 'note', text: text.trim(), image, status: 'new' };
+    setMicReset((n) => n + 1); // stop the microphone so it does not write the sent text back
     await db.feedback.add(f);
     setSaved(true); setText(''); setImage(undefined); setSent('sending');
     const u = await db.users.get(f.userId || '');
@@ -71,7 +73,7 @@ export function NoteModal({ route, onClose, onList }: { route: string; onClose: 
       <Field label={L('شو صار، أو شو بدك نغيّر أو نضيف؟ احكي متل ما بدك، والذكاء الاصطناعي بيفهم إذا مشكلة أو اقتراح.', 'What happened, or what should we change or add? Write it any way; the AI works out if it is a problem or an idea.')}>
         <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
           <textarea className="in" rows={4} value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} />
-          <MicButton current={text} onText={(t) => { setText(t); setSaved(false); }} />
+          <MicButton current={text} reset={micReset} onText={(t) => { setText(t); setSaved(false); }} />
         </div>
       </Field>
       <div className="row">
@@ -93,7 +95,7 @@ export default function FeedbackPage() {
   const [st, setSt] = useState<'' | 'open' | 'working' | 'review' | 'done'>('');
   const [phone, setPhone] = useState(s.feedbackPhone);
   const [summary, setSummary] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
-  const [add, setAdd] = useState(false);
+  const [add, setAdd] = useState(false); const [report, setReport] = useState(false);
   const stateOf = (f: Feedback) => (f.remoteState === 'done' || f.remoteState === 'review' || f.remoteState === 'working' ? f.remoteState : 'open');
   const sentAll = all.filter((f) => f.status === 'sent');
   const list = all.filter((f) => f.status === show && (show !== 'sent' || !st || stateOf(f) === st));
@@ -130,6 +132,7 @@ export default function FeedbackPage() {
     <>
       <div className="head"><h1>{L('ملاحظات التجربة', 'Test notes')}<Help id="feedback" /></h1><button className="btn pri" onClick={() => setAdd(true)}><Icon n="plus" />{L('ملاحظة', 'Note')}</button></div>
       <div className="tabs"><button className={'tab' + (show === 'new' ? ' on' : '')} onClick={() => setShow('new')}>{L('جديدة', 'New')} (<span className="num">{all.filter((f) => f.status === 'new').length}</span>)</button><button className={'tab' + (show === 'sent' ? ' on' : '')} onClick={() => setShow('sent')}>{L('انبعتت', 'Sent')} (<span className="num">{sentAll.length}</span>)</button></div>
+      {show === 'sent' && sentAll.length > 0 && <div className="row"><button className="btn sm" data-tour="fb-report" onClick={() => setReport(true)}><Icon n="file" />{L('تقرير الملاحظات', 'Notes report')}</button></div>}
       {show === 'sent' && sentAll.length > 0 && <div className="chips" data-tour="fb-states">{([['', L('الكل', 'All')], ['open', L('وصلت', 'Delivered')], ['working', L('عم ينشغل عليها', 'In progress')], ['review', L('عند باسل', 'With Basel')], ['done', L('انعملت ✓', 'Done ✓')]] as const).map(([k, t]) => <button key={k} className={'chip' + (st === k ? ' on' : '')} onClick={() => setSt(k)}>{t} <span className="num">{k ? sentAll.filter((f) => stateOf(f) === k).length : sentAll.length}</span></button>)}</div>}
       <div className="card col">
         {list.map((f) => (
@@ -141,7 +144,7 @@ export default function FeedbackPage() {
               {f.text && <div style={{ whiteSpace: 'pre-wrap' }}>{f.text}</div>}
               {f.image && <ZoomImg src={f.image} style={{ maxHeight: 160, maxWidth: '100%', borderRadius: 8, alignSelf: 'flex-start' }} />}
             </div>
-            <button className="btn sm ghost danger" onClick={() => db.feedback.delete(f.id)}>{L('حذف', 'Delete')}</button>
+            <button className="btn sm ghost danger" onClick={() => { if (!f.issue || confirm(L('حذف الملاحظة؟ إذا كانت وصلت للمطوّر، بتتسكّر عندو كمان.', 'Delete the note? If it reached the developer, it is closed there too.'))) void deleteNote(f); }}>{L('حذف', 'Delete')}</button>
           </div>))}
         {!list.length && <Empty>{show === 'new' ? L('ما في ملاحظات جديدة. اكبسي الزر الأخضر الصغير بأي صفحة لتكتبي ملاحظة.', 'No new notes. Tap the small green button on any page to write one.') : L('ما انبعت شي لسا', 'Nothing sent yet')}</Empty>}
       </div>
@@ -156,6 +159,35 @@ export default function FeedbackPage() {
         {msg && <div className="small">{msg}</div>}
       </div>}
       {add && <NoteModal route="feedback" onClose={() => setAdd(false)} onList={() => setAdd(false)} />}
+      {report && <NotesReport notes={sentAll} who={who} stateOf={stateOf} onClose={() => setReport(false)} />}
     </>
+  );
+}
+
+/** Report of the sent notes: what was done (with the reply that says where to find it), what is with Basel, what is waiting. */
+function NotesReport({ notes, who, stateOf, onClose }: { notes: Feedback[]; who: (id?: string) => string; stateOf: (f: Feedback) => 'open' | 'working' | 'review' | 'done'; onClose: () => void }) {
+  const { L, s } = useSettings();
+  const [copied, setCopied] = useState(false);
+  const groups = ([['done', L('انعملت ✓', 'Done ✓')], ['review', L('عند باسل للمراجعة', 'With Basel for review')], ['working', L('عم ينشغل عليها', 'In progress')], ['open', L('وصلت وناطرة', 'Delivered, waiting')]] as const)
+    .map(([k, t]) => ({ k, t, list: notes.filter((f) => stateOf(f) === k) })).filter((g) => g.list.length);
+  const short = (t: string) => (t.length > 140 ? t.slice(0, 140) + '…' : t);
+  const text = `${L('تقرير ملاحظات التجربة', 'Test notes report')} · ${s.pharmacyName}\n` + groups.map((g) => `\n${g.t} (${g.list.length})\n` + g.list.map((f) => `• #${f.issue ?? ''} ${short(f.text || L('(صورة)', '(picture)'))} (${who(f.userId) || ''} ${fmtDate(f.at)})${f.reply ? `\n  ↳ ${f.reply.replace(/\n+/g, ' ')}` : ''}`).join('\n')).join('\n');
+  async function copy() { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* not allowed */ } }
+  return (
+    <Modal title={L('تقرير الملاحظات', 'Notes report')} onClose={onClose} footer={<>
+      <button className="btn" onClick={copy}>{copied ? L('انتسخ ✓', 'Copied ✓') : L('انسخ', 'Copy')}</button>
+      <a className="btn" href={`https://wa.me/${waNumber(s.feedbackPhone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><Icon n="whatsapp" />{L('واتساب', 'WhatsApp')}</a>
+      <button className="btn pri" onClick={onClose}>{L('تم', 'Done')}</button></>}>
+      <div className="small muted">{L('كل ملاحظة انبعتت وشو صار فيها. الرد تحت كل وحدة انعملت بيقول وين تلاقي التعديل بالتطبيق.', 'Every sent note and what happened to it. The reply under each done note says where to find the change in the app.')}</div>
+      {groups.map((g) => <div key={g.k} className="col" style={{ gap: 6 }}>
+        <h3>{g.t} (<span className="num">{g.list.length}</span>)</h3>
+        {g.list.map((f) => <div key={f.id} className="card col" style={{ gap: 4 }}>
+          <div className="row small muted" style={{ gap: 6 }}><span className="pill">{pageName(f.route, L)}</span>{f.issue && <span className="num">#{f.issue}</span>}<span>{who(f.userId)}</span><span className="num">{fmtDate(f.at)}</span></div>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{short(f.text || L('(صورة)', '(picture)'))}</div>
+          {f.reply && <div className="small" style={{ color: 'var(--green)', whiteSpace: 'pre-wrap' }}>{f.reply}</div>}
+        </div>)}
+      </div>)}
+      {!groups.length && <Empty>{L('ما انبعت شي لسا', 'Nothing sent yet')}</Empty>}
+    </Modal>
   );
 }

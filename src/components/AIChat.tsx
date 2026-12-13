@@ -171,7 +171,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
   const { can } = useAuth();
   const call = useCall();
   const mode: Mode = can('ai.data') ? 'data' : 'clinical'; void initialMode; // one assistant; what it may see depends on the user's role
-  const [text, setText] = useState(''); const [img, setImg] = useState<string>();
+  const [text, setText] = useState(''); const [img, setImg] = useState<string>(); const [micReset, setMicReset] = useState(0);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const msgs = useLiveQuery(() => db.chats.where('thread').equals(THREAD).sortBy('at'), []) || [];
@@ -185,7 +185,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
 
   async function send(q = text) {
     if (!q.trim() && !img) return;
-    setErr(''); setText(''); setBusy(true); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    setErr(''); setText(''); setMicReset((n) => n + 1); setBusy(true); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50);
     try { const m = await askAI(mode, q, s, L, { image: img }); setImg(undefined); if (m.actions?.some((a) => a.type === 'add_to_cart' && a.status === 'done')) { onSell?.(); if (location.hash !== '#pos') go('pos'); } } catch (e) { setErr((e as Error).message); }
     setBusy(false); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   }
@@ -210,7 +210,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
         {img && <div className="row"><img src={img} alt="" style={{ height: 60, borderRadius: 8 }} /><button className="btn sm ghost" onClick={() => setImg(undefined)}>{L('شيل الصورة', 'Remove image')}</button></div>}
         <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
           <label className="btn" aria-label={L('أرفق صورة', 'Attach image')}><Icon n="camera" /><input type="file" accept="image/*" hidden onChange={async (e) => e.target.files?.[0] && setImg(await imageToDataURL(e.target.files[0]))} /></label>
-          <MicButton current={text} onText={setText} />
+          <MicButton current={text} reset={micReset} onText={setText} />
           <textarea className="in" rows={1} style={{ minHeight: 44 }} placeholder={L('اكتب سؤالك…', 'Type your question…')} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} aria-label={L('السؤال', 'Question')} />
           <button className="btn pri" onClick={() => send()} disabled={busy} aria-label={L('إرسال', 'Send')}><Icon n="send" /></button>
         </div>
@@ -284,12 +284,14 @@ function CallBar({ info, onClose }: { info: CallInfo; onClose: () => void }) {
   const lis = useRef<Listening | null>(null); const talk = useRef<{ cancel: () => void } | null>(null);
   const voiceOk = canSpeak() && hasVoiceFor(s.lang);
 
+  /** Voice call: wait this long after she stops talking before answering, so a short breath mid-sentence does not cut her off. */
+  const CALL_PAUSE_MS = 2200;
   async function loop() {
     let quiet = 0;
     while (alive.current) {
       if (paused.current) { setSt('paused'); return; }
       setSt('listening'); setHeard('');
-      const l = listen({ lang: s.lang, ai: s.ai, onInterim: setHeard });
+      const l = listen({ lang: s.lang, ai: s.ai, onInterim: setHeard, pauseMs: CALL_PAUSE_MS });
       lis.current = l;
       let q = '';
       try { q = await l.done; } catch (e) { setErr((e as Error).message); setSt('error'); return; }

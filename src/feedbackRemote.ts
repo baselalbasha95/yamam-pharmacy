@@ -2,6 +2,7 @@
 // and fetches back their status, so the tester sees "done, refresh the page".
 // Works only on the hosted site (the Worker answers /api/feedback); elsewhere notes stay local and WhatsApp still works.
 import { db, type Feedback } from './db';
+import { getConfig, cloudUrl } from './sync';
 
 const BUILD = (import.meta.env.VITE_BUILD_ID as string) || '';
 let online = true; // set false when the endpoint is missing (e.g. pharmacy PC server)
@@ -32,16 +33,57 @@ export async function sendNote(f: Feedback, who: { name?: string; role?: string 
   } catch (e) { lastSendError = (e as Error).message; await db.feedback.update(f.id, { remote: 'failed' }); return false; }
 }
 
+/** The site's sync key: only the site's own devices may list or close notes. */
+async function siteKey() {
+  const c = await getConfig();
+  return c.url && c.url === cloudUrl() && c.key.length >= 16 ? c.key : '';
+}
+
+/** Delete a note: one that reached the developer is closed on GitHub first (marked "deleted"), then removed here. */
+export async function deleteNote(f: Feedback) {
+  if (!f.issue) { await db.feedback.delete(f.id); return; }
+  await db.feedback.update(f.id, { status: 'deleted' });
+  void closeDeleted();
+}
+async function closeDeleted() {
+  const key = await siteKey(); if (!key || !online || !navigator.onLine) return;
+  for (const f of await db.feedback.where('status').equals('deleted').toArray()) {
+    try {
+      const r = await fetch('./api/feedback/close', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-key': key }, cache: 'no-store', body: JSON.stringify({ n: f.issue }) });
+      if (r.ok) await db.feedback.delete(f.id); else break;
+    } catch { break; }
+  }
+}
+
+/** Notes sent before this device joined (or from devices that were cleared) come back from the developer's list. */
+async function importOld() {
+  const key = await siteKey(); if (!key) return;
+  try {
+    const r = await fetch('./api/feedback/list', { headers: { 'x-sync-key': key }, cache: 'no-store' });
+    if (!r.ok) return;
+    const { items } = await r.json() as { items: { n: number; id: string; at: number; page: string; kind: Feedback['kind']; text: string; user: string; device: string; state: Feedback['remoteState']; reply: string }[] };
+    const have = new Set((await db.feedback.toArray()).flatMap((f) => [f.id, 'n' + f.issue]));
+    const users = await db.users.toArray();
+    const add: Feedback[] = items.filter((it) => !have.has(it.id) && !have.has('n' + it.n)).map((it) => ({
+      id: it.id, at: it.at || Date.now(), route: it.page || 'home', kind: it.kind || 'note', text: it.text, device: it.device || undefined,
+      userId: users.find((u) => u.name === it.user)?.id, status: 'sent', issue: it.n, remote: 'sent', remoteState: it.state, reply: it.reply || undefined, seenDone: true,
+    }));
+    if (add.length) await db.feedback.bulkPut(add);
+  } catch { /* offline */ }
+}
+
 /** Retry notes that never reached the developer, then refresh the state of the ones that did. */
 export async function syncFeedback() {
   if (!online || !navigator.onLine) return;
+  await closeDeleted();
+  await importOld();
   const all = await db.feedback.toArray();
   const users = await db.users.toArray();
   for (const f of all.filter((x) => !x.issue && x.status === 'new')) {
     const u = users.find((x) => x.id === f.userId);
     if (!(await sendNote(f, { name: u?.name, role: u?.role }))) break;
   }
-  const open = all.filter((x) => x.issue && x.remoteState !== 'done');
+  const open = all.filter((x) => x.issue && x.remoteState !== 'done' && x.status !== 'deleted');
   if (!open.length) return;
   try {
     const r = await fetch(`./api/feedback/status?n=${open.map((x) => x.issue).join(',')}`, { cache: 'no-store' });

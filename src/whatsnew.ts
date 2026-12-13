@@ -16,6 +16,12 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-13b', steps: [
+    { sel: '[data-tour="pos-cart"]', route: 'pos', click: 'فاتورة جديدة', t: ['الفاتورة ما بتضيع', 'The invoice is kept'], b: ['إذا عم تجهّزي فاتورة ورحتي على صفحة تانية، بترجعي بتلاقيها متل ما هي (الأصناف والزبون والدفع)، لحد ما تكبسي "إتمام البيع".', 'Leave the sale page mid-invoice and it is still there when you come back, until you complete the sale.'] },
+    { sel: '[data-tour="pos-new-customer"]', route: 'pos', t: ['زبون جديد من الفاتورة', 'New customer from the invoice'], b: ['حطي صنف بالفاتورة، وجنب خانة "الزبون" اكبسي "جديد": اكتبي الاسم والرقم واحفظي، وبينختار لحالو.', 'Add an item, then tap "New" next to Customer: enter name and phone, save, and it is picked.'] },
+    { sel: '[data-tour="fb-report"]', route: 'feedback', click: 'انبعتت', t: ['تقرير الملاحظات', 'Notes report'], b: ['بالملاحظات › "انبعتت" › "تقرير الملاحظات": شو انعمل ووين تلاقيه، وشو عند باسل. والملاحظات القديمة صارت تبين هون، والحذف بيسكّر الملاحظة عند المطوّر كمان.', 'Notes › Sent › Notes report: what was done and where. Old notes now show here, and deleting closes the note for the developer too.'] },
+    { route: 'ai', t: ['المايك والمكالمة', 'Microphone and call'], b: ['لما تبعتي ملاحظة أو سؤال والمايك شغّال، بيوقف لحالو وبتفضى الخانة. وبالمكالمة الصوتية المساعد بيستنى لحتى تخلصي حكيك قبل ما يجاوب.', 'Sending a note or question stops the microphone and clears the box. In a voice call the assistant waits until you finish talking.'] },
+  ] },
   { id: '2026-12-13a', steps: [
     { sel: '[data-tour="pos-day"]', route: 'pos', click: 'الفواتير والمرتجعات', t: ['مبيعات كل يوم بالتفصيل', 'Each day\'s sales in detail'], b: ['من البيع › "الفواتير والمرتجعات": اختاري اليوم، وبيطلعلك عدد الفواتير ومجموع مبيع اليوم، وبكل فاتورة كل صنف انباع مع الكمية والسعر. اكبسي على الفاتورة لتشوفيها كاملة.', 'Sell › Invoices & returns: pick a day to see the invoice count and day total; each invoice lists every item with quantity and price.'] },
   ] },

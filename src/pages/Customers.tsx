@@ -42,7 +42,7 @@ export default function Customers() {
   );
 }
 
-function CustomerModal({ c, onClose }: { c: Customer | null; onClose: () => void }) {
+export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onClose: () => void; onSaved?: (id: string) => void }) {
   const { L, s, money } = useSettings();
   const [x, setX] = useState<Customer>(c || { id: uid(), name: '', balance: 0, createdAt: Date.now() });
   const [amt, setAmt] = useState(''); const [m, setM] = useState<PayMethod>('cash');
@@ -52,7 +52,7 @@ function CustomerModal({ c, onClose }: { c: Customer | null; onClose: () => void
   const { can } = useAuth();
   const set = (p: Partial<Customer>) => setX({ ...x, ...p });
   const balance = live?.balance ?? x.balance;
-  async function save() { if (!x.name.trim()) return; await db.customers.put({ ...x, balance, points: live?.points ?? x.points, refills: live?.refills ?? x.refills }); onClose(); }
+  async function save() { if (!x.name.trim()) return; await db.customers.put({ ...x, balance, points: live?.points ?? x.points, refills: live?.refills ?? x.refills }); onSaved?.(x.id); onClose(); }
   async function pay() { const a = Number(amt); if (!a || !c) return; await recordPayment({ customerId: c.id, amount: a, method: m === 'debt' ? 'cash' : m }); setAmt(''); }
   const reminder = encodeURIComponent(L(`مرحباً ${x.name}، تذكير لطيف من ${s.pharmacyName}: الرصيد المتبقي ${money(balance)}. شكراً لك.`, `Hello ${x.name}, a friendly reminder from ${s.pharmacyName}: your balance is ${money(balance)}. Thank you.`));
   return (

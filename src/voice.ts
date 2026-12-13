@@ -15,44 +15,49 @@ export interface Listening { done: Promise<string>; stop: () => void }
 
 /** Listen for one utterance. Resolves with the final text ('' if nothing was said). */
 /** `long`: dictation (notes, chat box): keeps listening through short pauses and stops after ~4 s of silence or when tapped.
- *  Without it (voice call): stops at the end of one sentence. */
-export function listen(opts: { lang: string; ai: AppSettings['ai']; onInterim?: (t: string) => void; onLevel?: (v: number) => void; maxMs?: number; long?: boolean }): Listening {
+ *  `pauseMs` (voice call): keeps listening until she has been quiet that long after speaking (waits up to 8 s for her to start).
+ *  Neither: stops at the end of one sentence. */
+export function listen(opts: { lang: string; ai: AppSettings['ai']; onInterim?: (t: string) => void; onLevel?: (v: number) => void; maxMs?: number; long?: boolean; pauseMs?: number }): Listening {
   if (SR) return listenBrowser(opts);
   if (canRecord() && opts.ai.provider === 'gemini') return listenRecord(opts);
   return { done: Promise.reject(new Error('Voice input is not supported on this browser')), stop: () => {} };
 }
 
-function listenBrowser({ lang, onInterim, long, maxMs = 180000 }: { lang: string; onInterim?: (t: string) => void; long?: boolean; maxMs?: number }): Listening {
-  const SILENCE = 4000; // dictation: how long a pause may be before we stop
-  let final = '', interim = '', user = false, last = Date.now(); const start = Date.now();
+function listenBrowser({ lang, onInterim, long, pauseMs, maxMs = 180000 }: { lang: string; onInterim?: (t: string) => void; long?: boolean; pauseMs?: number; maxMs?: number }): Listening {
+  const SILENCE = pauseMs || 4000; // how long a pause may be before we stop
+  const WAIT = pauseMs ? 8000 : SILENCE; // before she starts talking
+  const cont = !!long || !!pauseMs;
+  let final = '', interim = '', user = false, spoke = false, last = Date.now(); const start = Date.now();
+  const quietFor = () => (spoke ? Date.now() - last : Date.now() - start);
+  const limit = () => (spoke ? SILENCE : WAIT);
   let rec: any; let timer = 0;
   const text = () => (final + ' ' + interim).replace(/\s+/g, ' ').trim();
   const done = new Promise<string>((resolve, reject) => {
     const finish = () => { clearInterval(timer); resolve(text()); };
     const begin = () => {
       rec = new SR();
-      rec.lang = speechLang(lang); rec.interimResults = true; rec.continuous = !!long; rec.maxAlternatives = 1;
+      rec.lang = speechLang(lang); rec.interimResults = true; rec.continuous = cont; rec.maxAlternatives = 1;
       rec.onresult = (e: any) => {
-        interim = ''; last = Date.now();
+        interim = ''; last = Date.now(); spoke = true;
         for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += (final ? ' ' : '') + t.trim(); else interim += t; }
         onInterim?.(text());
       };
       rec.onerror = (e: any) => { if (e.error === 'no-speech' || e.error === 'aborted') return; clearInterval(timer); reject(new Error(e.error === 'not-allowed' ? 'Microphone permission denied' : 'Speech recognition error: ' + e.error)); };
       rec.onend = () => {
         // phones end the session at every pause even in continuous mode: start again unless she stopped or stayed quiet long enough
-        if (long && !user && Date.now() - last < SILENCE && Date.now() - start < maxMs) { if (interim) { final += (final ? ' ' : '') + interim.trim(); interim = ''; } try { begin(); return; } catch { /* fall through */ } }
+        if (cont && !user && quietFor() < limit() && Date.now() - start < maxMs) { if (interim) { final += (final ? ' ' : '') + interim.trim(); interim = ''; } try { begin(); return; } catch { /* fall through */ } }
         finish();
       };
       try { rec.start(); } catch { /* already started */ }
     };
     begin();
-    if (long) timer = window.setInterval(() => { if (Date.now() - last > SILENCE + 500 || Date.now() - start > maxMs) { user = true; try { rec.stop(); } catch { /* */ } } }, 500);
+    if (cont) timer = window.setInterval(() => { if (quietFor() > limit() + 500 || Date.now() - start > maxMs) { user = true; try { rec.stop(); } catch { /* */ } } }, 500);
   });
   return { done, stop: () => { user = true; try { rec.stop(); } catch { /* */ } } };
 }
 
-/** Fallback: record until ~1.4 s of silence after speech (or stop), then let Gemini transcribe it. */
-function listenRecord({ lang, ai, onLevel, long, maxMs = long ? 180000 : 30000 }: { lang: string; ai: AppSettings['ai']; onLevel?: (v: number) => void; maxMs?: number; long?: boolean }): Listening {
+/** Fallback: record until a pause after speech (1.4 s, or `pauseMs`, or 4 s for dictation) or stop, then let Gemini transcribe it. */
+function listenRecord({ lang, ai, onLevel, long, pauseMs, maxMs = long ? 180000 : 60000 }: { lang: string; ai: AppSettings['ai']; onLevel?: (v: number) => void; maxMs?: number; long?: boolean; pauseMs?: number }): Listening {
   let stopFn = () => {};
   const done = (async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -72,7 +77,7 @@ function listenRecord({ lang, ai, onLevel, long, maxMs = long ? 180000 : 30000 }
       let sum = 0; for (const v of buf) sum += ((v - 128) / 128) ** 2;
       const rms = Math.sqrt(sum / buf.length); onLevel?.(Math.min(1, rms * 6));
       if (rms > 0.04) { spoke = true; lastLoud = Date.now(); }
-      if ((spoke && Date.now() - lastLoud > (long ? 4000 : 1400)) || Date.now() - start > maxMs || (!spoke && Date.now() - start > 8000)) stopFn();
+      if ((spoke && Date.now() - lastLoud > (long ? 4000 : pauseMs || 1400)) || Date.now() - start > maxMs || (!spoke && Date.now() - start > 8000)) stopFn();
     }, 100);
     await stopped;
     clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); ctx.close();

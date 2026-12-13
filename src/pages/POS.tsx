@@ -15,9 +15,21 @@ import { BarcodeScanner } from '../components/Scanner';
 import { useAuth } from '../auth';
 import { RequestModal } from './Shortages';
 import { MicButton } from '../components/Voice';
-import { waNumber } from './Customers';
+import { waNumber, CustomerModal } from './Customers';
 
 interface Line { item: Item; qty: number; price: number }
+
+/** The invoice being prepared survives moving to another page (and an app reload) until it is sold or emptied. */
+const DRAFT = 'posDraft';
+interface Draft { cart: Line[]; customerId: string; discount: number; method: PayMethod; paidStr: string; ref: string; rxId?: string; insurerId: string; usePoints: boolean }
+function readDraft(): Draft | null { try { const v = sessionStorage.getItem(DRAFT); return v ? JSON.parse(v) as Draft : null; } catch { return null; } }
+function writeDraft(d: Draft) {
+  try {
+    if (!d.cart.length) { sessionStorage.removeItem(DRAFT); return; }
+    // pictures are not needed in the invoice: keep the stored draft small
+    sessionStorage.setItem(DRAFT, JSON.stringify({ ...d, cart: d.cart.map((l) => ({ ...l, item: { ...l.item, image: undefined, icon: undefined } })) }));
+  } catch { /* storage full or blocked: the invoice just is not kept */ }
+}
 
 /** Phones: while the cart's own pay button is on screen, hide the floating invoice bar (and feedback button) so they don't cover it. */
 function useCartInView(on: boolean) {
@@ -35,14 +47,16 @@ export default function POS() {
   const { param } = useNav();
   const [tab, setTab] = useState<'sell' | 'history'>('sell');
   const [q, setQ] = useState('');
-  const [cart, setCart] = useState<Line[]>([]);
+  const [draft] = useState(() => (param?.startsWith('rx:') ? null : readDraft()));
+  const [cart, setCart] = useState<Line[]>(draft?.cart || []);
   useCartInView(cart.length > 0);
-  const [discount, setDiscount] = useState(0);
-  const [customerId, setCustomerId] = useState('');
-  const [method, setMethod] = useState<PayMethod>('cash');
-  const [paidStr, setPaidStr] = useState('');
-  const [ref, setRef] = useState('');
-  const [rxId, setRxId] = useState<string | undefined>();
+  const [discount, setDiscount] = useState(draft?.discount || 0);
+  const [customerId, setCustomerId] = useState(draft?.customerId || '');
+  const [method, setMethod] = useState<PayMethod>(draft?.method || 'cash');
+  const [paidStr, setPaidStr] = useState(draft?.paidStr || '');
+  const [ref, setRef] = useState(draft?.ref || '');
+  const [rxId, setRxId] = useState<string | undefined>(draft?.rxId);
+  const [newCust, setNewCust] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [scan, setScan] = useState(false);
   const [check, setCheck] = useState<string | null>(null);
@@ -71,8 +85,17 @@ export default function POS() {
   const results = useMemo(() => (q ? items.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : items.slice(0, 12)), [q, items]);
   const offers = useLiveQuery(() => db.offers.toArray(), []) || [];
   const insurers = useLiveQuery(() => db.insurers.orderBy('name').toArray(), []) || [];
-  const [usePoints, setUsePoints] = useState(false);
-  const [insurerId, setInsurerId] = useState('');
+  const [usePoints, setUsePoints] = useState(draft?.usePoints || false);
+  const [insurerId, setInsurerId] = useState(draft?.insurerId || '');
+  // a kept invoice: take the current item details and price (they may have changed meanwhile), drop deleted items
+  useEffect(() => {
+    if (!draft?.cart.length) return;
+    db.items.bulkGet(draft.cart.map((l) => l.item.id)).then((got) => {
+      const fresh = new Map(got.filter((x): x is Item => !!x).map((x) => [x.id, x]));
+      setCart((c) => c.filter((l) => fresh.has(l.item.id)).map((l) => ({ ...l, item: fresh.get(l.item.id)!, price: fresh.get(l.item.id)!.price })));
+    });
+  }, [draft]);
+  useEffect(() => { writeDraft({ cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints }); }, [cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints]);
   const cust = customers.find((x) => x.id === customerId);
   const sub = cart.reduce((a, l) => a + l.qty * l.price, 0);
   const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, category: l.item.category })), offers, today());
@@ -190,7 +213,7 @@ export default function POS() {
               <div className="spread small muted"><span>{L('الدفع', 'Payment')}</span><Help id="pos.payment" /></div>
               {check && <div className={'alert small ' + (check === '…' ? 'g' : '')} style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{check === '…' ? <span className="spin" /> : check}</div>}
               <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                <Field label={L('الزبون', 'Customer')}><select className="in" value={customerId} onChange={(e) => setCustomerId(e.target.value)}><option value="">{L('زبون عابر', 'Walk-in')}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+                <Field label={L('الزبون', 'Customer')} wide><div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}><select className="in" value={customerId} onChange={(e) => setCustomerId(e.target.value)}><option value="">{L('زبون عابر', 'Walk-in')}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button type="button" className="btn sm" data-tour="pos-new-customer" onClick={() => setNewCust(true)} aria-label={L('زبون جديد', 'New customer')} title={L('زبون جديد', 'New customer')}><Icon n="plus" />{L('جديد', 'New')}</button></div></Field>
                 {can('discount') && <Field label={L('الخصم', 'Discount')}><input className="in" inputMode="decimal" value={discount || ''} onChange={(e) => setDiscount(Number(e.target.value) || 0)} /></Field>}
                 <Field label={L('طريقة الدفع', 'Payment')}><select className="in" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}>{PAY_METHODS.map((m) => <option key={m} value={m}>{payLabel(m, L)}</option>)}</select></Field>
                 {method !== 'debt' && <Field label={L('المدفوع', 'Paid')}><input className="in" inputMode="decimal" placeholder={String(due)} value={paidStr} onChange={(e) => setPaidStr(e.target.value)} /></Field>}
@@ -216,6 +239,7 @@ export default function POS() {
       {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(code) => { setScan(false); const it = items.find((i) => i.barcode === code); if (it) add(it); else setQ(code); }} />}
       {receipt && <Receipt sale={receipt} onClose={() => setReceipt(null)} />}
       {req && <RequestModal initialName={q} onClose={() => setReq(false)} />}
+      {newCust && <CustomerModal c={null} onClose={() => setNewCust(false)} onSaved={setCustomerId} />}
     </>
   );
 }

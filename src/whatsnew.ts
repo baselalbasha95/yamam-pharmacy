@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-13a', steps: [
+    { sel: '[data-tour="pos-day"]', route: 'pos', click: 'الفواتير والمرتجعات', t: ['مبيعات كل يوم بالتفصيل', 'Each day\'s sales in detail'], b: ['من البيع › "الفواتير والمرتجعات": اختاري اليوم، وبيطلعلك عدد الفواتير ومجموع مبيع اليوم، وبكل فاتورة كل صنف انباع مع الكمية والسعر. اكبسي على الفاتورة لتشوفيها كاملة.', 'Sell › Invoices & returns: pick a day to see the invoice count and day total; each invoice lists every item with quantity and price.'] },
+  ] },
   { id: '2026-12-12m', steps: [
     { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن أسهل عالتلفون', 'Customer page easier on phones'], b: ['الأدوية صارت بقائمة لحالها بتتمرّر جوّاتها، فالزبون بيوصل لـ"عنّا" والخدمات والتواصل بسرعة. وبطاقة "متوفّر" صارت أوضح بالوضع الغامق.', 'The catalogue scrolls inside its own box, so the rest of the page is quick to reach.'] },
     { sel: '[data-tour="settings-users"]', route: 'settings', t: ['إعدادات النظام للأدمن بس', 'System settings for the admin only'], b: ['إعدادات الذكاء الاصطناعي والمزامنة والسيرفر صارت تبين بس لحساب "أدمن" (باسل)، فالإعدادات عندك صارت أبسط.', 'AI, sync and server settings now show only to the admin account.'] },

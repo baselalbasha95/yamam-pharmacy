@@ -224,14 +224,16 @@ function History({ onShow }: { onShow: (s: Sale) => void }) {
   const { L } = useSettings();
   const [day, setDay] = useState(today());
   const sales = useLiveQuery(() => db.sales.where('at').between(startOfDay(day), startOfDay(addDays(day, 1))).reverse().toArray(), [day]) || [];
+  const live = sales.filter((x) => !x.returned);
   return (
     <div className="card col">
-      <div className="row"><Field label={L('اليوم', 'Day')}><input type="date" className="in" value={day} onChange={(e) => setDay(e.target.value)} /></Field></div>
+      <div className="row" data-tour="pos-day"><Field label={L('اليوم', 'Day')}><input type="date" className="in" value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+        {sales.length > 0 && <span className="small muted"><span className="num">{live.length}</span> {L('فاتورة', 'invoices')} · {L('مبيع اليوم', 'Day total')} <Money v={live.reduce((a, x) => a + x.total, 0)} /></span>}</div>
       <div className="scroll"><table className="tbl stack"><thead><tr><th>#</th><th>{L('الوقت', 'Time')}</th><th>{L('الأصناف', 'Items')}</th><th>{L('المجموع', 'Total')}</th><th>{L('الدفع', 'Payment')}</th><th></th></tr></thead>
         <tbody>{sales.map((x) => (
           <tr key={x.id} className="click" onClick={() => onShow(x)}>
             <td data-l="#"><span className="num">{x.no}</span></td><td data-l={L('الوقت', 'Time')}><span className="num">{fmtTime(x.at)}</span></td>
-            <td data-l={L('الأصناف', 'Items')}>{x.lines.map((l) => l.name).join('، ')}</td><td data-l={L('المجموع', 'Total')}><Money v={x.total} /></td>
+            <td data-l={L('الأصناف', 'Items')}><div className="col" style={{ gap: 2 }}>{x.lines.map((l, i) => <span key={i} className="small">{l.name} × <span className="num">{l.qty}</span> · <Money v={l.price} /></span>)}</div></td><td data-l={L('المجموع', 'Total')}><Money v={x.total} /></td>
             <td data-l={L('الدفع', 'Payment')}>{payLabel(x.method, L)}</td><td>{x.returned && <span className="pill r">{L('مرتجع', 'Returned')}</span>}</td>
           </tr>))}</tbody></table></div>
       {!sales.length && <Empty>{L('ما في فواتير بهاليوم', 'No invoices on this day')}</Empty>}

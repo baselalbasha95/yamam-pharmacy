@@ -59,7 +59,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('إتمام البيع', ['إتمام البيع', 'بيسجّل البيع، وبينقص المخزون، وبيفتح الفاتورة للطباعة أو الواتساب.'], ['Complete sale', 'Records the sale, reduces stock and opens the receipt to print or WhatsApp.']),
     s('.cartbar', ['زر الفاتورة (تلفون)', 'بالتلفون، هالزر بينزّلك عالفاتورة ويفرجيكي المجموع.'], ['Invoice button (phone)', 'On phones it jumps to the invoice and shows the total.']),
     { sel: '.tabs button', text: 'الفواتير والمرتجعات', click: 'الفواتير والمرتجعات', t: ['الفواتير والمرتجعات', 'Invoices & returns'], b: ['هون كل الفواتير. اختاري اليوم من فوق، واكبسي على فاتورة لتشوفيها أو تطبعيها أو ترجّعي منها.', 'All invoices: pick a day, tap an invoice to view, print or return.'] },
-    { sel: 'label', text: 'اليوم', t: ['اليوم', 'Day'], b: ['غيّري التاريخ لتشوفي فواتير يوم تاني.', 'Change the date to see another day.'] },
+    { sel: '[data-tour="pos-day"]', t: ['اليوم', 'Day'], b: ['غيّري التاريخ لتشوفي فواتير يوم تاني. جنبو عدد فواتير اليوم ومجموع مبيعو، وبكل فاتورة كل صنف انباع مع الكمية والسعر.', 'Change the date to see another day. Next to it: the day\'s invoice count and total; each invoice lists every item with quantity and price.'] },
     s('table', ['جدول الفواتير', 'رقم الفاتورة (فيه رمز الجهاز)، والوقت، والأصناف، والمجموع، وطريقة الدفع.'], ['Invoice table', 'Number (with device code), time, items, total, payment.']),
     { sel: '.tabs button', text: 'فاتورة جديدة', click: 'فاتورة جديدة', t: ['رجعنا للبيع', 'Back to selling'], b: ['خلصنا جولة صفحة البيع.', 'That is the sales page.'] },
   ],

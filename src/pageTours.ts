@@ -192,7 +192,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
   feedback: [
     s('h1', ['ملاحظات التجربة', 'كل ملاحظاتك وحالة كل وحدة.'], ['Test notes', 'All your notes and their status.']),
     tx('ملاحظة', ['ملاحظة جديدة', 'اكتبي أو احكي ملاحظة، وفيكي ترفقي صورة. بتوصل للمطوّر لحالها.'], ['New note', 'Write or say a note, attach a picture; it reaches the developer.']),
-    s('.tabs', ['التبويبات', 'الجديدة (لسا ما انبعتت)، واللي انبعتت، وجنب كل وحدة عددها.'], ['Tabs', 'New (not sent yet) and sent, each with its count.']),
+    s('.tabs', ['التبويبات', 'بتطلع بس إذا في ملاحظة ما انبعتت لسا (مثلاً ما كان في نت): «ما انبعتت لسا» و«انبعتت» مع العدد.'], ['Tabs', 'Shown only when a note is not sent yet (e.g. no internet): not sent yet and sent, with counts.']),
     s('[data-tour="fb-report"]', ['تقرير الملاحظات', 'كل الملاحظات اللي انبعتت وشو صار فيها: اللي انعملت مع الرد اللي بيقول وين تلاقي التعديل، واللي عند باسل، واللي ناطرة. فيكي تنسخيه أو تبعتيه واتساب.'], ['Notes report', 'Every sent note and what happened: done (with where to find it), with Basel, waiting. Copy it or send it on WhatsApp.'], tab('انبعتت')),
     s('[data-tour="fb-states"]', ['حالة الملاحظات', 'فلتر حسب الحالة مع العدد: وصلت، عم ينشغل عليها، عند باسل، انعملت.'], ['Note states', 'Filter by state, with counts: delivered, in progress, with Basel, done.'], tab('انبعتت')),
     s('.main img', ['الصورة', 'اكبسي على الصورة لتكبر.'], ['Picture', 'Tap a picture to enlarge it.']),

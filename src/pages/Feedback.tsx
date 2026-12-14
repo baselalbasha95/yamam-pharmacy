@@ -91,13 +91,16 @@ export default function FeedbackPage() {
   const { L, s } = useSettings();
   const all = useLiveQuery(() => db.feedback.orderBy('at').reverse().toArray(), []) || [];
   const users = useLiveQuery(() => db.users.toArray(), []) || [];
-  const [show, setShow] = useState<'new' | 'sent'>('new');
+  const [pick, setShow] = useState<'new' | 'sent'>('new');
   const [st, setSt] = useState<'' | 'open' | 'working' | 'review' | 'done'>('');
   const [phone, setPhone] = useState(s.feedbackPhone);
   const [summary, setSummary] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const [add, setAdd] = useState(false); const [report, setReport] = useState(false);
   const stateOf = (f: Feedback) => (f.remoteState === 'done' || f.remoteState === 'review' || f.remoteState === 'working' ? f.remoteState : 'open');
   const sentAll = all.filter((f) => f.status === 'sent');
+  const newCount = all.filter((f) => f.status === 'new').length;
+  // notes send themselves, so "new" is almost always empty: show the tabs only when something is waiting
+  const show = newCount ? pick : 'sent';
   const list = all.filter((f) => f.status === show && (show !== 'sent' || !st || stateOf(f) === st));
   const who = (id?: string) => users.find((u) => u.id === id)?.name || '';
 
@@ -131,7 +134,7 @@ export default function FeedbackPage() {
   return (
     <>
       <div className="head"><h1>{L('ملاحظات التجربة', 'Test notes')}<Help id="feedback" /></h1><button className="btn pri" onClick={() => setAdd(true)}><Icon n="plus" />{L('ملاحظة', 'Note')}</button></div>
-      <div className="tabs"><button className={'tab' + (show === 'new' ? ' on' : '')} onClick={() => setShow('new')}>{L('جديدة', 'New')} (<span className="num">{all.filter((f) => f.status === 'new').length}</span>)</button><button className={'tab' + (show === 'sent' ? ' on' : '')} onClick={() => setShow('sent')}>{L('انبعتت', 'Sent')} (<span className="num">{sentAll.length}</span>)</button></div>
+      {newCount > 0 && <div className="tabs"><button className={'tab' + (show === 'new' ? ' on' : '')} onClick={() => setShow('new')}>{L('ما انبعتت لسا', 'Not sent yet')} (<span className="num">{newCount}</span>)</button><button className={'tab' + (show === 'sent' ? ' on' : '')} onClick={() => setShow('sent')}>{L('انبعتت', 'Sent')} (<span className="num">{sentAll.length}</span>)</button></div>}
       {show === 'sent' && sentAll.length > 0 && <div className="row"><button className="btn sm" data-tour="fb-report" onClick={() => setReport(true)}><Icon n="file" />{L('تقرير الملاحظات', 'Notes report')}</button></div>}
       {show === 'sent' && sentAll.length > 0 && <div className="chips" data-tour="fb-states">{([['', L('الكل', 'All')], ['open', L('وصلت', 'Delivered')], ['working', L('عم ينشغل عليها', 'In progress')], ['review', L('عند باسل', 'With Basel')], ['done', L('انعملت ✓', 'Done ✓')]] as const).map(([k, t]) => <button key={k} className={'chip' + (st === k ? ' on' : '')} onClick={() => setSt(k)}>{t} <span className="num">{k ? sentAll.filter((f) => stateOf(f) === k).length : sentAll.length}</span></button>)}</div>}
       <div className="card col">

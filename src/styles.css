@@ -244,7 +244,8 @@ html[data-motion=on] .fab:active{transform:scale(.92)}
 @keyframes fx-sheet{from{transform:translateY(100%)}to{transform:none}}
 @keyframes fx-fade{from{opacity:0}to{opacity:1}}
 @keyframes fx-drop{from{opacity:0;transform:translateY(-14px) scale(.97)}to{opacity:1;transform:none}}
-html[data-motion=on] .wrap>*{animation:fx-rise .42s var(--ease) both}
+/* backwards, not both: a filled transform keeps trapping position:fixed children (the phone invoice bar) after the animation ends */
+html[data-motion=on] .wrap>*{animation:fx-rise .42s var(--ease) backwards}
 html[data-motion=on] .wrap>*:nth-child(2){animation-delay:.04s}
 html[data-motion=on] .wrap>*:nth-child(3){animation-delay:.08s}
 html[data-motion=on] .wrap>*:nth-child(n+4){animation-delay:.12s}

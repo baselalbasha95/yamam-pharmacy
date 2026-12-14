@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-14a', steps: [
+    { route: 'pos', t: ['زر الفاتورة رجع عالتلفون', 'The invoice button is back on phones'], b: ['بالبيع عالتلفون: أول ما تحطي صنف، بيطلع تحت زر أخضر «الفاتورة» مع العدد والمجموع، اكبسيه بينزلك عالفاتورة.', 'Sell on a phone: once you add an item, a green "Invoice" bar with the count and total appears at the bottom; tap it to jump to the invoice.'] },
+    { sel: 'h1', route: 'feedback', t: ['الملاحظات أبسط', 'Simpler notes page'], b: ['تبويب «جديدة» انشال لأنو دايماً فاضي (الملاحظة بتنبعت لحالها). بيرجع يطلع بس إذا في ملاحظة ما انبعتت لسا، مثلاً ما كان في نت.', 'The always-empty "New" tab is gone (notes send themselves). It only shows when a note has not been sent yet, e.g. no internet.'] },
+  ] },
   { id: '2026-12-13b', steps: [
     { sel: '[data-tour="pos-cart"]', route: 'pos', click: 'فاتورة جديدة', t: ['الفاتورة ما بتضيع', 'The invoice is kept'], b: ['إذا عم تجهّزي فاتورة ورحتي على صفحة تانية، بترجعي بتلاقيها متل ما هي (الأصناف والزبون والدفع)، لحد ما تكبسي "إتمام البيع".', 'Leave the sale page mid-invoice and it is still there when you come back, until you complete the sale.'] },
     { sel: '[data-tour="pos-new-customer"]', route: 'pos', t: ['زبون جديد من الفاتورة', 'New customer from the invoice'], b: ['حطي صنف بالفاتورة، وجنب خانة "الزبون" اكبسي "جديد": اكتبي الاسم والرقم واحفظي، وبينختار لحالو.', 'Add an item, then tap "New" next to Customer: enter name and phone, save, and it is picked.'] },

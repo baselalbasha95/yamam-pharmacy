@@ -5,7 +5,7 @@ import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { Icon, Money, Num } from '../components/ui';
-import { addDays, daysUntil, fmtDate, startOfDay, today } from '../util';
+import { addDays, daysUntil, startOfDay, today } from '../util';
 import { useAuth } from '../auth';
 import { dueRefills } from './Refills';
 import { InstallButton } from '../components/InstallButton';
@@ -37,19 +37,24 @@ async function smartAlerts(items: { id: string; name: string; strength?: string;
   return { runOut, oldDebts, oldEx };
 }
 
+type Period = 'today' | 'yesterday' | 'week' | 'month';
+
 export default function Dashboard() {
-  const { L, s, money } = useSettings();
+  const { L, s } = useSettings();
   const { go } = useNav();
   const { can } = useAuth();
   const [insight, setInsight] = useState(''); const [busy, setBusy] = useState(false);
   const briefing = useLiveQuery(async () => ((await db.settings.get('briefing'))?.value as { date: string; text: string } | undefined), []);
+  const [period, setPeriod] = useState<Period>('today');
   const data = useLiveQuery(async () => {
     const t = today();
     const [sales, items, batches, customers, sample] = await Promise.all([
-      db.sales.where('at').aboveOrEqual(startOfDay(addDays(t, -13))).toArray(), db.items.toArray(), db.batches.toArray(), db.customers.toArray(), db.settings.get('sample'),
+      db.sales.where('at').aboveOrEqual(startOfDay(addDays(t, -29))).toArray(), db.items.toArray(), db.batches.toArray(), db.customers.toArray(), db.settings.get('sample'),
     ]);
     const live = sales.filter((x) => !x.returned);
-    const tod = live.filter((x) => x.at >= startOfDay(t));
+    // the numbers at the top follow the chosen period (Basel: the dashboard is for "now", Reports for analysis)
+    const from = startOfDay(addDays(t, period === 'today' ? 0 : period === 'yesterday' ? -1 : period === 'week' ? -6 : -29)), to = period === 'yesterday' ? startOfDay(t) : Infinity;
+    const tod = live.filter((x) => x.at >= from && x.at < to);
     const stock = new Map<string, number>();
     let expired = 0, soon = 0;
     for (const b of batches) {
@@ -57,17 +62,17 @@ export default function Dashboard() {
       if (b.qty > 0) { const d = daysUntil(b.expiry); if (d < 0) expired++; else if (d <= s.expiryWarnDays) soon++; }
     }
     const low = items.filter((i) => (stock.get(i.id) || 0) <= i.minStock);
-    const days = Array.from({ length: 14 }, (_, k) => { const d = addDays(t, k - 13); return { d, v: live.filter((x) => fmtDate(x.at) === d).reduce((a, x) => a + x.total, 0) }; });
     return {
       todayTotal: tod.reduce((a, x) => a + x.total, 0), todayCount: tod.length,
       todayProfit: tod.reduce((a, x) => a + x.total - x.lines.reduce((c, l) => c + l.cost * l.qty, 0), 0),
       cashToday: tod.reduce((a, x) => a + (x.method === 'debt' ? 0 : x.paid), 0),
       smart: await smartAlerts(items, stock, low),
-      expired, soon, low, debts: customers.reduce((a, c) => a + Math.max(0, c.balance), 0), days, sample: !!sample?.value, refills: dueRefills(customers, s.refillDaysBefore).length, arrived: await db.requests.where('status').equals('arrived').count(),
+      expired, soon, low, debts: customers.reduce((a, c) => a + Math.max(0, c.balance), 0), sample: !!sample?.value, refills: dueRefills(customers, s.refillDaysBefore).length, arrived: await db.requests.where('status').equals('arrived').count(),
     };
-  }, [s.expiryWarnDays, s.refillDaysBefore]);
+  }, [s.expiryWarnDays, s.refillDaysBefore, period]);
   if (!data) return null;
-  const max = Math.max(1, ...data.days.map((d) => d.v));
+  const PERIODS: [Period, string][] = [['today', L('اليوم', 'Today')], ['yesterday', L('أمس', 'Yesterday')], ['week', L('آخر ٧ أيام', 'Last 7 days')], ['month', L('آخر ٣٠ يوم', 'Last 30 days')]];
+  const pl = (ar: string, en: string) => period === 'today' ? L(ar + ' اليوم', en + ' today') : L(ar, en);
 
   async function getInsight() {
     setBusy(true); setInsight('');
@@ -83,10 +88,14 @@ export default function Dashboard() {
       </div>
       <InstallButton banner />
       {data.sample && <div className="alert g small">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
+      <div className="spread" data-tour="home-period" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <div className="chips">{PERIODS.map(([k, label]) => <button key={k} className={'chip' + (period === k ? ' on' : '')} onClick={() => setPeriod(k)}>{label}</button>)}</div>
+        {can('reports') && <button className="btn sm ghost" onClick={() => go('reports')}><Icon n="chart" />{L('كل التقارير والمخططات', 'All reports & charts')}</button>}
+      </div>
       <div className="grid">
-        <div className="card stat"><span className="k">{L('مبيعات اليوم', 'Sales today')}</span><span className="v"><Money v={data.todayTotal} /></span><span className="small muted"><Num v={data.todayCount} /> {L('فاتورة', 'invoices')}</span></div>
-        {can('profit') && <div className="card stat"><span className="k">{L('ربح اليوم التقريبي', 'Gross profit today')}</span><span className="v"><Money v={data.todayProfit} /></span></div>}
-        <div className="card stat"><span className="k">{L('المقبوض اليوم', 'Collected today')}</span><span className="v"><Money v={data.cashToday} /></span></div>
+        <div className="card stat"><span className="k">{pl('المبيعات', 'Sales')}</span><span className="v"><Money v={data.todayTotal} /></span><span className="small muted"><Num v={data.todayCount} /> {L('فاتورة', 'invoices')}</span></div>
+        {can('profit') && <div className="card stat"><span className="k">{pl('الربح التقريبي', 'Gross profit')}</span><span className="v"><Money v={data.todayProfit} /></span></div>}
+        <div className="card stat"><span className="k">{pl('المقبوض', 'Collected')}</span><span className="v"><Money v={data.cashToday} /></span></div>
         <div className="card stat"><span className="k">{L('ديون على الزبائن', 'Customer debts')}</span><span className="v"><Money v={data.debts} /></span><button className="btn sm ghost" style={{ alignSelf: 'flex-start', paddingInline: 0 }} onClick={() => go('customers')}>{L('عرض', 'View')}</button></div>
       </div>
       <div className="grid" data-tour="alerts">
@@ -112,13 +121,6 @@ export default function Dashboard() {
           <span className="small">{data.smart.oldEx.slice(0, 6).map((x, i) => <span key={x.id}>{i > 0 && '، '}{x.name} (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
         </button>}
       </div>}
-      <div className="card col">
-        <div className="spread"><h2>{L('المبيعات آخر', 'Sales, last')} <span className="num">14</span> {L('يوم', 'days')}</h2><span className="muted small">{L('أعلى يوم', 'Best day')}: {money(max)}</span></div>
-        <div className="bars" role="img" aria-label={L('مخطط المبيعات اليومية', 'Daily sales chart')}>
-          {data.days.map((d) => <div key={d.d} className="b" style={{ height: `${(d.v / max) * 100}%` }} title={`${d.d}: ${money(d.v)}`} />)}
-        </div>
-        <div className="spread small muted"><span className="num">{data.days[0].d}</span><span className="num">{data.days[13].d}</span></div>
-      </div>
       {can('ai.data') && <div className="card col">
         <div className="spread"><h2>{L('نصيحة اليوم من المساعد الذكي', "Today's AI briefing")}</h2><button className="btn" onClick={getInsight} disabled={busy}>{busy ? <span className="spin" /> : <Icon n="spark" />}{shown ? L('حلّل من جديد', 'Analyse again') : L('حلّل وضع الصيدلية', 'Analyse my pharmacy')}</button></div>
         {shown ? <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{shown}</div> : <div className="muted small">{L('بيقرأ المخزون والمبيعات والديون وبيقلك شو لازم تعمل اليوم.', 'Reads stock, sales and debts and tells you what to do today.')}</div>}

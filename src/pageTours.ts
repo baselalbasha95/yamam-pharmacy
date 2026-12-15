@@ -24,6 +24,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     s('[data-tour="getting-started"]', ['كيف تبلّشي', 'خطوات البداية بالترتيب، وكل خطوة بتتعلّم ✓ لحالها. الزر الأخضر هو الخطوة الجاية.'], ['Getting started', 'First steps in order; each ticks itself. The green button is the next one.']),
   ],
   home: [
+    s('[data-tour="home-period"]', ['الفترة', 'الأرقام اللي تحت (المبيعات، الربح، المقبوض) بتتغيّر حسب الفترة اللي بتختاريها: اليوم، أمس، آخر ٧ أيام، آخر ٣٠ يوم. والتفاصيل والمخططات بصفحة التقارير.'], ['Period', 'The numbers below follow the period you pick. Details and charts are in Reports.']),
     s('[data-tour="navg-day"], .bottom .nav:last-child', ['القائمة بمجموعات', 'الصفحات مجمّعة: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، التقارير والمساعد، الإعدادات. عالتلفون كلهن بـ "المزيد".'], ['Grouped menu', 'Pages in groups; on phones under "More".']),
     s('h1', ['الرئيسية', 'ملخص يومك بنظرة وحدة. فوق بتشوفي اسم الصيدلية وتاريخ اليوم.'], ['Home', 'Your day at a glance, with the pharmacy name and today\'s date.']),
     ...topbar,
@@ -198,6 +199,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     s('.main img', ['الصورة', 'اكبسي على الصورة لتكبر.'], ['Picture', 'Tap a picture to enlarge it.']),
   ],
   guide: [
+    s('[data-tour="help-tabs"]', ['تبويبات المساعدة', 'دليل الاستخدام، كيف تبلّشي (خطوات تجهيز الصيدلية)، وملاحظاتي (اللي بعتيها للمطوّر وحالتها).'], ['Help tabs', 'User guide, getting started, and the notes you sent.']),
     s('h1', ['دليل الاستخدام', 'شرح كل الأقسام مجمّع، مع بحث وأسئلة شائعة.'], ['User guide', 'All explanations with search and FAQ.']),
     tx('ابدأ الجولة التعريفية', ['الجولة الكاملة', 'جولة على كل التطبيق من أولو.'], ['Full tour', 'A tour of the whole app.']),
     s('.main input', ['البحث', 'اكتبي كلمة لتلاقي شرحها.'], ['Search', 'Type a word to find its explanation.']),

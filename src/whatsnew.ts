@@ -16,6 +16,11 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-15a', steps: [
+    { sel: '[data-tour="home-period"]', route: 'home', t: ['الرئيسية: اختاري الفترة', 'Home: pick the period'], b: ['أرقام المبيعات والربح والمقبوض صارت بتتغيّر حسب الفترة: اليوم، أمس، آخر ٧ أيام، أو آخر ٣٠ يوم. والمخطط انتقل للتقارير (فيه أي تاريخ بدك ياه)، وزر "كل التقارير والمخططات" بياخدك لهنيك.', 'Sales, profit and collected follow the period you pick. The chart lives in Reports now.'] },
+    { sel: '[data-tour="navg-app"], .bottom .nav:last-child', route: 'home', t: ['القائمة أقصر', 'A shorter menu'], b: ['صاروا أربع مجموعات: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، والإدارة (التقارير، المساعد، الإعدادات، المساعدة).', 'Four groups now: daily work, medicines & suppliers, customers & prescriptions, and management.'] },
+    { sel: '[data-tour="help-tabs"]', route: 'guide', t: ['المساعدة بصفحة وحدة', 'Help in one page'], b: ['دليل الاستخدام، "كيف تبلّشي"، وملاحظاتك صاروا تبويبات بصفحة وحدة اسمها "المساعدة".', 'The user guide, getting started and your notes are tabs of one Help page.'] },
+  ] },
   { id: '2026-12-14a', steps: [
     { route: 'pos', t: ['زر الفاتورة رجع عالتلفون', 'The invoice button is back on phones'], b: ['بالبيع عالتلفون: أول ما تحطي صنف، بيطلع تحت زر أخضر «الفاتورة» مع العدد والمجموع، اكبسيه بينزلك عالفاتورة.', 'Sell on a phone: once you add an item, a green "Invoice" bar with the count and total appears at the bottom; tap it to jump to the invoice.'] },
     { sel: 'h1', route: 'feedback', t: ['الملاحظات أبسط', 'Simpler notes page'], b: ['تبويب «جديدة» انشال لأنو دايماً فاضي (الملاحظة بتنبعت لحالها). بيرجع يطلع بس إذا في ملاحظة ما انبعتت لسا، مثلاً ما كان في نت.', 'The always-empty "New" tab is gone (notes send themselves). It only shows when a note has not been sent yet, e.g. no internet.'] },
@@ -50,7 +55,7 @@ export const WHATS_NEW: News[] = [
     { sel: '[data-tour="settings-docs"]', route: 'settings', topic: 'docs' },
   ] },
   { id: '2026-12-12h', steps: [
-    { sel: '[data-tour="nav-start"], .bottom .nav:last-child', route: 'home', t: ['"كيف تبلّشي" صارت صفحة لحالها', '"Getting started" is its own page'], b: ['ما عادت تطلع بالرئيسية. لما تكونوا جاهزين للشغل الحقيقي، افتحيها من القائمة (الإعدادات والمساعدة).', 'No longer on Home; open it from the menu when you are ready.'] },
+    { sel: '[data-tour="nav-guide"], .bottom .nav:last-child', route: 'home', t: ['"كيف تبلّشي" صارت صفحة لحالها', '"Getting started" is its own page'], b: ['ما عادت تطلع بالرئيسية. لما تكونوا جاهزين للشغل الحقيقي، افتحيها من القائمة (الإعدادات والمساعدة).', 'No longer on Home; open it from the menu when you are ready.'] },
     { sel: '[data-tour="navg-day"], .bottom .nav:last-child', route: 'home', topic: 'menu' },
   ] },
   { id: '2026-12-12g', steps: [
@@ -68,7 +73,7 @@ export const WHATS_NEW: News[] = [
     { route: 'settings', t: ['"اسأل الصيدلية" بصفحة الزبائن', '"Ask the pharmacy" on the customer page'], b: ['الزبون بيكتب "عندكن أوغمنتين؟" وبيجاوبو التطبيق إذا موجود وسعرو والبدائل، وبيضيفو للسلة. هيك أسئلة الواتساب بتخف.', 'Customers ask "Do you have…?" and get availability, price and alternatives, then add to the basket. Fewer WhatsApp questions.'] },
   ] },
   { id: '2026-12-12e', steps: [
-    { sel: '[data-tour="nav-start"], .bottom .nav:last-child', route: 'home', topic: 'start' },
+    { sel: '[data-tour="nav-guide"], .bottom .nav:last-child', route: 'home', topic: 'start' },
     { sel: '[data-tour="smart-alerts"]', route: 'home', topic: 'home.smart' },
     { route: 'ai', t: ['المساعد صار يعمل أكتر', 'The assistant does more'], b: ['صار يدوّر بالبيانات لحالو ويجاوب بالأرقام الدقيقة (مبيع أي فترة، زبون معيّن، مورد، صلاحية…). وفيكي تقوليلو: "أبو أحمد دفع 50 ألف" فبيسجّل الدفعة بعد تأكيدك، أو "ابعت ملاحظة لباسل إنو…" فبيكتبها ويبعتها بعد ما تكبسي "ابعتها".', 'It now looks things up itself and answers with exact numbers (any period, one customer, a supplier, expiry…). Say "Abu Ahmad paid 50,000" to record a payment after you confirm, or "send Basel a note that…" to write and send a note.'] },
     { sel: '[data-tour="wallet-qr"]', route: 'settings', topic: 'settings.qr' },

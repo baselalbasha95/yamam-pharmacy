@@ -14,7 +14,7 @@ export default function ShopView() {
       <div className="head"><h1>{L('المحل 3D', 'The shop in 3D')}<Help id="shop" /></h1>
         <div className="row" data-tour="shop3d-share"><a className="btn" href={url} target="_blank" rel="noreferrer"><Icon n="upload" />{L('افتحي الصفحة العامة', 'Open the public page')}</a><button className="btn pri" onClick={share}><Icon n="send" />{L('ابعتيه واتساب', 'Send on WhatsApp')}</button></div>
       </div>
-      <div className="card col"><Shop3D L={L} person={s.store?.ownerCut || './owner-cut.webp'} /></div>
+      <div className="card col"><Shop3D L={L} name={s.pharmacyName} person={s.store?.ownerCut || './owner-cut.webp'} /></div>
     </>
   );
 }

@@ -1,0 +1,430 @@
+// The WebGL shop scene (three.js, v0.24). Loaded ONLY through a dynamic import from components/Shop3D.tsx, so three.js
+// never lands in the app or customer-page bundles. World: metres, X = plan x, Z = −plan y (the street is at +Z, the
+// shop goes back into −Z), Y up. The building shell is drawn with INWARD-facing walls and ceiling: seen from outside or
+// from above they are culled, so the orbit view is a doll's house, while a camera inside sees a closed room.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Builder, makeMaterials, counter, shelf, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
+import { FURNITURE, HALL, BACK, CEIL, MEZZ, type Item } from './layout';
+
+export type ViewName = '3d' | 'top' | 'front';
+export interface Picked { kind: 'furn' | 'med'; id: string }
+export interface TourState { playing: boolean; paused: boolean }
+export interface LabelPos { id: string; x: number; y: number; show: boolean }
+export interface SceneOpts {
+  host: HTMLElement; canvas: HTMLCanvasElement; showcase: boolean; person?: string;
+  /** texts drawn on the signs: name (shop front), A / B / C (shelf headers), poison */
+  texts: Record<string, string>; green: string; reduced: boolean; sway: boolean;
+  onPick?: (p: Picked | null) => void; onTour?: (s: TourState) => void; onProgress?: (p: number) => void; onStage?: (i: number) => void;
+  onLabels?: (l: LabelPos[]) => void; onView?: (v: ViewName | '') => void; onReady?: () => void; onLost?: () => void;
+}
+
+const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6;
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [1, 0], K: [0, 1], P: [0, 1], F: [0, 1], S: [0, -1], W: [0, 1] };
+
+// ---------- the building ----------
+/** A wall quad from plan point a to c (cm), facing the side where `inside` is; `off` moves it towards the inside. UVs in wood size. */
+function wall(b: Builder, a: [number, number], c: [number, number], y0: number, y1: number, mat: MatKey, inside: [number, number], off = 0) {
+  let ax = a[0] / 100, az = -a[1] / 100, cx = c[0] / 100, cz = -c[1] / 100; const len = Math.hypot(cx - ax, cz - az);
+  let nx = -(cz - az) / len, nz = (cx - ax) / len;
+  if ((inside[0] / 100 - (ax + cx) / 2) * nx + (-inside[1] / 100 - (az + cz) / 2) * nz < 0) { [ax, cx] = [cx, ax]; [az, cz] = [cz, az]; nx = -nx; nz = -nz; }
+  ax += nx * off; cx += nx * off; az += nz * off; cz += nz * off;
+  const g = new THREE.BufferGeometry(), u1 = len / 1.1, v0 = y0 / 0.88, v1 = y1 / 0.88;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([ax, y0, az, cx, y0, cz, cx, y1, cz, ax, y0, az, cx, y1, cz, ax, y1, az], 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, v0, u1, v0, u1, v1, 0, v0, u1, v1, 0, v1], 2));
+  b.add(g, mat, false);
+  return { ax, az, cx, cz, nx, nz, len };
+}
+/** An oak-clad wall: the cladding, a dark skirting, panel joints every 90 cm and a brass line at the height of the glass. */
+function clad(b: Builder, a: [number, number], c: [number, number], y1: number, inside: [number, number]) {
+  const w = wall(b, a, c, 0, y1, 'oakWall', inside);
+  wall(b, a, c, 0, 0.09, 'dark', inside, 0.004);
+  if (y1 > GLASS_H) wall(b, a, c, GLASS_H - 0.012, GLASS_H, 'brass', inside, 0.003);
+  const ux = (w.cx - w.ax) / w.len, uz = (w.cz - w.az) / w.len;
+  for (let s = 0.9; s < w.len - 0.2; s += 0.9) { // joints: thin dark strips just in front of the cladding
+    const x = w.ax + ux * s + w.nx * 0.002, z = w.az + uz * s + w.nz * 0.002, g = new THREE.PlaneGeometry(0.006, y1 - 0.09);
+    g.rotateY(Math.atan2(w.nx, w.nz)); g.translate(x, 0.09 + (y1 - 0.09) / 2, z); b.add(g, 'dark', false);
+  }
+}
+function polyShape(pts: [number, number][]) { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x / 100, y / 100) : s.moveTo(x / 100, y / 100))); s.closePath(); return s; }
+/** A horizontal polygon (plan cm) at height y, facing up, UVs in metres. */
+function slab(b: Builder, pts: [number, number][], y: number, mat: MatKey, thick = 0) {
+  const g: THREE.BufferGeometry = thick ? new THREE.ExtrudeGeometry(polyShape(pts), { depth: thick, bevelEnabled: false }) : new THREE.ShapeGeometry(polyShape(pts));
+  g.rotateX(-Math.PI / 2); g.translate(0, y, 0); b.add(g, mat, false);
+}
+function ground(b: Builder, x0: number, x1: number, z0: number, z1: number, y: number, mat: MatKey) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z1, x1, y, z0, x0, y, z0], 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([x0, z1, x1, z1, x1, z0, x0, z1, x1, z0, x0, z0], 2));
+  b.add(g, mat, false);
+}
+
+function buildWalls(b: Builder) {
+  const IN: [number, number] = [250, 200], RM: [number, number] = [390, 600];
+  clad(b, [0, 0], [0, 480], H, IN); clad(b, [0, 480], [230, 480], H, IN);
+  clad(b, [300, 480], [470, 480], MZ, IN); wall(b, [230, 480], [300, 480], 2.05, MZ, 'oakWall', IN);
+  clad(b, [530, 0], [530, 360], H, IN); clad(b, [530, 360], [470, 360], H, IN); clad(b, [470, 360], [470, 480], H, IN);
+  wall(b, [0, 0], [530, 0], GLASS_H, H, 'oakWall', IN);
+  // the back room (WC): plain plaster, tiled to the mezzanine
+  for (const [p, q] of [[[240, 480], [360, 690]], [[360, 690], [470, 715]], [[470, 715], [470, 480]]] as [[number, number], [number, number]][]) wall(b, p, q, 0, H, 'plaster', RM);
+  wall(b, [300, 480], [470, 480], 0, MZ, 'plaster', RM); wall(b, [240, 480], [300, 480], 2.05, MZ, 'plaster', RM);
+  // ceilings (PVC panels, seen from below only) and the spotlights
+  for (const poly of [HALL, BACK]) { const g = new THREE.ShapeGeometry(polyShape(poly)); g.rotateX(-Math.PI / 2); g.translate(0, H, 0); b.add(g, 'pvc', false); }
+  for (const x of [1.0, 2.65, 4.3]) for (const z of [-0.9, -2.4, -3.9]) { const g = new THREE.CircleGeometry(0.07, 16); g.rotateX(Math.PI / 2); g.translate(x, H - 0.004, z); b.add(g, 'spot', false); }
+}
+function buildFloor(b: Builder) {
+  slab(b, HALL, 0, 'marble'); slab(b, BACK, 0, 'tile');
+  // the mezzanine over the back room, open to the hall: slab, oak edge beam, brass rail, the red water tank
+  slab(b, BACK, MZ, 'plaster', 0.1); b.box(2.4, 0.14, 0.05, 'oak', 3.5, MZ - 0.02, -4.8, 0, { horiz: true });
+  b.cyl(0.016, 2.34, 'brass', 3.53, MZ + 0.96 - 1.17, -4.82, 10, { rz: Math.PI / 2 }); for (const x of [2.42, 3.0, 3.58, 4.16, 4.66]) b.cyl(0.012, 0.86, 'steel', x, MZ + 0.1, -4.82, 8);
+  b.cyl(0.31, 0.58, 'red', 4.16, MZ + 0.1, -5.91, 24); b.cyl(0.09, 0.05, 'dark', 4.16, MZ + 0.68, -5.91, 12);
+  // WC fixtures
+  b.push(4.25, 0, -6.6, 0); toilet(b); b.pop(); b.push(3.6, 0, -4.86, Math.PI); sink(b); b.pop();
+}
+function buildFront(b: Builder) {
+  const pane = (x0: number, x1: number, y0: number, y1: number) => b.box(x1 - x0, y1 - y0, 0.012, 'glass', (x0 + x1) / 2, y0, 0);
+  pane(0.05, 1.05, 0.06, 2.55); pane(1.05, 1.95, 2.25, 2.55); pane(1.95, 2.975, 0.06, 2.55); pane(3.625, 5.25, 0.06, 2.55);
+  for (const x of [0.025, 1.025, 1.975, 2.975, 3.625, 4.45, 5.275]) b.box(0.05, GLASS_H, 0.06, 'dark', x, 0, 0);
+  for (const [x0, x1] of [[0, 1.05], [1.95, 3.0], [3.6, 5.3]]) { b.box(x1 - x0, 0.06, 0.06, 'dark', (x0 + x1) / 2, 0, 0); }
+  b.box(3.0, 0.05, 0.06, 'dark', 1.5, 2.55, 0); b.box(1.7, 0.05, 0.06, 'dark', 4.45, 2.55, 0); b.box(0.9, 0.05, 0.06, 'dark', 1.5, 2.2, 0);
+  b.box(0.9, 0.012, 0.1, 'steel', 1.5, 0, 0);
+  b.box(0.6, H, 0.36, 'stone', 3.3, 0, -0.14, 0.012); b.cross(0.4, 0.05, 'crossLit', 3.3, 2.0, 0.04);
+  // the two roller-shutter boxes with their guide rails, and the sign band above them
+  b.box(3.0, 0.4, 0.3, 'shutter', 1.5, GLASS_H, 0.18); b.box(1.7, 0.4, 0.3, 'shutter', 4.45, GLASS_H, 0.18);
+  for (const x of [0.03, 2.97, 3.63, 5.27]) b.box(0.06, GLASS_H, 0.05, 'steel', x, 0, 0.06);
+  b.box(5.3, 0.6, 0.14, 'green', 2.65, H, 0.26); b.box(5.3, 0.02, 0.15, 'brass', 2.65, H - 0.02, 0.26);
+  b.sign('name', 5.3, 0.6, 2.65, H + 0.3, 0.3315, 'green', 0.56);
+}
+/** The street: only shown while the camera stands outside at eye level (the tour's first shot, the "front" view). */
+function buildContext(b: Builder) {
+  ground(b, -9, 14.3, 0.02, 3.0, -0.02, 'pave'); b.box(23.3, 0.12, 0.16, 'plaster', 2.65, -0.14, 3.08); ground(b, -14, 19, 3.1, 30, -0.14, 'asphalt');
+  ground(b, -14, 19, -0.3, 0.02, -0.02, 'pave');
+  b.box(8.98, 8, 0.3, 'facade', -4.51, 0, -0.15); b.box(8.98, 8, 0.3, 'facade', 9.81, 0, -0.15); b.box(5.34, 8 - H - 0.6, 0.3, 'facade', 2.65, H + 0.6, -0.15);
+  b.box(0.3, H + 0.6, 0.4, 'stone', -0.17, 0, 0.02, 0.01); b.box(0.3, H + 0.6, 0.4, 'stone', 5.47, 0, 0.02, 0.01);
+  for (const x of [-5.6, -2.6, 0.9, 2.65, 4.4, 7.9, 10.9]) { b.box(1.0, 1.35, 0.06, 'window', x, 4.7, 0.0); b.box(1.16, 0.06, 0.14, 'stone', x, 4.62, 0.03); }
+  // the other side of the street (seen from inside through the glass)
+  b.box(44, 9, 0.3, 'facade', 2.65, -0.14, 16); for (let x = -15; x <= 20; x += 3.5) { b.box(1.2, 1.5, 0.06, 'window', x, 4.4, 15.83); b.box(2.4, 2.6, 0.05, x % 7 ? 'shutter' : 'window', x, -0.1, 15.83); }
+  b.box(3.0, 2.7, 0.05, 'shutter', -2.4, 0, 0.03); b.box(3.0, 0.5, 0.1, 'dark', -2.4, 2.75, 0.05); b.box(3.0, 2.7, 0.05, 'shutter', 7.7, 0, 0.03); b.box(3.0, 0.5, 0.1, 'dark', 7.7, 2.75, 0.05);
+}
+function buildDoorLeaf(b: Builder, dir: 1 | -1) { // the leaf runs from its hinge (x = 0) towards dir·x
+  const w = 0.45, h = 2.2;
+  b.box(0.04, h, 0.04, 'dark', dir * 0.02, 0, 0); b.box(0.04, h, 0.04, 'dark', dir * (w - 0.02), 0, 0); b.box(w, 0.08, 0.04, 'dark', dir * w / 2, 0, 0); b.box(w, 0.04, 0.04, 'dark', dir * w / 2, h - 0.04, 0);
+  b.box(w - 0.08, h - 0.12, 0.01, 'glass', dir * w / 2, 0.08, 0);
+  for (const z of [0.045, -0.045]) b.box(0.022, 0.5, 0.022, 'brass', dir * (w - 0.06), 0.85, z);
+}
+function buildFurniture(b: Builder, it: Item) {
+  const f = FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
+  const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
+  b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
+  if (it.kind === 'shelf') shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13);
+  else if (it.kind === 'counter') counter(b, w, d);
+  else if (it.kind === 'gondola') gondola(b, w, h - 0.06, d, 50);
+  else if (it.kind === 'poison') poisonCabinet(b, w, h, d);
+  else if (it.kind === 'fridge') fridge(b, w, h, d, 90);
+  else if (it.kind === 'seat') bench(b, w, d);
+  b.pop(); b.furn = '';
+}
+
+// ---------- the tour ----------
+interface Key { p: THREE.Vector3; t: THREE.Vector3; stop?: boolean; hold?: number; dur?: number; stage: number }
+
+export class ShopScene {
+  private o: SceneOpts;
+  private renderer: THREE.WebGLRenderer; private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(50, 1, 0.08, 80);
+  private controls: OrbitControls; private mats!: Mats; private env: THREE.Texture | null = null;
+  private gWalls = new THREE.Group(); private gFurn = new THREE.Group(); private gContext = new THREE.Group(); private gBase = new THREE.Group();
+  private doors: THREE.Group[] = []; private person: THREE.Mesh | null = null; private hl!: THREE.LineSegments;
+  private medBoxes!: THREE.InstancedMesh; private medBottles!: THREE.InstancedMesh; private proxies: THREE.Mesh[] = [];
+  private fb = new Builder(); private signs: { spec: SignSpec; mesh: THREE.Mesh; canvas: HTMLCanvasElement }[] = [];
+  private low: boolean; private shadows: boolean;
+  private raf = 0; private last = 0; private dirty = true; private alive = true; private onScreen = true; private ready = false;
+  private look = V(2.65, 1, -2.6);
+  private tween: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; t: number; dur: number; done?: () => void } | null = null;
+  private tour: { keys: Key[]; cp: THREE.CatmullRomCurve3; ct: THREE.CatmullRomCurve3; times: number[]; total: number; T: number; playing: boolean; paused: boolean; stage: number } | null = null;
+  private saved: { p: THREE.Vector3; t: THREE.Vector3 } | null = null; private door = 0; private labelsOn = false; private swayT = 0;
+  private ro: ResizeObserver; private io: IntersectionObserver; private down: { x: number; y: number; t: number } | null = null;
+  private ray = new THREE.Raycaster(); private green = new THREE.Color();
+  private cleanup: (() => void)[] = [];
+
+  constructor(o: SceneOpts) {
+    this.o = o;
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const phone = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
+    this.low = phone || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4;
+    this.shadows = !((nav.hardwareConcurrency || 8) <= 2 || (nav.deviceMemory || 8) <= 2);
+    // throws when WebGL is not available: components/Shop3D.tsx then shows the CSS model instead
+    this.renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, o.showcase ? 1.5 : this.low ? 1.75 : 2));
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 0.92;
+    this.renderer.shadowMap.enabled = this.shadows; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; this.renderer.shadowMap.autoUpdate = false;
+    this.setGreenColor(o.green);
+    this.controls = new OrbitControls(this.cam, o.canvas);
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 0.3, maxDistance: 22, maxPolarAngle: Math.PI / 2 - 0.03, zoomSpeed: 0.9, rotateSpeed: 0.7, enabled: !o.showcase });
+    this.controls.addEventListener('change', this.invalidate);
+    this.controls.addEventListener('start', () => { this.o.onView?.(''); });
+    const lost = (e: Event) => { e.preventDefault(); this.o.onLost?.(); };
+    o.canvas.addEventListener('webglcontextlost', lost); this.cleanup.push(() => o.canvas.removeEventListener('webglcontextlost', lost));
+    if (!o.showcase) {
+      const pd = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (this.tour?.playing) this.stop(false); };
+      const pu = (e: PointerEvent) => { const d = this.down; this.down = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7 && performance.now() - d.t < 600) this.click(e); };
+      o.canvas.addEventListener('pointerdown', pd); o.canvas.addEventListener('pointerup', pu);
+      this.cleanup.push(() => { o.canvas.removeEventListener('pointerdown', pd); o.canvas.removeEventListener('pointerup', pu); });
+    }
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(o.host);
+    this.io = new IntersectionObserver((es) => { this.onScreen = es[es.length - 1].isIntersecting; if (this.onScreen) this.invalidate(); }); this.io.observe(o.host);
+    const vis = () => { if (!document.hidden) this.invalidate(); }; document.addEventListener('visibilitychange', vis); this.cleanup.push(() => document.removeEventListener('visibilitychange', vis));
+    void this.build();
+  }
+
+  private setGreenColor(css: string) { try { this.green.setStyle((css || '').trim() || '#0f6b4f'); } catch { this.green.set(0x0f6b4f); } if (!this.green.r && !this.green.g && !this.green.b) this.green.set(0x0f6b4f); }
+
+  private async build() {
+    const oak = await new THREE.TextureLoader().loadAsync('./tex/oak.jpg').catch(() => new THREE.Texture());
+    try { await Promise.race([document.fonts.load('800 64px Cairo'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* the sign falls back to a system font */ }
+    if (!this.alive) return;
+    const mats = this.mats = makeMaterials(oak, this.green, this.low), scene = this.scene, sh = this.shadows;
+    const pm = new THREE.PMREMGenerator(this.renderer); const room = new RoomEnvironment(); this.env = pm.fromScene(room, 0.03).texture; pm.dispose();
+    room.traverse((x) => { const m = x as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); });
+    scene.environment = this.env; scene.environmentIntensity = 0.42;
+
+    let b = new Builder(); buildFloor(b); b.flush(scene, mats, sh);
+    b = new Builder(); buildWalls(b); b.flush(this.gWalls, mats, sh); scene.add(this.gWalls);
+    const front = new Builder(); buildFront(front); const gFront = new THREE.Group(); front.flush(gFront, mats, false); scene.add(gFront);
+    for (const dir of [1, -1] as const) { const g = new THREE.Group(); b = new Builder(); buildDoorLeaf(b, dir); b.flush(g, mats, false); g.position.set(dir > 0 ? 1.05 : 1.95, 0, 0); scene.add(g); this.doors.push(g); }
+    b = new Builder(); buildContext(b); b.flush(this.gContext, mats, false); scene.add(this.gContext);
+    { // orbit view: a soft shadow under the shop instead of the street
+      const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; const gr = g.createRadialGradient(64, 64, 20, 64, 64, 64); gr.addColorStop(0, 'rgba(20,30,25,.42)'); gr.addColorStop(1, 'rgba(20,30,25,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(13, 14), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(2.65, -0.03, -3.2); this.gBase.add(m); scene.add(this.gBase);
+    }
+    // furniture + medicines
+    const fb = this.fb; for (const it of FURNITURE) buildFurniture(fb, it); fb.flush(this.gFurn, mats, sh);
+    const med = fb.medMeshes(this.gFurn, this.green, sh); this.medBoxes = med.boxes; this.medBottles = med.bottles; scene.add(this.gFurn);
+    const pmat = new THREE.MeshBasicMaterial({ visible: false });
+    for (const it of FURNITURE) { const m = new THREE.Mesh(new THREE.BoxGeometry(it.w / 100, it.h / 100, it.d / 100), pmat); m.position.set((it.x + it.w / 2) / 100, it.h / 200, -(it.y + it.d / 2) / 100); m.userData.id = it.id; this.gFurn.add(m); this.proxies.push(m); }
+    for (const spec of [...front.signs.map((s) => ({ s, g: gFront as THREE.Object3D })), ...fb.signs.map((s) => ({ s, g: this.gFurn as THREE.Object3D }))]) {
+      const canvas = document.createElement('canvas'); const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      const big = spec.s.key === 'name';
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.s.w, spec.s.h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: big ? 0.35 : 0.12 }));
+      mesh.applyMatrix4(spec.s.m); spec.g.add(mesh); this.signs.push({ spec: spec.s, mesh, canvas });
+    }
+    this.drawSigns();
+    this.hl = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x19d38c })); this.hl.visible = false; scene.add(this.hl);
+    if (!this.o.showcase && this.o.person) this.setPerson(this.o.person);
+
+    // light: the room environment, a warm key with soft shadows (walls and ceiling cast none), a cool fill, warm ceiling spots
+    const key = new THREE.DirectionalLight(0xfff0d8, 2.3); key.position.set(-1.6, 7.5, 5.2); key.target.position.set(2.6, 0, -2.8); key.castShadow = sh;
+    key.shadow.mapSize.set(this.low ? 1024 : 2048, this.low ? 1024 : 2048); key.shadow.radius = 4; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+    Object.assign(key.shadow.camera, { left: -5.5, right: 5.5, top: 6, bottom: -6, near: 1, far: 22 }); key.shadow.camera.updateProjectionMatrix(); scene.add(key, key.target);
+    const fill = new THREE.DirectionalLight(0xdfeaff, 0.4); fill.position.set(7, 3, -1); scene.add(fill);
+    if (!this.low) for (const [x, z, tx, tz] of [[1.3, -2.7, 1.3, -3.6], [1.3, -1.5, 0.3, -1.6], [4.2, -1.6, 5.0, -1.6]]) { const sp = new THREE.SpotLight(0xffe6bd, 16, 7, 0.62, 0.9, 1.6); sp.position.set(x, H - 0.05, z); sp.target.position.set(tx, 0.6, tz); scene.add(sp, sp.target); }
+
+    this.resize(); const v = this.viewPose('3d'); this.setPose(v.p, v.t); this.syncControls();
+    this.ready = true; this.renderer.shadowMap.needsUpdate = true; this.invalidate(); this.o.onReady?.();
+  }
+
+  // ---------- signs, theme, person ----------
+  private drawSigns() {
+    const green = '#' + this.green.getHexString();
+    for (const s of this.signs) {
+      const c = s.canvas, big = s.spec.key === 'name'; c.width = big ? 2048 : 1024; c.height = Math.max(32, Math.round(c.width * s.spec.h / s.spec.w)); const g = c.getContext('2d')!;
+      const text = this.o.texts[s.spec.key] || '', white = s.spec.bg === 'white';
+      g.fillStyle = white ? '#ffffff' : green; g.fillRect(0, 0, c.width, c.height); g.fillStyle = white ? '#b42318' : '#ffffff';
+      let px = c.height * s.spec.size; const font = (p: number) => `800 ${p}px Cairo, "Noto Sans Arabic", "Segoe UI", sans-serif`;
+      g.font = font(px); const maxW = c.width * (big ? 0.7 : 0.92); const tw = g.measureText(text).width; if (tw > maxW) { px *= maxW / tw; g.font = font(px); }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = /[؀-ۿ]/.test(text) ? 'rtl' : 'ltr'; g.fillText(text, c.width / 2, c.height * 0.54);
+      if (big) for (const x of [c.width * 0.07, c.width * 0.93]) { const r = c.height * 0.3, a = r / 3; g.fillRect(x - a, c.height / 2 - r, 2 * a, 2 * r); g.fillRect(x - r, c.height / 2 - a, 2 * r, 2 * a); }
+      ((s.mesh.material as THREE.MeshStandardMaterial).map as THREE.CanvasTexture).needsUpdate = true;
+    }
+  }
+  setTexts(t: Record<string, string>) { this.o.texts = t; if (this.ready) { this.drawSigns(); this.invalidate(); } }
+  /** The brand colour changed (theme): recolour the green parts, the green medicine boxes and the signs. */
+  setGreen(css: string) {
+    const old = this.green.getHex(); this.setGreenColor(css); if (!this.ready || old === this.green.getHex()) return;
+    const m = this.mats as Record<MatKey, THREE.MeshStandardMaterial>;
+    m.green.color.copy(this.green); m.greenDeep.color.copy(this.green).multiplyScalar(0.62); m.crossLit.color.copy(this.green).lerp(new THREE.Color(0x2fe0a0), 0.35); m.crossLit.emissive.copy(this.green); m.screen.emissive.copy(this.green);
+    const set = (mesh: THREE.InstancedMesh, list: { c: number }[]) => { list.forEach((it, i) => { if (it.c === 2) mesh.setColorAt(i, this.green); }); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
+    set(this.medBoxes, this.fb.boxes); set(this.medBottles, this.fb.bottles);
+    this.drawSigns(); this.invalidate();
+  }
+  /** The pharmacist: her cut-out photo (head to thighs) as a panel behind the counter that always turns to the camera. */
+  setPerson(url: string) {
+    new THREE.TextureLoader().load(url, (tex) => {
+      if (!this.alive) { tex.dispose(); return; }
+      tex.colorSpace = THREE.SRGBColorSpace; const img = tex.image as { width: number; height: number }; const h = 1.12, w = Math.min(0.9, h * img.width / Math.max(1, img.height));
+      if (this.person) { this.gFurn.remove(this.person); this.person.geometry.dispose(); const om = this.person.material as THREE.MeshBasicMaterial; om.map?.dispose(); om.dispose(); }
+      const m = this.person = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.35, color: 0xe9e6e0, side: THREE.DoubleSide }));
+      m.position.set(1.42, 1.66 - h / 2, -4.06); m.renderOrder = 2; this.gFurn.add(m); this.invalidate();
+    }, undefined, () => { /* no photo: the counter stays empty */ });
+  }
+
+  // ---------- camera ----------
+  private aspect() { return this.cam.aspect || 1; }
+  private streetDist() { const t = Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)); return Math.max(3.4 / (t * this.aspect()), 2.5 / t); }
+  private viewPose(v: ViewName) {
+    const k = Math.max(1, 1.08 / this.aspect());
+    if (v === 'top') return { p: V(2.65, 10.6 * Math.max(1, 0.68 / this.aspect()), -3.34), t: V(2.65, 0, -3.35) };
+    if (v === 'front') return { p: V(2.65, 1.65, this.streetDist()), t: V(2.65, 1.75, 0) };
+    if (this.o.showcase) return { p: V(-2.6, 5.4, 6.6).sub(V(2.65, 1.2, -2.4)).multiplyScalar(Math.max(1, 1.25 / this.aspect())).add(V(2.65, 1.2, -2.4)), t: V(2.65, 1.2, -2.4) };
+    const t = V(2.65, 1.0, -2.9), d = V(-0.42, 0.8, 0.62).normalize().multiplyScalar(8.9 * k);
+    return { p: t.clone().add(d), t };
+  }
+  private setPose(p: THREE.Vector3, t: THREE.Vector3) { this.cam.position.copy(p); this.look.copy(t); this.cam.lookAt(t); }
+  private syncControls() { this.controls.target.copy(this.look); this.controls.update(); }
+  private fly(p: THREE.Vector3, t: THREE.Vector3, dur = 0.9, done?: () => void) {
+    this.controls.enabled = false;
+    if (this.o.reduced) { this.setPose(p, t); this.endFly(done); return; }
+    this.tween = { p0: this.cam.position.clone(), t0: this.look.clone(), p1: p, t1: t, t: 0, dur, done }; this.invalidate();
+  }
+  private endFly(done?: () => void) { this.tween = null; this.syncControls(); this.controls.enabled = !this.o.showcase && !this.tour?.playing; this.invalidate(); done?.(); }
+  setView(v: ViewName) { if (!this.ready) return; this.stop(false); this.clearPick(); const q = this.viewPose(v); this.fly(q.p, q.t, 1.0); this.o.onView?.(v); }
+  zoomBy(f: number) {
+    if (!this.ready || this.tour?.playing) return; const t = this.look, d = this.cam.position.clone().sub(t); const len = THREE.MathUtils.clamp(d.length() / f, this.controls.minDistance, this.controls.maxDistance);
+    this.fly(t.clone().add(d.setLength(len)), t.clone(), 0.3);
+  }
+  setFurnished(on: boolean) { this.gFurn.visible = on; if (!on) this.clearPick(); this.renderer.shadowMap.needsUpdate = true; this.invalidate(); }
+  setWalls(on: boolean) { this.gWalls.visible = on; this.invalidate(); }
+  setLabels(on: boolean) { this.labelsOn = on; this.invalidate(); }
+
+  // ---------- picking ----------
+  private click(e: PointerEvent) {
+    if (!this.ready || !this.gFurn.visible || this.tween) return;
+    const r = this.o.canvas.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.cam);
+    const meds = this.ray.intersectObjects([this.medBoxes, this.medBottles], false)[0], furn = this.ray.intersectObjects(this.proxies, false)[0];
+    if (meds && meds.instanceId !== undefined && (!furn || meds.distance < furn.distance + 0.7)) { this.focusMed((meds.object === this.medBoxes ? this.fb.boxInfo : this.fb.bottleInfo)[meds.instanceId]); return; }
+    if (furn) this.focusFurn(String(furn.object.userData.id)); else if (this.saved) this.back();
+  }
+  private remember() { if (!this.saved) this.saved = { p: this.cam.position.clone(), t: this.look.clone() }; }
+  private focusMed(m: MedInfo) {
+    this.remember(); this.hl.position.copy(m.p); this.hl.scale.copy(m.size).multiplyScalar(1.12); this.hl.rotation.y = Math.atan2(m.n.x, m.n.z); this.hl.visible = true;
+    this.fly(m.p.clone().addScaledVector(m.n, 0.56).add(V(0, 0.07, 0)), m.p.clone(), 1.0); this.o.onPick?.({ kind: 'med', id: m.furn }); this.o.onView?.('');
+  }
+  private focusFurn(id: string) {
+    const it = FURNITURE.find((f) => f.id === id); if (!it) return; this.remember(); this.hl.visible = false;
+    const f = FACE[id] || [0, 1], c = V((it.x + it.w / 2) / 100, Math.min(1.25, it.h / 200 + 0.2), -(it.y + it.d / 2) / 100);
+    const size = Math.max((f[0] ? it.d : it.w) / 100, it.h / 100), room = id === 'C' ? 2.6 : id === 'S' ? 1.9 : id === 'G' ? 2.3 : 3.0;
+    const dist = Math.min(room, size * 0.95 + 0.9) * Math.max(1, Math.min(1.5, 0.9 / this.aspect()));
+    this.fly(c.clone().add(V(f[0] * dist, id === 'W' ? 2.2 : 0.55, f[1] * dist)), c, 1.0); this.o.onPick?.({ kind: 'furn', id }); this.o.onView?.('');
+  }
+  private clearPick() { if (this.saved || this.hl?.visible) { this.saved = null; if (this.hl) this.hl.visible = false; this.o.onPick?.(null); } }
+  /** Leave the zoomed medicine / piece and go back to where the camera was. */
+  back() { const s = this.saved; if (!s) return; this.saved = null; this.hl.visible = false; this.o.onPick?.(null); this.fly(s.p, s.t, 0.9); }
+
+  // ---------- the cinematic tour ----------
+  private makeTour() {
+    const o = this.viewPose('3d'), D = this.streetDist();
+    const keys: Key[] = [
+      { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },          // the street, the whole front
+      { p: V(1.5, 1.6, 2.3), t: V(1.5, 1.45, -2.0), dur: 3.4, stage: 1 },                      // walking to the door (it opens)
+      { p: V(1.5, 1.58, -0.55), t: V(1.45, 1.38, -3.6), dur: 2.6, stage: 1 },                  // through the door
+      { p: V(1.45, 1.52, -1.7), t: V(1.42, 1.34, -4.0), stop: true, hold: 2.2, dur: 2.4, stage: 2 }, // the pharmacist behind the counter
+      { p: V(2.35, 1.5, -2.45), t: V(0.3, 1.3, -1.9), dur: 2.6, stage: 3 },                    // turn to shelves A …
+      { p: V(2.35, 1.5, -0.95), t: V(0.3, 1.3, -0.5), dur: 3.6, stage: 3 },                    // … and along them towards the front
+      { p: V(2.95, 1.6, -0.7), t: V(4.4, 1.15, -1.9), dur: 2.4, stage: 4 },                    // across to the middle stand
+      { p: V(4.55, 1.5, -0.78), t: V(4.8, 1.35, -2.6), dur: 2.6, stage: 4 },                   // into the aisle between the stand and shelves C
+      { p: V(4.5, 1.5, -2.95), t: V(3.7, 1.3, -4.4), dur: 3.6, stage: 4 },                  // … down the aisle to the fridge
+      { p: V(3.0, 1.6, -3.0), t: V(1.5, 1.25, -4.3), dur: 2.6, stage: 5 },                     // round the stand: shelves B, the counter from the side
+      { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },                                      // up and out: the whole shop
+    ];
+    const times = [0]; let T = 0; // key i is reached at times[2i], left at times[2i+1] (after its hold)
+    keys.forEach((k, i) => { if (i) { T += k.dur || 2.5; } times[2 * i] = T; T += k.hold || 0; times[2 * i + 1] = T; });
+    // the view is interpolated as ANGLES (yaw, pitch), not as a look-at point: a point sweeping across the room passes
+    // under the camera and makes it stare at the floor for a moment
+    let prev = 0; const angles = keys.map((k, i) => { const d = k.t.clone().sub(k.p).normalize(); let yaw = Math.atan2(d.x, d.z); if (i) { while (yaw - prev > Math.PI) yaw -= 2 * Math.PI; while (yaw - prev < -Math.PI) yaw += 2 * Math.PI; } prev = yaw; return V(yaw, Math.asin(d.y), 0); });
+    return { keys, cp: new THREE.CatmullRomCurve3(keys.map((k) => k.p), false, 'catmullrom', 0.32), ct: new THREE.CatmullRomCurve3(angles, false, 'catmullrom', 0.32), times, total: T, T: 0, playing: false, paused: false, stage: -1 };
+  }
+  /** Tour position u (key index, fractional) at time T; a Hermite time-warp gives zero speed at "stop" keys and a steady pace through the others. */
+  private tourU(T: number) {
+    const { keys, times } = this.tour!; const n = keys.length;
+    for (let i = 0; i < n; i++) {
+      if (T <= times[2 * i + 1]) return i; // holding at key i
+      if (i < n - 1 && T < times[2 * i + 2]) { const x = (T - times[2 * i + 1]) / (times[2 * i + 2] - times[2 * i + 1]), s0 = keys[i].stop ? 0 : 1, s1 = keys[i + 1].stop ? 0 : 1;
+        return i + (x * x * x - 2 * x * x + x) * s0 + (-2 * x * x * x + 3 * x * x) + (x * x * x - x * x) * s1; }
+    }
+    return n - 1;
+  }
+  private applyTour() {
+    const tr = this.tour!, n = tr.keys.length; let u: number;
+    if (this.o.reduced) { // no motion: jump from stop to stop
+      const stops = [0, 2, 3, 5, 7, 9, n - 1], i = Math.min(stops.length - 1, Math.floor(tr.T / 2.4)); u = stops[i]; tr.total = stops.length * 2.4;
+      this.setPose(tr.keys[u].p, tr.keys[u].t);
+    } else { u = this.tourU(tr.T); const x = Math.min(1, Math.max(0, u / (n - 1))); const p = tr.cp.getPoint(x), a = tr.ct.getPoint(x), cp = Math.cos(a.y); this.setPose(p, p.clone().add(V(Math.sin(a.x) * cp, Math.sin(a.y), Math.cos(a.x) * cp).multiplyScalar(2.5))); }
+    this.setDoor(this.o.reduced ? (u >= 1 && u < n - 1 ? 1 : 0) : smooth((u - 0.3) / 0.6) * (1 - smooth((u - (n - 2)) / 0.8)));
+    const st = tr.keys[Math.min(n - 1, Math.round(u))].stage; if (st !== tr.stage) { tr.stage = st; this.o.onStage?.(st); }
+    this.o.onProgress?.(Math.min(1, tr.T / tr.total));
+  }
+  private setDoor(a: number) { if (a === this.door) return; this.door = a; const ang = a * 1.75; this.doors[0].rotation.y = ang; this.doors[1].rotation.y = -ang; }
+  play() {
+    if (!this.ready) return;
+    if (this.tour?.playing) { this.tour.paused = false; this.o.onTour?.({ playing: true, paused: false }); this.invalidate(); return; }
+    this.clearPick(); this.tween = null; if (!this.gFurn.visible) this.setFurnished(true); this.gWalls.visible = true;
+    this.tour = this.makeTour(); this.tour.playing = true; this.controls.enabled = false; this.o.onView?.(''); this.o.onTour?.({ playing: true, paused: false }); this.invalidate();
+  }
+  /** Jump to a point of the tour (0…1) and hold there, paused (used by the screenshot tests). */
+  seek(f: number) { if (!this.tour?.playing) this.play(); const tr = this.tour; if (!tr) return; tr.paused = true; tr.T = f * tr.total * 0.9999; this.o.onTour?.({ playing: true, paused: true }); this.invalidate(); }
+  pause() { if (this.tour?.playing) { this.tour.paused = true; this.o.onTour?.({ playing: true, paused: true }); } }
+  /** Stop the tour. `home` = fly back to the overview; otherwise stay where the camera is (the user grabbed the model). */
+  stop(home = true) {
+    const tr = this.tour; if (!tr?.playing) return; tr.playing = false; this.o.onTour?.({ playing: false, paused: false }); this.o.onProgress?.(0); this.o.onStage?.(-1);
+    this.controls.target.copy(this.cam.position).add(this.cam.getWorldDirection(V(0, 0, 0)).multiplyScalar(2.2)); this.look.copy(this.controls.target);
+    if (home) { const q = this.viewPose('3d'); this.fly(q.p, q.t, 1.2); this.o.onView?.('3d'); } else { this.controls.update(); this.controls.enabled = true; }
+    this.closeDoor = true; this.invalidate();
+  }
+  private closeDoor = false;
+
+  // ---------- loop ----------
+  private resize() {
+    const w = Math.max(1, this.o.canvas.clientWidth), h = Math.max(1, this.o.canvas.clientHeight); // the hero's canvas is wider than its host
+    this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    if (this.ready && this.o.showcase) { const v = this.viewPose('3d'); this.setPose(v.p, v.t); }
+    this.invalidate();
+  }
+  private invalidate = () => { this.dirty = true; if (!this.raf && this.alive) this.raf = requestAnimationFrame(this.loop); };
+  private loop = (now: number) => {
+    this.raf = 0; if (!this.alive || !this.ready) return;
+    const dt = Math.min(0.1, this.last ? (now - this.last) / 1000 : 0.016); this.last = now;
+    if (document.hidden || !this.onScreen) { this.last = 0; return; } // asleep: invalidate() wakes it when it is visible again
+    let active = false; const tr = this.tour;
+    if (tr?.playing) {
+      if (!tr.paused) { tr.T += dt; active = true; }
+      this.applyTour();
+      if (tr.T >= tr.total) { tr.playing = false; this.setDoor(0); this.syncControls(); this.controls.enabled = true; this.o.onTour?.({ playing: false, paused: false }); this.o.onProgress?.(0); this.o.onStage?.(-1); this.o.onView?.('3d'); }
+    } else if (this.tween) {
+      const tw = this.tween; tw.t = Math.min(1, tw.t + dt / tw.dur); const e = ease(tw.t);
+      this.setPose(tw.p0.clone().lerp(tw.p1, e), tw.t0.clone().lerp(tw.t1, e)); active = true; if (tw.t >= 1) this.endFly(tw.done);
+    } else if (this.controls.enabled) { if (this.controls.update()) active = true; this.look.copy(this.controls.target); }
+    if (this.closeDoor) { this.setDoor(Math.max(0, this.door - dt * 1.4)); if (this.door <= 0) this.closeDoor = false; else active = true; if (tr?.playing) this.closeDoor = false; }
+    if (this.o.showcase && this.o.sway) { // the customer page hero: a slow sway, forever
+      this.swayT += dt; const v = this.viewPose('3d'), a = Math.sin(this.swayT * 0.32) * 0.2, d = v.p.sub(v.t);
+      this.setPose(V(d.x * Math.cos(a) + d.z * Math.sin(a), d.y, -d.x * Math.sin(a) + d.z * Math.cos(a)).add(v.t), v.t); active = true;
+    }
+    if (active || this.dirty) {
+      this.dirty = false; const c = this.cam.position, street = c.y < 3.3 && (c.z > 0.15 || (c.x > 0 && c.x < 5.3 && c.z > -4.8)); // on the street, or inside looking out
+      this.gContext.visible = street; this.gBase.visible = !street;
+      if (this.person) this.person.rotation.y = Math.atan2(c.x - this.person.position.x, c.z - this.person.position.z);
+      this.renderer.render(this.scene, this.cam);
+      if (this.labelsOn && this.o.onLabels) this.o.onLabels(this.labelPos());
+    }
+    if (active || this.dirty) this.raf = requestAnimationFrame(this.loop); else this.last = 0;
+  };
+  private labelPos(): LabelPos[] {
+    const w = this.o.host.clientWidth, h = this.o.host.clientHeight, v = V(0, 0, 0);
+    return FURNITURE.map((it) => { v.set((it.x + it.w / 2) / 100, it.h / 100 + 0.12, -(it.y + it.d / 2) / 100).project(this.cam); return { id: it.id, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, show: this.gFurn.visible && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 }; });
+  }
+
+  dispose() {
+    this.alive = false; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.io.disconnect(); this.cleanup.forEach((f) => f()); this.controls.dispose();
+    this.scene.traverse((x) => {
+      const m = x as THREE.Mesh; m.geometry?.dispose();
+      for (const mat of (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.MeshStandardMaterial[]) { mat.map?.dispose(); mat.dispose(); }
+    });
+    if (this.mats) for (const m of Object.values(this.mats) as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose(); }
+    this.env?.dispose(); this.renderer.dispose();
+  }
+}

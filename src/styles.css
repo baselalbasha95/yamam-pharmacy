@@ -1165,3 +1165,37 @@ html[data-motion=on] .s3-world.sway{animation:s3sway 16s ease-in-out infinite al
 .k-shelf .s3-face:not(.open){background:#d2ab82}
 .k-shelf{--tc:#d9b48c}
 .s3-row{border-top-color:#c79f76}
+/* ===== the WebGL shop (src/shop3d, v0.24): canvas, tour controls, labels. The .s3-* rules above stay for the CSS fallback ===== */
+.sgl-stage{perspective:none;background:linear-gradient(180deg,color-mix(in srgb,var(--green) 16%,var(--card)) 0,color-mix(in srgb,var(--green) 5%,var(--card)) 46%,var(--bg) 100%);user-select:none;-webkit-user-select:none}
+.sgl-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .6s ease;touch-action:none;outline:0}
+.sgl-canvas.on{opacity:1}
+.sgl-load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-weight:700;pointer-events:none}
+.sgl-load i{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--green);animation:sglspin .9s linear infinite}
+@keyframes sglspin{to{transform:rotate(360deg)}}
+.sgl-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.sgl-labels span{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12.5px;font-weight:800;color:#14201b;background:rgba(255,255,255,.9);padding:2px 9px;border-radius:9px;box-shadow:0 2px 8px -2px rgba(0,0,0,.35);will-change:transform}
+.sgl-labels b{background:var(--green);color:#fff;border-radius:8px;padding:0 6px;font-size:11.5px}
+.sgl-back{position:absolute;z-index:5;inset-inline-start:12px;top:12px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:800;padding:9px 16px 9px 12px;border-radius:999px;cursor:pointer;box-shadow:var(--soft)}
+.sgl-back:hover{background:var(--green-2)}
+html[dir=ltr] .sgl-back svg{transform:scaleX(-1)}
+.sgl-playbox{position:absolute;z-index:5;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px)}
+.sgl-play{display:inline-flex;align-items:center;gap:12px;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:16px;color:#fff;background:var(--green);padding:7px 22px 7px 7px;border-radius:999px;white-space:nowrap;
+  box-shadow:0 14px 30px -10px color-mix(in srgb,var(--green) 70%,#000),0 0 0 6px color-mix(in srgb,var(--green) 18%,transparent);transition:transform .2s ease,box-shadow .2s ease}
+html[dir=rtl] .sgl-play{padding:7px 7px 7px 22px}
+.sgl-play span{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#fff;color:var(--green);font-size:22px}
+html[data-scheme=dark] .sgl-play,.store.dark .sgl-play{color:#06231a}
+.sgl-play:hover:not(:disabled){transform:scale(1.04)}
+.sgl-play:disabled{opacity:.5;cursor:default}
+.sgl-cap{background:rgba(12,20,17,.72);color:#fff;font-weight:800;font-size:14.5px;padding:10px 16px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sgl-cap:empty{display:none}
+.sgl-ctl{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:0;cursor:pointer;background:rgba(12,20,17,.72);color:#fff;font-size:18px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sgl-ctl:hover{background:var(--green)}
+.sgl-prog{position:absolute;z-index:4;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.12);opacity:0;transition:opacity .3s;direction:ltr}
+.touring .sgl-prog{opacity:1}
+.sgl-prog i{display:block;height:100%;background:var(--green);transform-origin:0 50%;transform:scaleX(0)}
+.sgl-stage.touring{cursor:default}
+.sgl-stage.touring .s3-zoom{opacity:0;pointer-events:none}
+.sgl-show .sgl-canvas{pointer-events:none;inset:-4% -45% -6%;width:190%;height:110%}
+.sgl-show{perspective:none}
+@media (max-width:640px){.sgl-play{font-size:14.5px}.sgl-play span{width:40px;height:40px;font-size:19px}.sgl-cap{font-size:13px;padding:9px 13px}.sgl-playbox{bottom:14px}}
+@media print{.sgl-playbox,.sgl-back,.sgl-prog{display:none}}

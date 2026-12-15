@@ -1,0 +1,98 @@
+// The WebGL shop's React shell (v0.24): toolbar, play / pause / stop of the cinematic tour, zoom, back, labels.
+// This file and scene.ts (with three.js) are one lazy chunk: only components/Shop3D.tsx imports it, dynamically.
+import { useEffect, useRef, useState } from 'react';
+import { ShopScene, type Picked, type ViewName } from './scene';
+import { FURNITURE } from './layout';
+
+export interface GLProps {
+  L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; name?: string;
+  /** WebGL could not start (or the context was lost): the caller shows the CSS model */
+  onFail: () => void; onReady?: () => void;
+}
+const STAGES: [string, string][] = [
+  ['الواجهة من الشارع', 'The front, from the street'], ['تفضّلوا، الباب مفتوح', 'Come in, the door is open'], ['الصيدلانية ورا طاولة البيع', 'The pharmacist behind the counter'],
+  ['رفوف أ', 'Shelves A'], ['ستاند الوسط ورفوف ج', 'The middle stand and shelves C'], ['رفوف ب وطاولة البيع', 'Shelves B and the counter'], ['المحل كلو', 'The whole shop'],
+];
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
+const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 7 4.5z', PAUSE = 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z', STOP = 'M6 6h12v12H6z';
+
+export default function Shop3DGL({ L, counts, onPick, showcase, person, name, onFail, onReady }: GLProps) {
+  const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), prog = useRef<HTMLElement>(null), labels = useRef(new Map<string, HTMLElement>());
+  const scene = useRef<ShopScene | null>(null);
+  const [ready, setReady] = useState(false);
+  const [view, setView] = useState<ViewName | ''>('3d');
+  const [furn, setFurn] = useState(true); const [walls, setWalls] = useState(true); const [names, setNames] = useState(false);
+  const [tour, setTour] = useState({ playing: false, paused: false }); const [stage, setStage] = useState(-1);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const cb = useRef({ onPick, onFail, onReady }); cb.current = { onPick, onFail, onReady };
+  const texts = {
+    name: name || L('صيدلية يمام الباشا', 'Yamam Al-Basha Pharmacy'), A: L('مسكّنات  ·  فيتامينات  ·  أطفال', 'Pain relief  ·  Vitamins  ·  Children'),
+    B: L('أدوية بوصفة', 'Prescription medicines'), C: L('عناية وتجميل  ·  أم وطفل', 'Care & beauty  ·  Mother & baby'), poison: L('خزانة السموم', 'Poisons'),
+  };
+  const textKey = JSON.stringify(texts);
+
+  useEffect(() => {
+    const h = host.current!, c = canvas.current!; let s: ShopScene;
+    const green = () => getComputedStyle(h).getPropertyValue('--green');
+    try {
+      s = scene.current = new ShopScene({
+        host: h, canvas: c, showcase: !!showcase, person, texts, green: green(), reduced: reducedMotion(), sway: document.documentElement.dataset.motion === 'on' && !reducedMotion(),
+        onReady: () => { setReady(true); cb.current.onReady?.(); }, onLost: () => cb.current.onFail(),
+        onPick: (p) => { setPicked(p); if (p?.kind === 'furn') cb.current.onPick?.(p.id); },
+        onTour: (t) => { setTour(t); if (t.playing) { setFurn(true); setWalls(true); setPicked(null); } }, onStage: setStage, onView: setView,
+        onProgress: (p) => { if (prog.current) prog.current.style.transform = `scaleX(${p})`; },
+        onLabels: (ls) => { for (const l of ls) { const el = labels.current.get(l.id); if (el) { el.style.display = l.show ? '' : 'none'; el.style.transform = `translate(${l.x.toFixed(1)}px,${l.y.toFixed(1)}px) translate(-50%,-100%)`; } } },
+      });
+    } catch { cb.current.onFail(); return; }
+    if (/[?&]gl=force/.test(location.search)) (window as unknown as { __shop3d?: ShopScene }).__shop3d = s; // test hook (scripts drive the tour frame by frame)
+    // the theme (brand colour) can change while the page is open
+    const mo = new MutationObserver(() => s.setGreen(green())); mo.observe(document.documentElement, { attributes: true }); if (h.closest('.store')) mo.observe(h.closest('.store')!, { attributes: true, attributeFilter: ['class'] });
+    return () => { mo.disconnect(); s.dispose(); scene.current = null; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { scene.current?.setTexts(texts); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [textKey]);
+  useEffect(() => { if (person && ready && !showcase) scene.current?.setPerson(person); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [person]);
+
+  if (showcase) return <div className="s3-stage show sgl-show" ref={host} aria-hidden="true"><canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} /></div>;
+
+  const s = () => scene.current;
+  const item = picked && FURNITURE.find((f) => f.id === picked.id);
+  return (
+    <div className="s3 sgl" data-tour="shop3d">
+      <div className="s3-bar">
+        <div className="seg">
+          <button className={view === '3d' ? 'on' : ''} onClick={() => s()?.setView('3d')}>{L('3D', '3D')}</button>
+          <button className={view === 'top' ? 'on' : ''} onClick={() => s()?.setView('top')}>{L('من فوق', 'Top')}</button>
+          <button className={view === 'front' ? 'on' : ''} onClick={() => s()?.setView('front')}>{L('من الواجهة', 'Front')}</button>
+        </div>
+        <div className="seg" data-tour="shop3d-mode"><button className={furn ? 'on' : ''} onClick={() => { setFurn(true); s()?.setFurnished(true); }}>{L('مفروش', 'Furnished')}</button><button className={furn ? '' : 'on'} onClick={() => { s()?.stop(false); setFurn(false); s()?.setFurnished(false); }}>{L('فاضي', 'Empty')}</button></div>
+        <label className="check small"><input type="checkbox" checked={walls} onChange={(e) => { setWalls(e.target.checked); s()?.setWalls(e.target.checked); }} />{L('الحيطان', 'Walls')}</label>
+        <label className="check small"><input type="checkbox" checked={names} onChange={(e) => { setNames(e.target.checked); s()?.setLabels(e.target.checked); }} />{L('الأسماء', 'Names')}</label>
+        <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي دوا أو قطعة لتقرّبي عليها.', 'Drag to turn, zoom with the wheel or two fingers, tap any medicine or piece to zoom to it.')}</span>
+      </div>
+      <div className={'s3-stage sgl-stage' + (tour.playing ? ' touring' : '')} ref={host}>
+        <canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} />
+        {!ready && <div className="sgl-load"><i />{L('عم يتحمّل المجسّم…', 'Loading the model…')}</div>}
+        <div className="sgl-labels" style={{ display: names && !tour.playing ? '' : 'none' }} aria-hidden="true">
+          {FURNITURE.map((it) => <span key={it.id} ref={(el) => { if (el) labels.current.set(it.id, el); else labels.current.delete(it.id); }}>{L(it.ar, it.en)}{counts?.[it.id] ? <b className="num">{counts[it.id]}</b> : null}</span>)}
+        </div>
+        {picked && !tour.playing && <button className="sgl-back" onClick={() => s()?.back()}><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{L('رجوع', 'Back')}</button>}
+        <div className="s3-zoom" data-tour="shop3d-zoom"><button onClick={() => s()?.zoomBy(1.35)} aria-label={L('كبّر', 'Zoom in')}>+</button><button onClick={() => s()?.setView('3d')} aria-label={L('المحل كلو', 'Whole shop')} title={L('المحل كلو', 'Whole shop')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button><button onClick={() => s()?.zoomBy(1 / 1.35)} aria-label={L('صغّر', 'Zoom out')}>−</button></div>
+        <div className="sgl-playbox" data-tour="shop3d-play">
+          {tour.playing ? <>
+            <span className="sgl-cap">{stage >= 0 ? L(STAGES[stage][0], STAGES[stage][1]) : ''}</span>
+            <button className="sgl-ctl" onClick={() => (tour.paused ? s()?.play() : s()?.pause())} aria-label={tour.paused ? L('كمّلي', 'Resume') : L('وقّفي شوي', 'Pause')}><Ico d={tour.paused ? PLAY : PAUSE} /></button>
+            <button className="sgl-ctl" onClick={() => s()?.stop(true)} aria-label={L('إنهاء الجولة', 'Stop the tour')}><Ico d={STOP} /></button>
+          </> : <button className="sgl-play" disabled={!ready} onClick={() => s()?.play()}><span><Ico d={PLAY} /></span>{L('جولة بالمحل', 'Tour the shop')}</button>}
+        </div>
+        <div className="sgl-prog" aria-hidden="true"><i ref={prog} /></div>
+      </div>
+      <div className="s3-info small">
+        {picked?.kind === 'med' && item ? <><b>{L('دوا على ', 'A medicine on ')}{L(item.ar, item.en)}</b> · <span className="muted">{L('الأدوية هون شكل توضيحي. اكبسي "رجوع" لترجعي.', 'The medicines here are illustrative. Tap Back to return.')}</span></>
+          : item ? <><b>{L(item.ar, item.en)}</b> · <span className="num">{item.w}×{item.d}×{item.h}</span> {L('سم (عرض × عمق × ارتفاع)', 'cm (w × d × h)')}</>
+          : <span className="muted">{L('القياسات من مخطط المحل: الصالة ', 'Measurements from the shop plan: hall ')}<span className="num">530×480</span>{L(' سم. الرفوف والطاولة والسقيفة اقتراح، وبيتغيّروا.', ' cm. Shelves, counter and mezzanine are a suggestion and can change.')}</span>}
+      </div>
+    </div>
+  );
+}

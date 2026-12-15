@@ -403,7 +403,7 @@ function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { ca
       <div className="hp-visual" role="img" aria-label={(card.ownerName || card.name) + ' · ' + card.name}>
         {/* Basel: the real shop in 3D (from the AutoCAD plan) behind her, bigger, plus the 3D cross */}
         <div className="hp-orb" aria-hidden="true" />
-        {card.shopPhoto ? <div className="hp-shopphoto" style={{ backgroundImage: `url("${card.shopPhoto}")` }} /> : <Shop3D L={L} showcase />}
+        {card.shopPhoto ? <div className="hp-shopphoto" style={{ backgroundImage: `url("${card.shopPhoto}")` }} /> : <Shop3D L={L} showcase name={card.name} />}
         <div className="hp-scene" aria-hidden="true">
           <div className="cross-spot">
             <div className="cross3d">

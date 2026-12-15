@@ -1149,3 +1149,19 @@ html[data-motion=on] .s3-world.sway{animation:s3sway 16s ease-in-out infinite al
 .shop-page h1{font-size:clamp(20px,3vw,28px)}
 .shop-page .s3-stage{height:min(72dvh,680px)}
 .s3,.s3 *{-webkit-user-select:none;user-select:none}
+
+/* 3D shop v0.24: walls clad in light oak (Basel's sample), oak counter with a white top, oak-framed shelves */
+.s3-wall{background:
+  repeating-linear-gradient(90deg,rgba(122,84,52,.20) 0 1px,transparent 1px 7px,rgba(122,84,52,.12) 7px 8px,transparent 8px 19px,rgba(150,104,66,.16) 19px 21px,transparent 21px 31px),
+  repeating-linear-gradient(90deg,transparent 0 119px,rgba(90,60,36,.45) 119px 120px),
+  linear-gradient(90deg,#d9b48c,#cfa67c 35%,#dcb990 70%,#d2ab82);opacity:.62;border-color:rgba(110,76,48,.4)}
+.s3-wall.glass{background:linear-gradient(115deg,rgba(255,255,255,.5),rgba(190,225,235,.18) 40%,rgba(255,255,255,.35))}
+.s3-wall.pillar{background:#cfa67c}
+.s3-wall.sign{background:var(--green)}
+.show .s3-wall.sign{background:#fff}
+.s3-mezz{background:#dcb990}
+.k-counter{--tc:#fbfaf7}
+.k-counter .s3-face{background:repeating-linear-gradient(90deg,#c99f74 0 9px,#b88c62 9px 10px,#d4ad84 10px 19px,#a97f58 19px 20px)}
+.k-shelf .s3-face:not(.open){background:#d2ab82}
+.k-shelf{--tc:#d9b48c}
+.s3-row{border-top-color:#c79f76}

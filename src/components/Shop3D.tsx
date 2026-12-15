@@ -17,8 +17,9 @@ export const FURNITURE: Item[] = [
   { id: 'A', kind: 'shelf', x: 8, y: 20, w: 40, d: 440, h: 220, open: ['r'], ar: 'رفوف أ', en: 'Shelves A' },
   { id: 'B', kind: 'shelf', x: 48, y: 440, w: 180, d: 34, h: 220, open: ['f'], ar: 'رفوف ب', en: 'Shelves B' },
   { id: 'C', kind: 'shelf', x: 486, y: 40, w: 40, d: 230, h: 220, open: ['l'], ar: 'رفوف ج', en: 'Shelves C' },
-  { id: 'G', kind: 'gondola', x: 130, y: 120, w: 190, d: 46, h: 140, open: ['f', 'b'], ar: 'ستاند وسط', en: 'Middle stand' },
-  { id: 'K', kind: 'counter', x: 240, y: 290, w: 222, d: 56, h: 95, ar: 'طاولة البيع', en: 'Counter' },
+  { id: 'G', kind: 'gondola', x: 378, y: 96, w: 46, d: 170, h: 140, open: ['l', 'r'], ar: 'ستاند وسط', en: 'Middle stand' },
+  // the counter faces the big front (with the door), where the ladder stood in Basel's video: back-left, shelves B behind it
+  { id: 'K', kind: 'counter', x: 34, y: 318, w: 196, d: 60, h: 95, ar: 'طاولة البيع', en: 'Counter' },
   { id: 'P', kind: 'poison', x: 318, y: 440, w: 132, d: 34, h: 200, ar: 'خزانة السموم', en: 'Poisons store' },
   { id: 'F', kind: 'fridge', x: 472, y: 372, w: 52, d: 56, h: 180, ar: 'براد', en: 'Fridge' },
   { id: 'S', kind: 'seat', x: 376, y: 26, w: 100, d: 40, h: 45, ar: 'مقعد انتظار', en: 'Waiting bench' },
@@ -26,8 +27,8 @@ export const FURNITURE: Item[] = [
 ];
 // on the counter (z = its height): the laptop with the app and the cash drawer
 const ON_COUNTER: Item[] = [
-  { id: 'L', kind: 'laptop', x: 318, y: 312, w: 38, d: 26, h: 2, z: 95, ar: 'لابتوب البيع', en: 'Sales laptop' },
-  { id: 'T', kind: 'till', x: 392, y: 306, w: 42, d: 36, h: 12, z: 95, ar: 'درج المصاري', en: 'Cash drawer' },
+  { id: 'L', kind: 'laptop', x: 70, y: 342, w: 38, d: 26, h: 2, z: 95, ar: 'لابتوب البيع', en: 'Sales laptop' },
+  { id: 'T', kind: 'till', x: 160, y: 334, w: 42, d: 36, h: 12, z: 95, ar: 'درج المصاري', en: 'Cash drawer' },
 ];
 
 /** A vertical panel standing on the floor from (x1,y1) to (x2,y2) in plan coordinates. */
@@ -109,9 +110,9 @@ export default function Shop3D({ L, counts, onPick, showcase, person }: { L: (ar
           {(furn || !labels) && [...FURNITURE, ...ON_COUNTER].map((it) => <Box key={it.id} it={it} on={sel === it.id} onPick={() => { setSel(it.id); onPick?.(it.id); }}>{labels && !it.z && <span className="s3-label">{L(it.ar, it.en)}{counts?.[it.id] ? <b className="num">{counts[it.id]}</b> : null}</span>}</Box>)}
           {(furn || !labels) && <>
             {/* laptop screen, tilted back a little, showing the app */}
-            <i className="s3-wall s3-screen" style={{ width: 38, height: 26, transform: `translate3d(318px,${fy(338)}px,97px) rotateX(80deg)` }} />
+            <i className="s3-wall s3-screen" style={{ width: 38, height: 26, transform: `translate3d(70px,${fy(368)}px,97px) rotateX(80deg)` }} />
             {/* the pharmacist behind the counter (her cut-out photo as a standing panel, facing the door) */}
-            {labels && person && <i className="s3-wall s3-person" style={{ width: 80, height: 112, transform: `translate3d(335px,${fy(372)}px,66px) rotateX(90deg)` }}><b style={{ backgroundImage: `url("${person}")` }} /></i>}
+            {labels && person && <i className="s3-wall s3-person" style={{ width: 100, height: 168, transform: `translate3d(92px,${fy(408)}px,0px) rotateX(90deg)` }}><b style={{ backgroundImage: `url("${person}")` }} /></i>}
           </>}
           {labels && <span className="s3-mark" style={{ left: 150, top: fy(-34) }}>{L('الباب', 'Door')}</span>}
           {labels && <span className="s3-mark" style={{ left: 265, top: fy(505) }}>{L('الغرفة الخلفية', 'Back room')}</span>}

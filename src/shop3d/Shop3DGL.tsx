@@ -1,7 +1,7 @@
 // The WebGL shop's React shell (v0.24): toolbar, play / pause / stop of the cinematic tour, zoom, back, labels.
 // This file and scene.ts (with three.js) are one lazy chunk: only components/Shop3D.tsx imports it, dynamically.
 import { useEffect, useRef, useState } from 'react';
-import { ShopScene, type Picked, type ViewName } from './scene';
+import { ShopScene, DEFAULT_STYLE, type ShopStyle, type Picked, type ViewName } from './scene';
 import { FURNITURE } from './layout';
 
 export interface GLProps {
@@ -13,6 +13,19 @@ const STAGES: [string, string][] = [
   ['الواجهة من الشارع', 'The front, from the street'], ['تفضّلوا، الباب مفتوح', 'Come in, the door is open'], ['الصيدلانية ورا طاولة البيع', 'The pharmacist behind the counter'],
   ['رفوف أ', 'Shelves A'], ['رفوف ج وستاند العروض', 'Shelves C and the offers stand'], ['رفوف ب وطاولة البيع', 'Shelves B and the counter'], ['المحل كلو', 'The whole shop'],
 ];
+// the looks the page offers (counter / shelf numbers = the carpenter's pictures)
+const COUNTER_OPTS: [string, string, string][] = [
+  ['k1', '1 · خشب مضلّع وسطح أبيض', '1 · Oak slats, white top'], ['k10', '10 · أبيض بلوحة ملوّنة واسم الصيدلية', '10 · White with a colour name panel'], ['k2', '2 · فيترين قزاز', '2 · Glass showcase'],
+  ['k3', '3 · طابقين مع رف للزبون', '3 · Two levels'], ['k4', '4 · خشب أفقي مع عرض قزاز', '4 · Oak with glass display'], ['k5', '5 · أطراف مدوّرة', '5 · Rounded ends'], ['k6', '6 · كلاسيك أخضر ونحاسي', '6 · Classic green and brass'],
+  ['k7', '7 · حجر نازل عالجناب', '7 · Stone waterfall'], ['k8', '8 · مودرن أبيض وخشب', '8 · Modern white and oak'], ['k9', '9 · واجهة مضوّاية', '9 · Lit front'],
+];
+const SHELF_OPTS: [string, string, string][] = [
+  ['s1', '1 · درج ورفوف مفتوحة', '1 · Drawers and open shelves'], ['s9', '8 · أبيض لمّيع برفوف قزاز', '8 · Glossy white, glass shelves'], ['s2', '2 · قناطر ورفوف قزاز', '2 · Arches'], ['s3', '3 · أدراج سحّابة', '3 · Pull-out drawers'],
+  ['s5', '4 · أبيض مضوّي', '4 · Bright white'], ['s6', '5 · كلاسيك أخضر', '5 · Classic green'], ['s8', '7 · حيط مضلّع ورفوف', '7 · Slat wall'],
+];
+const WOOD_OPTS: [string, string, string][] = [['light', 'سنديان فاتح (العينة)', 'Light oak (the sample)'], ['honey', 'عسلي', 'Honey'], ['walnut', 'جوز غامق', 'Dark walnut'], ['grey', 'رمادي', 'Grey']];
+const LIGHT_OPTS: [string, string, string][] = [['day', 'نهار', 'Day'], ['warm', 'مسا دافي', 'Warm evening'], ['night', 'ليل (الإضاءة المخفية)', 'Night (hidden lights)']];
+const loadStyle = (): ShopStyle => { try { return { ...DEFAULT_STYLE, ...JSON.parse(localStorage.getItem('shop3dStyle') || '{}') }; } catch { return { ...DEFAULT_STYLE }; } };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
 const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 7 4.5z', PAUSE = 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z', STOP = 'M6 6h12v12H6z';
@@ -25,6 +38,8 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   const [furn, setFurn] = useState(true); const [walls, setWalls] = useState(true); const [names, setNames] = useState(false);
   const [tour, setTour] = useState({ playing: false, paused: false }); const [stage, setStage] = useState(-1);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [style, setStyle] = useState<ShopStyle>(() => (showcase ? { ...DEFAULT_STYLE } : loadStyle()));
+  const look = (k: keyof ShopStyle, v: string) => { const n = { ...style, [k]: v } as ShopStyle; setStyle(n); scene.current?.setStyle(n); try { localStorage.setItem('shop3dStyle', JSON.stringify(n)); } catch { /* private mode */ } };
   const cb = useRef({ onPick, onFail, onReady }); cb.current = { onPick, onFail, onReady };
   const texts = {
     name: name || L('صيدلية يمام الباشا', 'Yamam Al-Basha Pharmacy'), A: L('مسكّنات  ·  فيتامينات  ·  أطفال', 'Pain relief  ·  Vitamins  ·  Children'),
@@ -37,7 +52,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
     const green = () => getComputedStyle(h).getPropertyValue('--green');
     try {
       s = scene.current = new ShopScene({
-        host: h, canvas: c, showcase: !!showcase, person, texts, green: green(), reduced: reducedMotion(), sway: document.documentElement.dataset.motion === 'on' && !reducedMotion(),
+        host: h, canvas: c, showcase: !!showcase, person, texts, style, green: green(), reduced: reducedMotion(), sway: document.documentElement.dataset.motion === 'on' && !reducedMotion(),
         onReady: () => { setReady(true); cb.current.onReady?.(); }, onLost: () => cb.current.onFail(),
         onPick: (p) => { setPicked(p); if (p?.kind === 'furn') cb.current.onPick?.(p.id); },
         onTour: (t) => { setTour(t); if (t.playing) { setFurn(true); setWalls(true); setPicked(null); } }, onStage: setStage, onView: setView,
@@ -70,6 +85,11 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
         <label className="check small"><input type="checkbox" checked={walls} onChange={(e) => { setWalls(e.target.checked); s()?.setWalls(e.target.checked); }} />{L('الحيطان', 'Walls')}</label>
         <label className="check small"><input type="checkbox" checked={names} onChange={(e) => { setNames(e.target.checked); s()?.setLabels(e.target.checked); }} />{L('الأسماء', 'Names')}</label>
         <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي دوا أو قطعة لتقرّبي عليها.', 'Drag to turn, zoom with the wheel or two fingers, tap any medicine or piece to zoom to it.')}</span>
+      </div>
+      <div className="sgl-look" data-tour="shop3d-look">
+        {([['counter', L('الطاولة', 'Counter'), COUNTER_OPTS], ['shelf', L('الرفوف', 'Shelves'), SHELF_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
+          <label key={k}><span>{label}</span><select className="in" value={style[k]} disabled={!ready || tour.playing} onChange={(e) => look(k, e.target.value)}>{opts.map(([v, ar, en]) => <option key={v} value={v}>{L(ar, en)}</option>)}</select></label>
+        ))}
       </div>
       <div className={'s3-stage sgl-stage' + (tour.playing ? ' touring' : '')} ref={host}>
         <canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} />

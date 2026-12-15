@@ -1199,3 +1199,10 @@ html[data-scheme=dark] .sgl-play,.store.dark .sgl-play{color:#06231a}
 .sgl-show{perspective:none}
 @media (max-width:640px){.sgl-play{font-size:14.5px}.sgl-play span{width:40px;height:40px;font-size:19px}.sgl-cap{font-size:13px;padding:9px 13px}.sgl-playbox{bottom:14px}}
 @media print{.sgl-playbox,.sgl-back,.sgl-prog{display:none}}
+
+/* 3D shop: the look pickers (counter, shelves, wood, lighting) */
+.sgl-look{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 12px}
+.sgl-look label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sgl-look span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.sgl-look select{width:100%;min-width:0}
+@media (max-width:760px){.sgl-look{grid-template-columns:1fr 1fr}}

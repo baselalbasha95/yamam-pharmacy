@@ -3,6 +3,7 @@
 // (counter k1, wall shelves s1, middle stand s4). Units: metres; a piece is built around its own centre with its
 // FRONT towards +z and its back at z = −d/2, then placed with Builder.push().
 import * as THREE from 'three';
+import { HYGIEIA } from './hygieia';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -126,6 +127,15 @@ export class Builder {
     s.moveTo(-a, -b); s.lineTo(a, -b); s.lineTo(a, -a); s.lineTo(b, -a); s.lineTo(b, a); s.lineTo(a, a); s.lineTo(a, b); s.lineTo(-a, b); s.lineTo(-a, a); s.lineTo(-b, a); s.lineTo(-b, -a); s.lineTo(-a, -a); s.closePath();
     const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }); if (ry) g.rotateY(ry); g.translate(x, y, z); this.add(g, mat);
   }
+  /** The bowl-and-snake pharmacy symbol, extruded; size = its height, centred on x / y, facing +z. */
+  hygieia(size: number, depth: number, mat: MatKey, x: number, y: number, z: number) {
+    const shapes = HYGIEIA.map((o) => new THREE.Shape(o.map(([a, c]) => new THREE.Vector2(a * size, c * size))));
+    const g = new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: false, curveSegments: 1 }); g.translate(x, y, z); this.add(g, mat);
+  }
+  flutes(width: number, height: number, x: number, y0: number, z: number, mat: MatKey, r = 0.022) {
+    const n = Math.floor(width / (2 * r)), off = (width - n * 2 * r) / 2 + r;
+    for (let i = 0; i < n; i++) this.cyl(r, height, mat, x - width / 2 + off + i * 2 * r, y0, z, 8);
+  }
   slats(width: number, height: number, x: number, y0: number, z: number, pitch = 0.045, sw = 0.028, sd = 0.022) {
     const n = Math.floor(width / pitch), off = (width - (n - 1) * pitch) / 2;
     for (let i = 0; i < n; i++) this.box(sw, height, sd, 'oak', x - width / 2 + off + i * pitch, y0, z + sd / 2);
@@ -209,20 +219,95 @@ function laptop(b: Builder, x: number, y: number, z: number) {
   const sc = new THREE.PlaneGeometry(0.31, 0.19); sc.rotateX(-0.22); sc.translate(0, 0.125, -0.117); b.add(sc, 'screen', false);
   b.pop();
 }
-/** Counter k1: oak slats, thick white stone top, lit green cross; the laptop and the cash drawer on it (95 cm high). */
-export function counter(b: Builder, L: number, d: number) {
-  plinth(b, L, d);
-  b.box(L, 0.8, d, 'oak', 0, 0.08, 0);
-  const sw = (L - 0.66) / 2 - 0.01, sx = 0.34 + sw / 2;
-  b.slats(sw, 0.8, -sx, 0.08, d / 2); b.slats(sw, 0.8, sx, 0.08, d / 2);
-  b.box(0.66, 0.8, 0.024, 'white', 0, 0.08, d / 2 + 0.012); b.box(0.4, 0.4, 0.006, 'led', 0, 0.28, d / 2 + 0.02, 0.19);
-  b.cross(0.3, 0.03, 'crossLit', 0, 0.48, d / 2 + 0.028);
-  b.box(L + 0.08, 0.07, d + 0.08, 'stone', 0, 0.88, 0, 0.008);
-  laptop(b, -0.43, 0.95, -0.05);
-  b.box(0.42, 0.11, 0.36, 'dark', 0.49, 0.95, -0.06, 0.006); b.box(0.36, 0.05, 0.006, 'steel', 0.49, 0.975, -0.243); // the till, its drawer towards the pharmacist
-}
+/** What stands on every counter: the sales laptop and the cash drawer (drawer towards the pharmacist). */
+function onTop(b: Builder, y: number, lx = -0.43, tx = 0.49) { laptop(b, lx, y, -0.05); b.box(0.42, 0.11, 0.36, 'dark', tx, y, -0.06, 0.006); b.box(0.36, 0.05, 0.006, 'steel', tx, y + 0.025, -0.243); }
+export type CounterStyle = 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10';
+export type ShelfStyle = 's1' | 's2' | 's3' | 's5' | 's6' | 's8' | 's9';
+/** The nine counters proposed to the carpenter (same numbers as the pictures sent to Basel). L long, d deep, front towards +z. */
+export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) => void> = {
+  k1: (b, L, d) => { // oak slats, thick white stone top, the lit pharmacy symbol
+    plinth(b, L, d); b.box(L, 0.8, d, 'oak', 0, 0.08, 0);
+    const sw = (L - 0.66) / 2 - 0.01, sx = 0.34 + sw / 2; b.slats(sw, 0.8, -sx, 0.08, d / 2); b.slats(sw, 0.8, sx, 0.08, d / 2);
+    b.box(0.66, 0.8, 0.024, 'white', 0, 0.08, d / 2 + 0.012); b.hygieia(0.5, 0.025, 'crossLit', 0, 0.48, d / 2 + 0.026);
+    b.box(L + 0.08, 0.07, d + 0.08, 'stone', 0, 0.88, 0, 0.008); onTop(b, 0.95);
+  },
+  k2: (b, L, d) => { // glass showcase + oak cashier block, thin top
+    const cw = 0.7, gw = L - cw, gx = -L / 2 + gw / 2, cx = L / 2 - cw / 2; plinth(b, L, d);
+    b.box(cw, 0.8, d, 'oak', cx, 0.08, 0); b.cross(0.24, 0.02, 'white', cx, 0.52, d / 2 + 0.002);
+    b.box(gw, 0.03, d, 'white', gx, 0.08, 0); b.box(gw, 0.8, 0.02, 'matte', gx, 0.08, -d / 2 + 0.01); b.box(0.02, 0.8, d, 'oak', -L / 2 + 0.01, 0.08, 0);
+    b.box(gw - 0.04, 0.008, d - 0.08, 'glassDark', gx, 0.47, 0); b.box(gw - 0.04, 0.006, 0.006, 'led', gx, 0.86, d / 2 - 0.04);
+    b.meds(-L / 2 + 0.04, gx + gw / 2 - 0.04, 0.11, d / 2 - 0.06, 0.3, 0.12, 3); b.meds(-L / 2 + 0.04, gx + gw / 2 - 0.04, 0.478, d / 2 - 0.06, 0.3, 0.12, 9);
+    b.box(gw - 0.02, 0.77, 0.008, 'glass', gx, 0.11, d / 2 - 0.004); b.box(gw, 0.01, d + 0.02, 'glass', gx, 0.88, 0); b.box(gw, 0.03, 0.03, 'steel', gx, 0.865, d / 2 - 0.015);
+    b.box(cw + 0.04, 0.03, d + 0.06, 'stone', cx, 0.88, 0, 0.006); laptop(b, cx - 0.05, 0.91, -0.05);
+  },
+  k3: (b, L, d) => { // two levels: high customer ledge on a white fluted front, hidden work surface behind
+    plinth(b, L, d); b.box(L, 0.7, d - 0.2, 'white', 0, 0.08, -0.1); b.box(L, 1.02, 0.2, 'white', 0, 0.08, d / 2 - 0.1);
+    b.flutes(L - 0.02, 1.02, 0, 0.08, d / 2, 'matte'); b.box(L, 0.012, 0.03, 'brass', 0, 0.2, d / 2 + 0.015);
+    b.box(L + 0.06, 0.05, 0.3, 'oak', 0, 1.1, d / 2 - 0.13, 0, { horiz: true });
+    b.cyl(0.16, 0.03, 'green', -L / 2 + 0.38, 0.66 - 0.015, d / 2 + 0.03, 32, { rx: Math.PI / 2 }); b.hygieia(0.24, 0.012, 'white', -L / 2 + 0.38, 0.66, d / 2 + 0.046);
+    onTop(b, 0.78, 0.3, -0.35);
+  },
+  k4: (b, L, d) => { // oak with horizontal lines, glass display at one end, white top (the L return is left out: no room beside the stand)
+    const gw = 0.6, ox = gw / 2; plinth(b, L, d);
+    b.box(L - gw, 0.8, d, 'oak', ox, 0.08, 0, 0, { horiz: true }); b.box(L - gw - 0.02, 0.006, 0.004, 'dark', ox, 0.34, d / 2 + 0.002); b.box(L - gw - 0.02, 0.006, 0.004, 'dark', ox, 0.61, d / 2 + 0.002);
+    b.box(0.5, 0.5, 0.02, 'white', ox, 0.22, d / 2 + 0.01, 0.05); b.cross(0.3, 0.02, 'green', ox, 0.47, d / 2 + 0.02);
+    const gx = -L / 2 + gw / 2; b.box(gw, 0.03, d, 'white', gx, 0.08, 0); b.box(gw, 0.8, 0.02, 'matte', gx, 0.08, -d / 2 + 0.01); b.box(gw - 0.02, 0.008, d - 0.08, 'glassDark', gx, 0.47, 0);
+    b.meds(-L / 2 + 0.02, -L / 2 + gw - 0.02, 0.11, d / 2 - 0.06, 0.3, 0.12, 5); b.meds(-L / 2 + 0.02, -L / 2 + gw - 0.02, 0.478, d / 2 - 0.06, 0.3, 0.12, 12);
+    b.box(gw, 0.77, 0.008, 'glass', gx, 0.11, d / 2 - 0.004); b.box(0.008, 0.77, d, 'glass', -L / 2, 0.11, 0);
+    b.box(L + 0.08, 0.05, d + 0.07, 'stone', 0, 0.88, 0, 0.008); onTop(b, 0.93);
+  },
+  k5: (b, L, d) => { // rounded ends, white body, oak top, a green light line
+    const s = L - d; b.box(s + d - 0.1, 0.08, d - 0.08, 'dark'); b.box(s, 0.78, d, 'white', 0, 0.08, 0);
+    for (const x of [-s / 2, s / 2]) { b.cyl(d / 2, 0.78, 'white', x, 0.08, 0, 28); b.cyl(d / 2 + 0.003, 0.014, 'ledG', x, 0.6, 0, 28); b.cyl(d / 2 + 0.04, 0.05, 'oak', x, 0.86, 0, 28); }
+    b.box(s, 0.014, d + 0.006, 'ledG', 0, 0.6, 0); b.box(s, 0.05, d + 0.08, 'oak', 0, 0.86, 0, 0, { horiz: true });
+    b.hygieia(0.4, 0.02, 'green', 0, 0.32, d / 2 + 0.002); onTop(b, 0.91, -0.35, 0.4);
+  },
+  k6: (b, L, d) => { // classic apothecary: deep green panels, brass lines and symbols, thick oak top
+    b.box(L, 0.1, d, 'greenDeep'); b.box(L - 0.04, 0.76, d - 0.04, 'greenDeep', 0, 0.1, 0);
+    const n = 4, pw = (L - 0.04) / n; for (let i = 0; i < n; i++) { const x = -L / 2 + 0.02 + (i + 0.5) * pw; b.box(pw - 0.07, 0.6, 0.014, 'green', x, 0.18, d / 2 - 0.016); b.box(pw - 0.15, 0.52, 0.01, 'greenDeep', x, 0.22, d / 2 - 0.006); }
+    b.box(L, 0.012, 0.012, 'brass', 0, 0.12, d / 2 - 0.006); b.box(L, 0.012, 0.012, 'brass', 0, 0.82, d / 2 - 0.006);
+    b.hygieia(0.4, 0.014, 'brass', -pw / 2, 0.48, d / 2); b.hygieia(0.4, 0.014, 'brass', pw / 2, 0.48, d / 2);
+    b.box(L + 0.1, 0.06, d + 0.1, 'oak', 0, 0.86, 0, 0, { horiz: true }); onTop(b, 0.92);
+  },
+  k7: (b, L, d) => { // white stone running down both ends, oak body with three lit display boxes
+    plinth(b, L - 0.1, d); b.box(L - 0.12, 0.8, d - 0.04, 'oak', 0, 0.08, -0.02);
+    b.box(0.06, 0.93, d, 'stone', -L / 2 + 0.03, 0, 0, 0.006); b.box(0.06, 0.93, d, 'stone', L / 2 - 0.03, 0, 0, 0.006); b.box(L, 0.06, d, 'stone', 0, 0.88, 0, 0.006);
+    const step = (L - 0.2) / 3; for (let i = 0; i < 3; i++) {
+      const x = -step + i * step, z0 = d / 2 - 0.02, w = Math.min(0.5, step - 0.08);
+      b.box(w, 0.36, 0.01, 'matte', x, 0.42, z0 + 0.005); b.box(w, 0.018, 0.13, 'stone', x, 0.42, z0 + 0.065); b.box(w, 0.018, 0.13, 'stone', x, 0.762, z0 + 0.065);
+      b.box(0.018, 0.36, 0.13, 'stone', x - w / 2 + 0.009, 0.42, z0 + 0.065); b.box(0.018, 0.36, 0.13, 'stone', x + w / 2 - 0.009, 0.42, z0 + 0.065); b.box(w - 0.06, 0.006, 0.006, 'led', x, 0.752, z0 + 0.1);
+      b.meds(x - w / 2 + 0.03, x + w / 2 - 0.02, 0.438, z0 + 0.125, 0.28, 0.08, 20 + i);
+    }
+    b.box(0.5, 0.012, 0.004, 'brass', 0, 0.3, d / 2 - 0.016); b.cross(0.16, 0.012, 'green', 0, 0.22, d / 2 - 0.018); onTop(b, 0.94);
+  },
+  k8: (b, L, d) => { // modern: a white block and a taller oak block, glass screen in front of the cashier
+    const ow = 0.86, ww = L - ow - 0.04, wx = -L / 2 + ww / 2, ox = L / 2 - ow / 2; plinth(b, L, d, 0.1);
+    b.box(ww, 0.8, d - 0.04, 'white', wx, 0.1, 0, 0.01); b.box(ow, 0.9, d, 'oak', ox, 0.1, 0); b.box(ww, 0.03, d, 'stone', wx, 0.9, 0, 0.006);
+    b.hygieia(0.5, 0.02, 'white', ox, 0.56, d / 2); b.box(ww - 0.02, 0.008, 0.008, 'ledG', wx, 0.89, d / 2 + 0.002);
+    b.box(ww - 0.2, 0.5, 0.01, 'glass', wx, 0.95, d / 2 - 0.06); b.box(0.04, 0.03, 0.06, 'steel', wx - ww / 2 + 0.15, 0.93, d / 2 - 0.06); b.box(0.04, 0.03, 0.06, 'steel', wx + ww / 2 - 0.15, 0.93, d / 2 - 0.06);
+    laptop(b, wx, 0.93, -0.08); b.box(0.42, 0.11, 0.36, 'dark', ox, 1.0, -0.06, 0.006);
+  },
+  k9: (b, L, d) => { // lit front panels in an oak frame, slim dark top
+    plinth(b, L, d); b.box(L, 0.8, d, 'oak', 0, 0.08, 0); b.box(L - 0.24, 0.56, 0.02, 'led', 0, 0.2, d / 2 + 0.004);
+    const n = 4, pw = (L - 0.24) / n; for (let i = 1; i < n; i++) b.box(0.02, 0.56, 0.026, 'oak', -L / 2 + 0.12 + i * pw, 0.2, d / 2 + 0.006);
+    b.hygieia(0.44, 0.02, 'green', 0, 0.48, d / 2 + 0.016); b.box(L + 0.06, 0.04, d + 0.06, 'dark', 0, 0.88, 0, 0.006); onTop(b, 0.92);
+  },
+  k10: (b, L, d) => { // after the picture Basel sent: glossy white, a big brand-colour panel with the name, two black-framed display niches, an oak plinth, pendant lamps
+    b.box(L, 0.1, d - 0.02, 'oak', 0, 0, 0, 0, { horiz: true }); b.box(L, 0.84, d, 'white', 0, 0.1, 0, 0.006); b.box(L + 0.04, 0.04, d + 0.05, 'stone', 0, 0.94, 0, 0.006);
+    const pw = Math.min(1.0, L - 0.9), nx = pw / 2 + (L / 2 - pw / 2) / 2;
+    b.box(pw, 0.62, 0.025, 'green', 0, 0.24, d / 2 + 0.0125); b.sign('name', pw - 0.04, 0.2, 0, 0.47, d / 2 + 0.0265, 'green', 0.5);
+    for (const x of [-nx, nx]) { // the display boxes are mounted on the front (the body is solid)
+      const w = 0.3, z = d / 2 + 0.06; b.box(w, 0.5, 0.008, 'matte', x, 0.3, d / 2 + 0.004);
+      b.box(w, 0.014, 0.12, 'dark', x, 0.3, z); b.box(w, 0.014, 0.12, 'dark', x, 0.786, z); b.box(w, 0.01, 0.12, 'dark', x, 0.545, z); b.box(0.014, 0.5, 0.12, 'dark', x - w / 2, 0.3, z); b.box(0.014, 0.5, 0.12, 'dark', x + w / 2, 0.3, z);
+      b.meds(x - w / 2 + 0.02, x + w / 2 - 0.02, 0.314, d / 2 + 0.118, 0.2, 0.08, x < 0 ? 31 : 33); b.meds(x - w / 2 + 0.02, x + w / 2 - 0.02, 0.555, d / 2 + 0.118, 0.2, 0.08, x < 0 ? 37 : 39);
+    }
+    for (const x of [-0.6, -0.2, 0.2, 0.6]) { b.cyl(0.004, 1.15, 'dark', x * L / 2, 1.85, 0.1, 5); b.cyl(0.055, 0.05, 'brass', x * L / 2, 1.8, 0.1, 14, { r2: 0.03 }); b.cyl(0.05, 0.03, 'led', x * L / 2, 1.772, 0.1, 14, { r2: 0.055 }); }
+    onTop(b, 0.98);
+  },
+};
+export function counter(b: Builder, L: number, d: number, style: CounterStyle = 'k1') { (COUNTERS[style] || COUNTERS.k1)(b, L, d); }
 /** Wall unit s1: drawers below, open lit shelves above, a green header sign. `bays` of about 60 cm. */
-export function shelf(b: Builder, w: number, h: number, d: number, signKey: string, seed: number) {
+function shelfS1(b: Builder, w: number, h: number, d: number, signKey: string, seed: number) {
   const bays = Math.max(1, Math.round((w - 0.06) / 0.58)), bw = (w - 0.06) / bays, x0 = -w / 2 + 0.03;
   b.box(0.03, h, d, 'oak', -w / 2 + 0.015, 0, 0); b.box(0.03, h, d, 'oak', w / 2 - 0.015, 0, 0); b.box(w, 0.03, d, 'oak', 0, h - 0.03, 0);
   b.box(w, 0.08, d - 0.03, 'dark', 0, 0, -0.01); b.box(w - 0.04, h - 0.1, 0.012, 'matte', 0, 0.08, -d / 2 + 0.008);
@@ -236,6 +321,68 @@ export function shelf(b: Builder, w: number, h: number, d: number, signKey: stri
   }
   for (let c = 1; c < bays; c++) b.box(0.02, rows * 0.275, d - 0.04, 'oak', x0 + c * bw, 0.89, -0.01);
 }
+function carcass(b: Builder, w: number, h: number, d: number, mat: MatKey) { b.box(0.03, h, d, mat, -w / 2 + 0.015, 0, 0); b.box(0.03, h, d, mat, w / 2 - 0.015, 0, 0); b.box(w, 0.03, d, mat, 0, h - 0.03, 0); b.box(w, 0.08, d - 0.03, 'dark', 0, 0, -0.01); b.box(w - 0.04, h - 0.1, 0.012, 'matte', 0, 0.08, -d / 2 + 0.008); }
+const bayOf = (w: number, size = 0.58) => { const n = Math.max(1, Math.round((w - 0.06) / size)); return { n, bw: (w - 0.06) / n, x0: -w / 2 + 0.03 }; };
+/** s2: arches with glass shelves on an oak slat back, white cupboards below. */
+function shelfS2(b: Builder, w: number, h: number, d: number, _k: string, seed: number) {
+  b.box(w, 0.08, d - 0.03, 'dark'); b.box(w, h - 0.08, 0.03, 'oak', 0, 0.08, -d / 2 + 0.015); b.slats(w, h - 0.9, 0, 0.9, -d / 2 + 0.03, 0.05, 0.03, 0.02);
+  const cb = bayOf(w, 0.45); for (let c = 0; c < cb.n; c++) { const x = cb.x0 + (c + 0.5) * cb.bw; b.box(cb.bw - 0.01, 0.8, d, 'white', x, 0.08, 0, 0.006); b.box(0.012, 0.16, 0.014, 'brass', x + (c % 2 ? -1 : 1) * (cb.bw / 2 - 0.05), 0.5, d / 2 + 0.006); }
+  b.box(w, 0.03, d + 0.02, 'oak', 0, 0.88, 0.01, 0, { horiz: true });
+  const a = bayOf(w, 0.9), hw = a.bw / 2 - 0.06, hh = Math.max(0.3, h - 0.93 - hw - 0.12);
+  for (let c = 0; c < a.n; c++) {
+    const cx = a.x0 + (c + 0.5) * a.bw, sh = new THREE.Shape(); sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw, hh); sh.absarc(0, hh, hw, 0, Math.PI, false); sh.lineTo(-hw, 0);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 10 }); g.translate(cx, 0.93, -d / 2 + 0.045); b.add(g, 'matte', false);
+    const ring = new THREE.TorusGeometry(hw, 0.012, 6, 24, Math.PI); ring.translate(cx, 0.93 + hh, -d / 2 + 0.1); b.add(ring, 'brass', false);
+    const rows = Math.max(2, Math.floor((hh + hw * 0.5) / 0.3));
+    for (let i = 0; i < rows; i++) { const y = 0.93 + i * 0.3; if (i) { b.box(2 * hw - 0.04, 0.008, 0.2, 'glassDark', cx, y - 0.008, -d / 2 + 0.2); b.box(2 * hw - 0.08, 0.005, 0.005, 'led', cx, y - 0.014, -d / 2 + 0.11); } b.meds(cx - hw + 0.04, cx + hw - 0.03, y, -d / 2 + 0.29, 0.26, 0.1, seed + i * 5 + c); }
+  }
+}
+/** s3: pharmacy pull-out drawers, two open shelves above. */
+function shelfS3(b: Builder, w: number, h: number, d: number, _k: string, seed: number) {
+  carcass(b, w, h, d, 'white'); const c = bayOf(w, 0.29), rows = 6, rh = 0.243;
+  for (let i = 0; i < c.n; i++) for (let r = 0; r < rows; r++) { const x = c.x0 + (i + 0.5) * c.bw, y = 0.09 + r * rh; b.box(c.bw - 0.012, rh - 0.011, 0.02, 'oak', x, y, d / 2 - 0.012, 0, { horiz: true }); b.box(0.12, 0.05, 0.004, 'white', x, y + 0.14, d / 2); b.box(0.09, 0.012, 0.014, 'dark', x, y + 0.06, d / 2 + 0.006); }
+  const top = 0.09 + rows * rh; b.box(w - 0.06, 0.03, d, 'oak', 0, top, 0, 0, { horiz: true });
+  const n = Math.max(1, Math.floor((h - top - 0.1) / 0.3)); for (let i = 0; i < n; i++) { const y = top + 0.03 + i * 0.3; if (i) b.box(w - 0.06, 0.022, d - 0.04, 'white', 0, y - 0.022, -0.01); b.meds(-w / 2 + 0.04, w / 2 - 0.04, y, d / 2 - 0.06, 0.27, 0.14, seed + i); }
+  b.box(w - 0.1, 0.006, 0.006, 'led', 0, h - 0.05, d / 2 - 0.06);
+}
+/** s5: bright white wall unit, header sign, green price rails, a light under every shelf. */
+function shelfS5(b: Builder, w: number, h: number, d: number, signKey: string, seed: number) {
+  carcass(b, w, h, d, 'white'); const c = bayOf(w, 0.6);
+  b.box(w - 0.06, 0.2, 0.02, 'white', 0, h - 0.24, d / 2 - 0.012); b.sign(signKey, w - 0.06, 0.16, 0, h - 0.13, d / 2 - 0.0015); b.box(w - 0.06, 0.008, 0.01, 'ledG', 0, h - 0.255, d / 2 - 0.006);
+  for (let i = 1; i < c.n; i++) b.box(0.02, h - 0.38, d - 0.03, 'white', c.x0 + i * c.bw, 0.08, 0);
+  const rows = Math.max(3, Math.floor((h - 0.38) / 0.305));
+  for (let i = 0; i < rows; i++) { const y = 0.1 + i * 0.305; b.box(w - 0.06, 0.02, d - 0.04, 'white', 0, y - 0.02, -0.01); b.box(w - 0.06, 0.035, 0.008, i % 2 ? 'matte' : 'green', 0, y - 0.03, d / 2 - 0.024); b.box(w - 0.1, 0.005, 0.005, 'led', 0, y + 0.27, d / 2 - 0.07); for (let k = 0; k < c.n; k++) b.meds(c.x0 + k * c.bw + 0.012, c.x0 + (k + 1) * c.bw - 0.012, y, d / 2 - 0.05, 0.26, 0.12, seed + i * 3 + k); }
+}
+/** s6: classic apothecary wall: deep green, panelled cupboards, oak shelves, a brass rail. */
+function shelfS6(b: Builder, w: number, h: number, d: number, _k: string, seed: number) {
+  carcass(b, w, h, d, 'greenDeep'); b.box(w + 0.06, 0.1, d + 0.05, 'greenDeep', 0, h - 0.02, 0.01, 0.02);
+  const c = bayOf(w, 0.44); for (let i = 0; i < c.n; i++) { const x = c.x0 + (i + 0.5) * c.bw; b.box(c.bw - 0.02, 0.74, 0.02, 'green', x, 0.1, d / 2 - 0.012); b.box(c.bw - 0.12, 0.62, 0.01, 'greenDeep', x, 0.16, d / 2 - 0.002); b.cyl(0.014, 0.02, 'brass', x + (i % 2 ? -1 : 1) * (c.bw / 2 - 0.06), 0.5, d / 2 + 0.01, 10, { rx: Math.PI / 2 }); }
+  b.box(w - 0.04, 0.035, d + 0.02, 'oak', 0, 0.86, 0.01, 0, { horiz: true });
+  const rows = Math.max(2, Math.floor((h - 0.9 - 0.15) / 0.3)); for (let i = 0; i < rows; i++) { const y = 0.9 + i * 0.3; if (i) b.box(w - 0.06, 0.022, d - 0.05, 'oak', 0, y - 0.022, -0.01, 0, { horiz: true }); b.meds(-w / 2 + 0.04, w / 2 - 0.04, y, d / 2 - 0.06, 0.26, 0.12, seed + i); }
+  const m = bayOf(w, 0.9); for (let i = 1; i < m.n; i++) b.box(0.02, rows * 0.3, d - 0.05, 'greenDeep', m.x0 + i * m.bw, 0.9, -0.01);
+  b.cyl(0.012, w, 'brass', 0, h - 0.27, d / 2 + 0.06, 10, { rz: Math.PI / 2 });
+}
+/** s8: oak slat wall with white shelves on brass brackets (the cheapest to build). */
+function shelfS8(b: Builder, w: number, h: number, d: number, signKey: string, seed: number) {
+  b.box(w, h, 0.03, 'oak', 0, 0, -d / 2 + 0.015); b.slats(w, h - 0.1, 0, 0.1, -d / 2 + 0.03, 0.06, 0.036, 0.018); b.box(w, 0.1, d, 'dark');
+  const rows = Math.max(3, Math.floor((h - 0.5) / 0.31)), m = bayOf(w, 0.7);
+  for (let i = 0; i < rows; i++) { const y = 0.3 + i * 0.31; b.box(w - 0.1, 0.03, d - 0.06, 'white', 0, y - 0.03, 0.02, 0.006); for (let k = 0; k <= m.n; k++) b.box(0.02, 0.05, d - 0.1, 'brass', Math.max(-w / 2 + 0.1, Math.min(w / 2 - 0.1, m.x0 + k * m.bw)), y - 0.08, 0); b.meds(-w / 2 + 0.07, w / 2 - 0.07, y, d / 2 - 0.03, 0.26, 0.11, seed + i); }
+  b.box(Math.min(w - 0.2, 1.2), 0.14, 0.02, 'green', 0, h - 0.17, -d / 2 + 0.06); b.sign(signKey, Math.min(w - 0.2, 1.2), 0.14, 0, h - 0.1, -d / 2 + 0.0715);
+}
+/** s9 (after the picture Basel sent): glossy white wall, thin black-framed glass shelves with a light above, closed white cupboards above and below, a brand-colour band. */
+function shelfS9(b: Builder, w: number, h: number, d: number, _k: string, seed: number) {
+  b.box(w, 0.08, d - 0.03, 'oak', 0, 0, 0, 0, { horiz: true }); b.box(w, h - 0.08, 0.02, 'white', 0, 0.08, -d / 2 + 0.01);
+  b.box(w, 0.72, d, 'white', 0, 0.08, 0, 0.005); const c = bayOf(w, 0.6); for (let i = 1; i < c.n; i++) b.box(0.004, 0.7, 0.004, 'dark', c.x0 + i * c.bw, 0.09, d / 2 + 0.001);
+  b.box(w, 0.05, d + 0.01, 'green', 0, 0.8, 0.005);
+  const top = h - 0.55, rows = Math.max(2, Math.floor((top - 0.9) / 0.27));
+  b.box(w, 0.5, d - 0.04, 'white', 0, top + 0.05, -0.02, 0.005); for (let i = 0; i < 2; i++) b.box(w * 0.3, 0.006, 0.006, 'dark', (i ? 0.2 : -0.2) * w, top + 0.3 - i * 0.14, d / 2 - 0.039);
+  b.box(w - 0.04, 0.008, 0.008, 'led', 0, top + 0.03, d / 2 - 0.08);
+  for (let i = 0; i < rows; i++) { const y = 0.86 + i * ((top - 0.86) / rows); b.box(w - 0.02, 0.012, d - 0.1, 'dark', 0, y - 0.012, -0.03); if (i) b.box(w - 0.02, 0.004, d - 0.11, 'glassDark', 0, y, -0.03); b.meds(-w / 2 + 0.04, w / 2 - 0.04, y + 0.002, d / 2 - 0.09, Math.min(0.24, (top - 0.86) / rows - 0.03), 0.11, seed + i * 3); }
+  for (let i = 0; i <= c.n; i++) b.box(0.012, top - 0.85, 0.012, 'dark', Math.max(-w / 2 + 0.006, Math.min(w / 2 - 0.006, c.x0 + i * c.bw)), 0.85, d / 2 - 0.086);
+}
+export const SHELVES: Record<ShelfStyle, (b: Builder, w: number, h: number, d: number, signKey: string, seed: number) => void> = { s1: shelfS1, s2: shelfS2, s3: shelfS3, s5: shelfS5, s6: shelfS6, s8: shelfS8, s9: shelfS9 };
+/** A wall unit in one of the styles proposed to the carpenter (numbers as on the pictures; default s1: drawers below, open lit shelves above). */
+export function shelf(b: Builder, w: number, h: number, d: number, signKey: string, seed: number, style: ShelfStyle = 's1') { (SHELVES[style] || shelfS1)(b, w, h, d, signKey, seed); }
 /** Low two-sided middle stand s4 (medicines on both long sides). */
 export function gondola(b: Builder, w: number, h: number, d: number, seed: number) {
   b.box(0.04, h, d, 'oak', -w / 2 + 0.02, 0.06, 0); b.box(0.04, h, d, 'oak', w / 2 - 0.02, 0.06, 0); b.box(w - 0.08, h - 0.06, 0.02, 'matte', 0, 0.06, 0); b.box(w, 0.04, d, 'oak', 0, h + 0.02, 0, 0, { horiz: true });

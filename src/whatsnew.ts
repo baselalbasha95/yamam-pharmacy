@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16c', steps: [
+    { sel: '[data-tour="shop3d-look"]', route: 'shop', t: ['جرّبي الأشكال عالمحل نفسو', 'Try the designs in the shop itself'], b: ['فوق المجسّم قوائم جديدة: شكل الطاولة (10)، شكل الرفوف (7)، لون الخشب، والإضاءة (نهار، مسا، ليل). اختاري وشوفي المحل كيف بيصير.', 'New lists above the model: counter design (10), shelf design (7), wood tone and lighting (day, evening, night). Pick and see how the shop looks.'] },
+  ] },
   { id: '2026-12-16b', steps: [
     { sel: '[data-tour="shop3d"]', route: 'shop', t: ['الستاند صار جنب الكاشير', 'The stand is now beside the counter'], b: ['ستاند العروض انتقل من قدّام الواجهة الصغيرة لجنب طاولة البيع، وبيناتهن ممر 70 سم.', 'The offers stand moved from the small front to beside the counter, with a 70 cm passage between them.'] },
   ] },

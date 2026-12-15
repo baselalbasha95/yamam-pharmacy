@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Builder, makeMaterials, counter, shelf, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
+import { Builder, makeMaterials, counter, shelf, type CounterStyle, type ShelfStyle, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
 import { FURNITURE, HALL, BACK, CEIL, MEZZ, type Item } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
@@ -15,11 +15,21 @@ export interface LabelPos { id: string; x: number; y: number; show: boolean }
 export interface SceneOpts {
   host: HTMLElement; canvas: HTMLCanvasElement; showcase: boolean; person?: string;
   /** texts drawn on the signs: name (shop front), A / B / C (shelf headers), poison */
-  texts: Record<string, string>; green: string; reduced: boolean; sway: boolean;
+  texts: Record<string, string>; green: string; reduced: boolean; sway: boolean; style?: ShopStyle;
   onPick?: (p: Picked | null) => void; onTour?: (s: TourState) => void; onProgress?: (p: number) => void; onStage?: (i: number) => void;
   onLabels?: (l: LabelPos[]) => void; onView?: (v: ViewName | '') => void; onReady?: () => void; onLost?: () => void;
 }
 
+/** What the page lets the user change (the numbers of the counters and shelves are those of the carpenter's pictures). */
+export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; wood: string; light: string }
+export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', wood: 'light', light: 'day' };
+/** wood tone = [furniture tint, wall tint], multiplied with the oak sample */
+const WOODS: Record<string, [number, number]> = { light: [0xffffff, 0xf3e9dc], honey: [0xf2c98f, 0xeccf9f], walnut: [0x9c6c49, 0xb48d69], grey: [0xc4c2be, 0xd6d4cf] };
+const LIGHTS: Record<string, { env: number; exp: number; key: number; keyCol: number; fill: number; lamp: number; spot: number; led: number; glow: number; sign: number }> = {
+  day: { env: 0.42, exp: 0.92, key: 2.3, keyCol: 0xfff0d8, fill: 0.4, lamp: 0, spot: 16, led: 2.4, glow: 0.9, sign: 1 },
+  warm: { env: 0.26, exp: 0.98, key: 1.0, keyCol: 0xffd3a0, fill: 0.15, lamp: 9, spot: 26, led: 3.4, glow: 1.5, sign: 1.6 },
+  night: { env: 0.05, exp: 0.95, key: 0.06, keyCol: 0x9fb4ff, fill: 0.03, lamp: 2.2, spot: 10, led: 6, glow: 3, sign: 3.2 },
+};
 const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
@@ -118,12 +128,12 @@ function buildDoorLeaf(b: Builder, dir: 1 | -1) { // the leaf runs from its hing
   b.box(w - 0.08, h - 0.12, 0.01, 'glass', dir * w / 2, 0.08, 0);
   for (const z of [0.045, -0.045]) b.box(0.022, 0.5, 0.022, 'brass', dir * (w - 0.06), 0.85, z);
 }
-function buildFurniture(b: Builder, it: Item) {
+function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
   const f = FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
-  if (it.kind === 'shelf') shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13);
-  else if (it.kind === 'counter') counter(b, w, d);
+  if (it.kind === 'shelf') shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf);
+  else if (it.kind === 'counter') counter(b, w, d, st.counter);
   else if (it.kind === 'gondola') gondola(b, w, h - 0.06, d, 50);
   else if (it.kind === 'poison') poisonCabinet(b, w, h, d);
   else if (it.kind === 'fridge') fridge(b, w, h, d, 90);
@@ -141,7 +151,8 @@ export class ShopScene {
   private gWalls = new THREE.Group(); private gFurn = new THREE.Group(); private gContext = new THREE.Group(); private gBase = new THREE.Group();
   private doors: THREE.Group[] = []; private person: THREE.Mesh | null = null; private hl!: THREE.LineSegments;
   private medBoxes!: THREE.InstancedMesh; private medBottles!: THREE.InstancedMesh; private proxies: THREE.Mesh[] = [];
-  private fb = new Builder(); private signs: { spec: SignSpec; mesh: THREE.Mesh; canvas: HTMLCanvasElement }[] = [];
+  private fb = new Builder(); private signs: { spec: SignSpec; mesh: THREE.Mesh; canvas: HTMLCanvasElement; furn: boolean }[] = [];
+  private style: ShopStyle = { ...DEFAULT_STYLE }; private key: THREE.DirectionalLight | null = null; private fill: THREE.DirectionalLight | null = null; private lamp: THREE.PointLight | null = null; private spots: THREE.SpotLight[] = [];
   private low: boolean; private shadows: boolean;
   private raf = 0; private last = 0; private dirty = true; private alive = true; private onScreen = true; private ready = false;
   private look = V(2.65, 1, -2.6);
@@ -153,7 +164,7 @@ export class ShopScene {
   private cleanup: (() => void)[] = [];
 
   constructor(o: SceneOpts) {
-    this.o = o;
+    this.o = o; if (o.style) this.style = { ...DEFAULT_STYLE, ...o.style };
     const nav = navigator as Navigator & { deviceMemory?: number };
     const phone = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
     this.low = phone || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4;
@@ -203,17 +214,8 @@ export class ShopScene {
       const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; const gr = g.createRadialGradient(64, 64, 20, 64, 64, 64); gr.addColorStop(0, 'rgba(20,30,25,.42)'); gr.addColorStop(1, 'rgba(20,30,25,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(13, 14), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(2.65, -0.03, -3.2); this.gBase.add(m); scene.add(this.gBase);
     }
-    // furniture + medicines
-    const fb = this.fb; for (const it of FURNITURE) buildFurniture(fb, it); fb.flush(this.gFurn, mats, sh);
-    const med = fb.medMeshes(this.gFurn, this.green, sh); this.medBoxes = med.boxes; this.medBottles = med.bottles; scene.add(this.gFurn);
-    const pmat = new THREE.MeshBasicMaterial({ visible: false });
-    for (const it of FURNITURE) { const m = new THREE.Mesh(new THREE.BoxGeometry(it.w / 100, it.h / 100, it.d / 100), pmat); m.position.set((it.x + it.w / 2) / 100, it.h / 200, -(it.y + it.d / 2) / 100); m.userData.id = it.id; this.gFurn.add(m); this.proxies.push(m); }
-    for (const spec of [...front.signs.map((s) => ({ s, g: gFront as THREE.Object3D })), ...fb.signs.map((s) => ({ s, g: this.gFurn as THREE.Object3D }))]) {
-      const canvas = document.createElement('canvas'); const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-      const big = spec.s.key === 'name';
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.s.w, spec.s.h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: big ? 0.35 : 0.12 }));
-      mesh.applyMatrix4(spec.s.m); spec.g.add(mesh); this.signs.push({ spec: spec.s, mesh, canvas });
-    }
+    for (const sp of front.signs) this.addSign(sp, gFront, false);
+    this.buildFurn(); scene.add(this.gFurn);
     this.drawSigns();
     this.hl = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x19d38c })); this.hl.visible = false; scene.add(this.hl);
     if (!this.o.showcase && this.o.person) this.setPerson(this.o.person);
@@ -221,12 +223,54 @@ export class ShopScene {
     // light: the room environment, a warm key with soft shadows (walls and ceiling cast none), a cool fill, warm ceiling spots
     const key = new THREE.DirectionalLight(0xfff0d8, 2.3); key.position.set(-1.6, 7.5, 5.2); key.target.position.set(2.6, 0, -2.8); key.castShadow = sh;
     key.shadow.mapSize.set(this.low ? 1024 : 2048, this.low ? 1024 : 2048); key.shadow.radius = 4; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
-    Object.assign(key.shadow.camera, { left: -5.5, right: 5.5, top: 6, bottom: -6, near: 1, far: 22 }); key.shadow.camera.updateProjectionMatrix(); scene.add(key, key.target);
-    const fill = new THREE.DirectionalLight(0xdfeaff, 0.4); fill.position.set(7, 3, -1); scene.add(fill);
-    if (!this.low) for (const [x, z, tx, tz] of [[1.3, -2.7, 1.3, -3.6], [1.3, -1.5, 0.3, -1.6], [4.2, -1.6, 5.0, -1.6]]) { const sp = new THREE.SpotLight(0xffe6bd, 16, 7, 0.62, 0.9, 1.6); sp.position.set(x, H - 0.05, z); sp.target.position.set(tx, 0.6, tz); scene.add(sp, sp.target); }
+    Object.assign(key.shadow.camera, { left: -5.5, right: 5.5, top: 6, bottom: -6, near: 1, far: 22 }); key.shadow.camera.updateProjectionMatrix(); scene.add(key, key.target); this.key = key;
+    const fill = new THREE.DirectionalLight(0xdfeaff, 0.4); fill.position.set(7, 3, -1); scene.add(fill); this.fill = fill;
+    const lamp = this.lamp = new THREE.PointLight(0xffdcae, 0, 12, 1.4); lamp.position.set(2.5, H - 0.25, -2.3); scene.add(lamp); // the evening / night presets: one cheap warm lamp (phones have no spots)
+    if (!this.low) for (const [x, z, tx, tz] of [[1.3, -2.7, 1.3, -3.6], [1.3, -1.5, 0.3, -1.6], [4.2, -1.6, 5.0, -1.6]]) { const sp = new THREE.SpotLight(0xffe6bd, 16, 7, 0.62, 0.9, 1.6); sp.position.set(x, H - 0.05, z); sp.target.position.set(tx, 0.6, tz); scene.add(sp, sp.target); this.spots.push(sp); }
+    this.applyLook();
 
     this.resize(); const v = this.viewPose('3d'); this.setPose(v.p, v.t); this.syncControls();
     this.ready = true; this.renderer.shadowMap.needsUpdate = true; this.invalidate(); this.o.onReady?.();
+  }
+
+  private addSign(spec: SignSpec, g: THREE.Object3D, furn: boolean) {
+    const canvas = document.createElement('canvas'); const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const big = spec.key === 'name';
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: big ? 0.35 : 0.12 }));
+    mesh.applyMatrix4(spec.m); g.add(mesh); this.signs.push({ spec, mesh, canvas, furn });
+  }
+  /** Furniture + medicines (one merged mesh per material, four instanced meshes), the invisible pick boxes and the shelf signs. */
+  private buildFurn() {
+    const fb = this.fb = new Builder(), sh = this.shadows; for (const it of FURNITURE) buildFurniture(fb, it, this.style); fb.flush(this.gFurn, this.mats, sh);
+    const med = fb.medMeshes(this.gFurn, this.green, sh); this.medBoxes = med.boxes; this.medBottles = med.bottles;
+    const pmat = new THREE.MeshBasicMaterial({ visible: false }); this.proxies = [];
+    for (const it of FURNITURE) { const m = new THREE.Mesh(new THREE.BoxGeometry(it.w / 100, it.h / 100, it.d / 100), pmat); m.position.set((it.x + it.w / 2) / 100, it.h / 200, -(it.y + it.d / 2) / 100); m.userData.id = it.id; this.gFurn.add(m); this.proxies.push(m); }
+    for (const sp of fb.signs) this.addSign(sp, this.gFurn, true);
+  }
+  /** Another counter or shelf design: throw the furniture away and build it again (the pharmacist's panel stays). */
+  private rebuildFurn() {
+    this.clearPick(); const shared = new Set<THREE.Material>(Object.values(this.mats));
+    for (const c of [...this.gFurn.children]) {
+      if (c === this.person) continue;
+      this.gFurn.remove(c); const m = c as THREE.Mesh; m.geometry?.dispose();
+      for (const mat of (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.MeshStandardMaterial[]) if (!shared.has(mat)) { mat.map?.dispose(); mat.dispose(); }
+    }
+    this.signs = this.signs.filter((x) => !x.furn); this.buildFurn(); this.drawSigns(); this.renderer.shadowMap.needsUpdate = true; this.invalidate();
+  }
+  /** The look chosen in the page: counter and shelf design, wood tone, lighting. */
+  setStyle(st: ShopStyle) {
+    const old = this.style; this.style = { ...st }; if (!this.ready) return;
+    if (old.counter !== st.counter || old.shelf !== st.shelf) this.rebuildFurn();
+    this.applyLook(); this.invalidate();
+  }
+  private applyLook() {
+    const m = this.mats as Record<MatKey, THREE.MeshStandardMaterial>, w = WOODS[this.style.wood] || WOODS.light, l = LIGHTS[this.style.light] || LIGHTS.day;
+    m.oak.color.setHex(w[0]); m.oakWall.color.setHex(w[1]);
+    this.scene.environmentIntensity = l.env; this.renderer.toneMappingExposure = l.exp;
+    if (this.key) { this.key.intensity = l.key; this.key.color.setHex(l.keyCol); } if (this.fill) this.fill.intensity = l.fill; if (this.lamp) this.lamp.intensity = l.lamp;
+    for (const sp of this.spots) sp.intensity = l.spot;
+    m.led.emissiveIntensity = l.led; m.ledG.emissiveIntensity = l.led * 0.9; m.crossLit.emissiveIntensity = l.glow; m.screen.emissiveIntensity = 0.55 + l.glow * 0.3; m.spot.emissiveIntensity = l.led;
+    for (const sg of this.signs) (sg.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = (sg.spec.key === 'name' ? 0.35 : 0.12) * l.sign;
   }
 
   // ---------- signs, theme, person ----------

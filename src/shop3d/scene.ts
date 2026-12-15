@@ -24,7 +24,7 @@ const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [1, 0], K: [0, 1], P: [0, 1], F: [0, 1], S: [0, -1], W: [0, 1] };
+const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], F: [0, 1], S: [0, -1], W: [0, 1] };
 
 // ---------- the building ----------
 /** A wall quad from plan point a to c (cm), facing the side where `inside` is; `off` moves it towards the inside. UVs in wood size. */
@@ -326,10 +326,10 @@ export class ShopScene {
       { p: V(1.45, 1.52, -1.7), t: V(1.42, 1.34, -4.0), stop: true, hold: 2.2, dur: 2.4, stage: 2 }, // the pharmacist behind the counter
       { p: V(2.35, 1.5, -2.45), t: V(0.3, 1.3, -1.9), dur: 2.6, stage: 3 },                    // turn to shelves A …
       { p: V(2.35, 1.5, -0.95), t: V(0.3, 1.3, -0.5), dur: 3.6, stage: 3 },                    // … and along them towards the front
-      { p: V(2.95, 1.6, -0.7), t: V(4.4, 1.15, -1.9), dur: 2.4, stage: 4 },                    // across to the middle stand
+      { p: V(2.95, 1.6, -0.7), t: V(5.0, 1.3, -1.6), dur: 2.4, stage: 4 },                     // across to shelves C
       { p: V(4.55, 1.5, -0.78), t: V(4.8, 1.35, -2.6), dur: 2.6, stage: 4 },                   // into the aisle between the stand and shelves C
-      { p: V(4.5, 1.5, -2.95), t: V(3.7, 1.3, -4.4), dur: 3.6, stage: 4 },                  // … down the aisle to the fridge
-      { p: V(3.0, 1.6, -3.0), t: V(1.5, 1.25, -4.3), dur: 2.6, stage: 5 },                     // round the stand: shelves B, the counter from the side
+      { p: V(4.3, 1.55, -2.3), t: V(3.7, 0.9, -3.5), dur: 3.6, stage: 4 },                  // … down the aisle to the fridge
+      { p: V(2.65, 1.6, -2.75), t: V(1.4, 1.25, -4.3), dur: 2.6, stage: 5 },                     // round the stand: shelves B, the counter from the side
       { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },                                      // up and out: the whole shop
     ];
     const times = [0]; let T = 0; // key i is reached at times[2i], left at times[2i+1] (after its hold)

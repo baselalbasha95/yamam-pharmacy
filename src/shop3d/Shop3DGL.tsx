@@ -11,7 +11,7 @@ export interface GLProps {
 }
 const STAGES: [string, string][] = [
   ['الواجهة من الشارع', 'The front, from the street'], ['تفضّلوا، الباب مفتوح', 'Come in, the door is open'], ['الصيدلانية ورا طاولة البيع', 'The pharmacist behind the counter'],
-  ['رفوف أ', 'Shelves A'], ['ستاند الوسط ورفوف ج', 'The middle stand and shelves C'], ['رفوف ب وطاولة البيع', 'Shelves B and the counter'], ['المحل كلو', 'The whole shop'],
+  ['رفوف أ', 'Shelves A'], ['رفوف ج وستاند العروض', 'Shelves C and the offers stand'], ['رفوف ب وطاولة البيع', 'Shelves B and the counter'], ['المحل كلو', 'The whole shop'],
 ];
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;

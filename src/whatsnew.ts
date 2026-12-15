@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16b', steps: [
+    { sel: '[data-tour="shop3d"]', route: 'shop', t: ['الستاند صار جنب الكاشير', 'The stand is now beside the counter'], b: ['ستاند العروض انتقل من قدّام الواجهة الصغيرة لجنب طاولة البيع، وبيناتهن ممر 70 سم.', 'The offers stand moved from the small front to beside the counter, with a 70 cm passage between them.'] },
+  ] },
   { id: '2026-12-16a', steps: [
     { sel: '[data-tour="shop3d"]', route: 'shop', t: ['المحل صار 3D حقيقي', 'The shop is real 3D now'], b: ['المجسّم صار 3D حقيقي: خشب السنديان عالحيطان، رخام عالأرض، واجهة قزاز مع اليافطة والدرابيتين، وأدوية مجسّمة عالرفوف (علب وقناني). اكبسي على أي دوا لتقرّب الكاميرا عليه، و"رجوع" بيرجّعك. عالأجهزة القديمة بيضل المجسّم البسيط.', 'The model is real 3D now: oak walls, marble floor, the glass front with the sign and shutters, and 3D medicines on the shelves. Tap a medicine to zoom to it; Back returns. Old devices keep the simple model.'] },
     { sel: '[data-tour="shop3d-play"]', route: 'shop', t: ['جولة بالمحل', 'Tour the shop'], b: ['اكبسي زر التشغيل: الكاميرا بتبلّش من الشارع، الباب بيفتح، بتفوت لعندك ورا طاولة البيع، بتلفّ عالرفوف، وبتطلع لتشوفي المحل كلو. فيكي توقّفيها أو تنهيها بأي وقت. ونفس الشي بالصفحة العامة اللي بتبعتيها واتساب.', 'Press play: the camera starts on the street, the door opens, it walks in to you behind the counter, goes along the shelves and rises over the whole shop. Pause or stop any time. The public page you send on WhatsApp has it too.'] },

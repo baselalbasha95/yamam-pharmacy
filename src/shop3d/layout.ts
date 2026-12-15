@@ -16,7 +16,8 @@ export const FURNITURE: Item[] = [
   { id: 'A', kind: 'shelf', x: 8, y: 20, w: 40, d: 280, h: 220, open: ['r'], ar: 'رفوف أ', en: 'Shelves A' },
   { id: 'B', kind: 'shelf', x: 48, y: 440, w: 180, d: 34, h: 220, open: ['f'], ar: 'رفوف ب', en: 'Shelves B' },
   { id: 'C', kind: 'shelf', x: 486, y: 40, w: 40, d: 230, h: 220, open: ['l'], ar: 'رفوف ج', en: 'Shelves C' },
-  { id: 'G', kind: 'gondola', x: 378, y: 96, w: 46, d: 170, h: 141, open: ['l', 'r'], ar: 'ستاند وسط', en: 'Middle stand' },
+  // Basel (2026-12-15): the stand goes beside the counter, in line with it, 70 cm away (her way out and the way to the WC)
+  { id: 'G', kind: 'gondola', x: 300, y: 323, w: 146, d: 50, h: 141, open: ['f', 'b'], ar: 'ستاند العروض', en: 'Offers stand' },
   // the counter faces the big front (with the door), where the ladder stood in Basel's video: back-left, shelves B behind it
   { id: 'K', kind: 'counter', x: 34, y: 318, w: 196, d: 60, h: 95, ar: 'طاولة البيع', en: 'Counter' },
   { id: 'P', kind: 'poison', x: 318, y: 440, w: 132, d: 34, h: 200, ar: 'خزانة السموم', en: 'Poisons store' },

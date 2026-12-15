@@ -15,7 +15,7 @@ const STAGES: [string, string][] = [
 ];
 // the looks the page offers (counter / shelf numbers = the carpenter's pictures)
 const COUNTER_OPTS: [string, string, string][] = [
-  ['k1', '1 · خشب مضلّع وسطح أبيض', '1 · Oak slats, white top'], ['k10', '10 · أبيض بلوحة ملوّنة واسم الصيدلية', '10 · White with a colour name panel'], ['k2', '2 · فيترين قزاز', '2 · Glass showcase'],
+  ['k1', '1 · خشب مضلّع وسطح أبيض', '1 · Oak slats, white top'], ['k10', '10 · أبيض بلوحة ملوّنة واسم الصيدلية', '10 · White with a colour name panel'], ['k11', '11 · أبيض من الجنبين وخشب بالنص مع الشعار', '11 · White both sides, oak middle with the symbol'], ['k2', '2 · فيترين قزاز', '2 · Glass showcase'],
   ['k3', '3 · طابقين مع رف للزبون', '3 · Two levels'], ['k4', '4 · خشب أفقي مع عرض قزاز', '4 · Oak with glass display'], ['k5', '5 · أطراف مدوّرة', '5 · Rounded ends'], ['k6', '6 · كلاسيك أخضر ونحاسي', '6 · Classic green and brass'],
   ['k7', '7 · حجر نازل عالجناب', '7 · Stone waterfall'], ['k8', '8 · مودرن أبيض وخشب', '8 · Modern white and oak'], ['k9', '9 · واجهة مضوّاية', '9 · Lit front'],
 ];
@@ -23,8 +23,11 @@ const SHELF_OPTS: [string, string, string][] = [
   ['s1', '1 · درج ورفوف مفتوحة', '1 · Drawers and open shelves'], ['s9', '8 · أبيض لمّيع برفوف قزاز', '8 · Glossy white, glass shelves'], ['s2', '2 · قناطر ورفوف قزاز', '2 · Arches'], ['s3', '3 · أدراج سحّابة', '3 · Pull-out drawers'],
   ['s5', '4 · أبيض مضوّي', '4 · Bright white'], ['s6', '5 · كلاسيك أخضر', '5 · Classic green'], ['s8', '7 · حيط مضلّع ورفوف', '7 · Slat wall'],
 ];
-const WOOD_OPTS: [string, string, string][] = [['light', 'سنديان فاتح (العينة)', 'Light oak (the sample)'], ['honey', 'عسلي', 'Honey'], ['walnut', 'جوز غامق', 'Dark walnut'], ['grey', 'رمادي', 'Grey']];
-const LIGHT_OPTS: [string, string, string][] = [['day', 'نهار', 'Day'], ['warm', 'مسا دافي', 'Warm evening'], ['night', 'ليل (الإضاءة المخفية)', 'Night (hidden lights)']];
+const LAYOUT_OPTS: [string, string, string][] = [['back', 'ورا، مقابيل الواجهة الكبيرة', 'At the back, facing the big front'], ['window', 'عند الواجهة الكبيرة (متل رندر المصمّم)، والباب بالواجهة الصغيرة', 'At the big window (as the designer render), door in the small front'], ['front', 'قريبة من الواجهة، قدّام الباب', 'Near the front, facing the door']];
+const WOOD_OPTS: [string, string, string][] = [['light', 'سنديان فاتح (العينة)', 'Light oak (the sample)'], ['beige', 'بيج فاتح', 'Pale beige'], ['honey', 'عسلي', 'Honey'], ['cherry', 'كرزي', 'Cherry'], ['walnut', 'جوز', 'Walnut'], ['wenge', 'وينجي غامق', 'Dark wenge'], ['grey', 'رمادي', 'Grey'], ['black', 'أسود', 'Black']];
+const WALL_OPTS: [string, string, string][] = [['wood', 'خشب (نفس لون الخشب)', 'Wood (same tone)'], ['white', 'أبيض', 'White'], ['cream', 'كريمي', 'Cream'], ['sand', 'رملي', 'Sand'], ['grey', 'رمادي فاتح', 'Light grey'], ['sage', 'أخضر فاتح', 'Sage'], ['sky', 'أزرق فاتح', 'Pale blue'], ['rose', 'وردي فاتح', 'Pale rose'], ['charcoal', 'فحمي', 'Charcoal']];
+const ACCENT_OPTS: [string, string, string][] = [['theme', 'لون التطبيق', 'The app colour'], ['green', 'أخضر', 'Green'], ['teal', 'تركواز', 'Teal'], ['sky', 'أزرق', 'Blue'], ['navy', 'كحلي', 'Navy'], ['burgundy', 'خمري', 'Burgundy'], ['plum', 'بنفسجي', 'Plum'], ['gold', 'دهبي', 'Gold'], ['orange', 'برتقالي', 'Orange'], ['charcoal', 'فحمي', 'Charcoal']];
+const LIGHT_OPTS: [string, string, string][] = [['day', 'نهار', 'Day'], ['bright', 'أبيض قوي', 'Bright white'], ['cool', 'أبيض بارد', 'Cool white'], ['showroom', 'سبوتات معرض', 'Showroom spots'], ['warm', 'مسا دافي', 'Warm evening'], ['sunset', 'غروب', 'Sunset'], ['night', 'ليل (الإضاءة المخفية)', 'Night (hidden lights)'], ['neon', 'ليل نيون', 'Neon night']];
 const loadStyle = (): ShopStyle => { try { return { ...DEFAULT_STYLE, ...JSON.parse(localStorage.getItem('shop3dStyle') || '{}') }; } catch { return { ...DEFAULT_STYLE }; } };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
@@ -87,7 +90,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
         <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي دوا أو قطعة لتقرّبي عليها.', 'Drag to turn, zoom with the wheel or two fingers, tap any medicine or piece to zoom to it.')}</span>
       </div>
       <div className="sgl-look" data-tour="shop3d-look">
-        {([['counter', L('الطاولة', 'Counter'), COUNTER_OPTS], ['shelf', L('الرفوف', 'Shelves'), SHELF_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
+        {([['counter', L('الطاولة', 'Counter'), COUNTER_OPTS], ['layout', L('مكان الطاولة', 'Counter place'), LAYOUT_OPTS], ['shelf', L('الرفوف', 'Shelves'), SHELF_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['wall', L('الحيطان', 'Walls'), WALL_OPTS], ['accent', L('اللون الأساسي', 'Accent colour'), ACCENT_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
           <label key={k}><span>{label}</span><select className="in" value={style[k]} disabled={!ready || tour.playing} onChange={(e) => look(k, e.target.value)}>{opts.map(([v, ar, en]) => <option key={v} value={v}>{L(ar, en)}</option>)}</select></label>
         ))}
       </div>

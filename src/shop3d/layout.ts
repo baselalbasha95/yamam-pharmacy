@@ -31,3 +31,26 @@ export const ON_COUNTER: Item[] = [
   { id: 'L', kind: 'laptop', x: 70, y: 342, w: 38, d: 26, h: 2, z: 95, ar: 'لابتوب البيع', en: 'Sales laptop' },
   { id: 'T', kind: 'till', x: 160, y: 334, w: 42, d: 36, h: 12, z: 95, ar: 'درج المصاري', en: 'Cash drawer' },
 ];
+
+/** Where the counter stands.
+ *  'back'   = back-left, facing the big front (v0.23.3); the door is in the big front.
+ *  'front'  = 1.5 m inside the door of the big front and facing it; the way into the shop is on its right.
+ *  'window' = as in the designer's render Basel sent (real measurements, he says): right behind the big glass front, facing INTO the
+ *             shop, the pharmacist between the glass and the counter. That only works with the entrance in the SMALL front, so this
+ *             layout moves the door there (the built shop has it in the big front: Basel has to confirm). */
+export type LayoutName = 'back' | 'front' | 'window';
+type Spot = { K: [number, number]; L: [number, number]; T: [number, number]; S: [number, number]; face: [number, number]; door: 'big' | 'small' };
+const SPOTS: Record<LayoutName, Spot> = {
+  back: { K: [34, 318], L: [70, 342], T: [160, 334], S: [376, 26], face: [0, 1], door: 'big' },
+  front: { K: [56, 150], L: [92, 174], T: [182, 166], S: [376, 26], face: [0, 1], door: 'big' },
+  window: { K: [56, 88], L: [180, 100], T: [90, 96], S: [60, 396], face: [0, -1], door: 'small' },
+};
+let current: LayoutName = 'back';
+/** Moves the counter (and what is on it, and the bench) in the shared layout; the scene then rebuilds the furniture. */
+export function setLayout(name: LayoutName) {
+  current = SPOTS[name] ? name : 'back'; const sp = SPOTS[current], put = (list: Item[], id: string, [x, y]: [number, number]) => { const it = list.find((f) => f.id === id); if (it) { it.x = x; it.y = y; } };
+  put(FURNITURE, 'K', sp.K); put(FURNITURE, 'S', sp.S); put(ON_COUNTER, 'L', sp.L); put(ON_COUNTER, 'T', sp.T);
+}
+/** Which way the counter faces ([x, z] of its front) and which front has the door, in the current layout. */
+export const counterFace = (): [number, number] => SPOTS[current].face;
+export const doorSide = (): 'big' | 'small' => SPOTS[current].door;

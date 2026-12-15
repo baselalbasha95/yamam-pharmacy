@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16d', steps: [
+    { sel: '[data-tour="shop3d-look"]', route: 'shop', t: ['ألوان وإضاءات أكتر، ومكان الطاولة', 'More colours and lights, and the counter place'], b: ['صار فيكي تختاري مكان الطاولة (ورا، أو قريبة من الواجهة قدّام الباب)، لون الحيطان (خشب أو دهان بـ 8 ألوان)، اللون الأساسي (9 ألوان)، 8 ألوان خشب، و8 أجواء إضاءة.', 'You can now pick the counter place (back, or near the front facing the door), wall colour (wood or 8 paints), accent colour (9), 8 wood tones and 8 lighting moods.'] },
+  ] },
   { id: '2026-12-16c', steps: [
     { sel: '[data-tour="shop3d-look"]', route: 'shop', t: ['جرّبي الأشكال عالمحل نفسو', 'Try the designs in the shop itself'], b: ['فوق المجسّم قوائم جديدة: شكل الطاولة (10)، شكل الرفوف (7)، لون الخشب، والإضاءة (نهار، مسا، ليل). اختاري وشوفي المحل كيف بيصير.', 'New lists above the model: counter design (10), shelf design (7), wood tone and lighting (day, evening, night). Pick and see how the shop looks.'] },
   ] },

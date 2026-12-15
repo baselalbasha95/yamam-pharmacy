@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Builder, makeMaterials, counter, shelf, type CounterStyle, type ShelfStyle, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
-import { FURNITURE, HALL, BACK, CEIL, MEZZ, type Item } from './layout';
+import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, doorSide, type Item, type LayoutName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
 export interface Picked { kind: 'furn' | 'med'; id: string }
@@ -21,14 +21,26 @@ export interface SceneOpts {
 }
 
 /** What the page lets the user change (the numbers of the counters and shelves are those of the carpenter's pictures). */
-export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; wood: string; light: string }
-export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', wood: 'light', light: 'day' };
+export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string }
+export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'back', wood: 'light', wall: 'wood', accent: 'theme', light: 'day' };
 /** wood tone = [furniture tint, wall tint], multiplied with the oak sample */
-const WOODS: Record<string, [number, number]> = { light: [0xffffff, 0xf3e9dc], honey: [0xf2c98f, 0xeccf9f], walnut: [0x9c6c49, 0xb48d69], grey: [0xc4c2be, 0xd6d4cf] };
-const LIGHTS: Record<string, { env: number; exp: number; key: number; keyCol: number; fill: number; lamp: number; spot: number; led: number; glow: number; sign: number }> = {
-  day: { env: 0.42, exp: 0.92, key: 2.3, keyCol: 0xfff0d8, fill: 0.4, lamp: 0, spot: 16, led: 2.4, glow: 0.9, sign: 1 },
-  warm: { env: 0.26, exp: 0.98, key: 1.0, keyCol: 0xffd3a0, fill: 0.15, lamp: 9, spot: 26, led: 3.4, glow: 1.5, sign: 1.6 },
-  night: { env: 0.05, exp: 0.95, key: 0.06, keyCol: 0x9fb4ff, fill: 0.03, lamp: 2.2, spot: 10, led: 6, glow: 3, sign: 3.2 },
+const WOODS: Record<string, [number, number]> = {
+  light: [0xffffff, 0xf3e9dc], beige: [0xf3e6d2, 0xf1e6d6], honey: [0xf2c98f, 0xeccf9f], cherry: [0xc98566, 0xd9a388], walnut: [0x9c6c49, 0xb48d69], wenge: [0x5c463c, 0x7a6558], grey: [0xc4c2be, 0xd6d4cf], black: [0x4a4744, 0x6a6764],
+};
+/** wall finish: 'wood' = clad in the wood tone above; otherwise plain paint in this colour */
+const WALLS: Record<string, number> = { white: 0xf6f4ef, cream: 0xefe3cf, grey: 0xcfd2d4, sage: 0xc9d8c9, sky: 0xcfe0ea, rose: 0xecd5d0, sand: 0xdcc8a8, charcoal: 0x55595c };
+/** accent colour instead of the app theme's brand colour ('theme') */
+const ACCENTS: Record<string, number> = { green: 0x0f6b4f, teal: 0x4f9db0, navy: 0x1f3a6e, sky: 0x2f7fd0, burgundy: 0x7a1f2b, plum: 0x6a3d7a, gold: 0xb8892f, orange: 0xd9772b, charcoal: 0x2e3436 };
+type Light = { env: number; exp: number; key: number; keyCol: number; fill: number; lamp: number; lampCol: number; spot: number; led: number; glow: number; sign: number };
+const LIGHTS: Record<string, Light> = {
+  day: { env: 0.42, exp: 0.92, key: 2.3, keyCol: 0xfff0d8, fill: 0.4, lamp: 0, lampCol: 0xffdcae, spot: 16, led: 2.4, glow: 0.9, sign: 1 },
+  bright: { env: 0.62, exp: 1.02, key: 2.6, keyCol: 0xffffff, fill: 0.7, lamp: 4, lampCol: 0xffffff, spot: 10, led: 2.2, glow: 0.9, sign: 1 },
+  cool: { env: 0.4, exp: 0.95, key: 1.8, keyCol: 0xdfeaff, fill: 0.6, lamp: 6, lampCol: 0xdce9ff, spot: 8, led: 3, glow: 1.2, sign: 1.3 },
+  showroom: { env: 0.2, exp: 1.0, key: 0.7, keyCol: 0xfff0d8, fill: 0.1, lamp: 3, lampCol: 0xffe2b8, spot: 46, led: 4, glow: 1.8, sign: 1.8 },
+  warm: { env: 0.26, exp: 0.98, key: 1.0, keyCol: 0xffd3a0, fill: 0.15, lamp: 9, lampCol: 0xffdcae, spot: 26, led: 3.4, glow: 1.5, sign: 1.6 },
+  sunset: { env: 0.22, exp: 1.0, key: 2.0, keyCol: 0xff9a55, fill: 0.2, lamp: 4, lampCol: 0xffc48a, spot: 18, led: 3.4, glow: 1.6, sign: 1.8 },
+  night: { env: 0.05, exp: 0.95, key: 0.06, keyCol: 0x9fb4ff, fill: 0.03, lamp: 2.2, lampCol: 0xffdcae, spot: 10, led: 6, glow: 3, sign: 3.2 },
+  neon: { env: 0.04, exp: 1.0, key: 0.04, keyCol: 0x9fb4ff, fill: 0.02, lamp: 1.0, lampCol: 0xbfe6ff, spot: 4, led: 8, glow: 5, sign: 5 },
 };
 const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -97,13 +109,16 @@ function buildFloor(b: Builder) {
   // WC fixtures
   b.push(4.25, 0, -6.6, 0); toilet(b); b.pop(); b.push(3.6, 0, -4.86, Math.PI); sink(b); b.pop();
 }
-function buildFront(b: Builder) {
+function buildFront(b: Builder, door: 'big' | 'small' = 'big') {
   const pane = (x0: number, x1: number, y0: number, y1: number) => b.box(x1 - x0, y1 - y0, 0.012, 'glass', (x0 + x1) / 2, y0, 0);
-  pane(0.05, 1.05, 0.06, 2.55); pane(1.05, 1.95, 2.25, 2.55); pane(1.95, 2.975, 0.06, 2.55); pane(3.625, 5.25, 0.06, 2.55);
-  for (const x of [0.025, 1.025, 1.975, 2.975, 3.625, 4.45, 5.275]) b.box(0.05, GLASS_H, 0.06, 'dark', x, 0, 0);
-  for (const [x0, x1] of [[0, 1.05], [1.95, 3.0], [3.6, 5.3]]) { b.box(x1 - x0, 0.06, 0.06, 'dark', (x0 + x1) / 2, 0, 0); }
-  b.box(3.0, 0.05, 0.06, 'dark', 1.5, 2.55, 0); b.box(1.7, 0.05, 0.06, 'dark', 4.45, 2.55, 0); b.box(0.9, 0.05, 0.06, 'dark', 1.5, 2.2, 0);
-  b.box(0.9, 0.012, 0.1, 'steel', 1.5, 0, 0);
+  const dx = door === 'big' ? 1.5 : 4.45; // the door's centre: 90 cm wide, 2.2 m high, a fixed pane above it
+  if (door === 'big') { pane(0.05, 1.05, 0.06, 2.55); pane(1.95, 2.975, 0.06, 2.55); pane(3.625, 5.25, 0.06, 2.55); }
+  else { pane(0.05, 1.5, 0.06, 2.55); pane(1.5, 2.975, 0.06, 2.55); pane(3.625, 4.0, 0.06, 2.55); pane(4.9, 5.25, 0.06, 2.55); }
+  pane(dx - 0.45, dx + 0.45, 2.25, 2.55);
+  for (const x of [0.025, 2.975, 3.625, 5.275, dx - 0.475, dx + 0.475, door === 'big' ? 4.45 : 1.5]) b.box(0.05, GLASS_H, 0.06, 'dark', x, 0, 0);
+  for (const [x0, x1] of (door === 'big' ? [[0, 1.05], [1.95, 3.0], [3.6, 5.3]] : [[0, 3.0], [3.6, 4.0], [4.9, 5.3]])) { b.box(x1 - x0, 0.06, 0.06, 'dark', (x0 + x1) / 2, 0, 0); }
+  b.box(3.0, 0.05, 0.06, 'dark', 1.5, 2.55, 0); b.box(1.7, 0.05, 0.06, 'dark', 4.45, 2.55, 0); b.box(0.9, 0.05, 0.06, 'dark', dx, 2.2, 0);
+  b.box(0.9, 0.012, 0.1, 'steel', dx, 0, 0);
   b.box(0.6, H, 0.36, 'stone', 3.3, 0, -0.14, 0.012); b.cross(0.4, 0.05, 'crossLit', 3.3, 2.0, 0.04);
   // the two roller-shutter boxes with their guide rails, and the sign band above them
   b.box(3.0, 0.4, 0.3, 'shutter', 1.5, GLASS_H, 0.18); b.box(1.7, 0.4, 0.3, 'shutter', 4.45, GLASS_H, 0.18);
@@ -129,7 +144,7 @@ function buildDoorLeaf(b: Builder, dir: 1 | -1) { // the leaf runs from its hing
   for (const z of [0.045, -0.045]) b.box(0.022, 0.5, 0.022, 'brass', dir * (w - 0.06), 0.85, z);
 }
 function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
-  const f = FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
+  const f = it.id === 'K' ? counterFace() : FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
   if (it.kind === 'shelf') shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf);
@@ -152,7 +167,7 @@ export class ShopScene {
   private doors: THREE.Group[] = []; private person: THREE.Mesh | null = null; private hl!: THREE.LineSegments;
   private medBoxes!: THREE.InstancedMesh; private medBottles!: THREE.InstancedMesh; private proxies: THREE.Mesh[] = [];
   private fb = new Builder(); private signs: { spec: SignSpec; mesh: THREE.Mesh; canvas: HTMLCanvasElement; furn: boolean }[] = [];
-  private style: ShopStyle = { ...DEFAULT_STYLE }; private key: THREE.DirectionalLight | null = null; private fill: THREE.DirectionalLight | null = null; private lamp: THREE.PointLight | null = null; private spots: THREE.SpotLight[] = [];
+  private style: ShopStyle = { ...DEFAULT_STYLE }; private theme = new THREE.Color(0x0f6b4f); private gFront = new THREE.Group(); private frontDoor: 'big' | 'small' = 'big'; private wallMap: THREE.Texture | null = null; private key: THREE.DirectionalLight | null = null; private fill: THREE.DirectionalLight | null = null; private lamp: THREE.PointLight | null = null; private spots: THREE.SpotLight[] = [];
   private low: boolean; private shadows: boolean;
   private raf = 0; private last = 0; private dirty = true; private alive = true; private onScreen = true; private ready = false;
   private look = V(2.65, 1, -2.6);
@@ -164,7 +179,7 @@ export class ShopScene {
   private cleanup: (() => void)[] = [];
 
   constructor(o: SceneOpts) {
-    this.o = o; if (o.style) this.style = { ...DEFAULT_STYLE, ...o.style };
+    this.o = o; if (o.style) this.style = { ...DEFAULT_STYLE, ...o.style }; setLayout(this.style.layout);
     const nav = navigator as Navigator & { deviceMemory?: number };
     const phone = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
     this.low = phone || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4;
@@ -194,7 +209,7 @@ export class ShopScene {
     void this.build();
   }
 
-  private setGreenColor(css: string) { try { this.green.setStyle((css || '').trim() || '#0f6b4f'); } catch { this.green.set(0x0f6b4f); } if (!this.green.r && !this.green.g && !this.green.b) this.green.set(0x0f6b4f); }
+  private setGreenColor(css: string) { try { this.theme.setStyle((css || '').trim() || '#0f6b4f'); } catch { this.theme.set(0x0f6b4f); } if (!this.theme.r && !this.theme.g && !this.theme.b) this.theme.set(0x0f6b4f); const a = ACCENTS[this.style.accent]; if (a === undefined) this.green.copy(this.theme); else this.green.setHex(a); }
 
   private async build() {
     const oak = await new THREE.TextureLoader().loadAsync('./tex/oak.jpg').catch(() => new THREE.Texture());
@@ -207,14 +222,14 @@ export class ShopScene {
 
     let b = new Builder(); buildFloor(b); b.flush(scene, mats, sh);
     b = new Builder(); buildWalls(b); b.flush(this.gWalls, mats, sh); scene.add(this.gWalls);
-    const front = new Builder(); buildFront(front); const gFront = new THREE.Group(); front.flush(gFront, mats, false); scene.add(gFront);
-    for (const dir of [1, -1] as const) { const g = new THREE.Group(); b = new Builder(); buildDoorLeaf(b, dir); b.flush(g, mats, false); g.position.set(dir > 0 ? 1.05 : 1.95, 0, 0); scene.add(g); this.doors.push(g); }
+    scene.add(this.gFront); this.buildFrontNow();
+    for (const dir of [1, -1] as const) { const g = new THREE.Group(); b = new Builder(); buildDoorLeaf(b, dir); b.flush(g, mats, false); scene.add(g); this.doors.push(g); }
+    this.placeDoor();
     b = new Builder(); buildContext(b); b.flush(this.gContext, mats, false); scene.add(this.gContext);
     { // orbit view: a soft shadow under the shop instead of the street
       const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; const gr = g.createRadialGradient(64, 64, 20, 64, 64, 64); gr.addColorStop(0, 'rgba(20,30,25,.42)'); gr.addColorStop(1, 'rgba(20,30,25,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(13, 14), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(2.65, -0.03, -3.2); this.gBase.add(m); scene.add(this.gBase);
     }
-    for (const sp of front.signs) this.addSign(sp, gFront, false);
     this.buildFurn(); scene.add(this.gFurn);
     this.drawSigns();
     this.hl = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x19d38c })); this.hl.visible = false; scene.add(this.hl);
@@ -233,6 +248,14 @@ export class ShopScene {
     this.ready = true; this.renderer.shadowMap.needsUpdate = true; this.invalidate(); this.o.onReady?.();
   }
 
+  /** The glass front (re-built when the layout moves the door to the other part of the front). */
+  private buildFrontNow() {
+    const shared = new Set<THREE.Material>(Object.values(this.mats));
+    for (const c of [...this.gFront.children]) { this.gFront.remove(c); const m = c as THREE.Mesh; m.geometry?.dispose(); for (const mat of (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.MeshStandardMaterial[]) if (!shared.has(mat)) { mat.map?.dispose(); mat.dispose(); } }
+    this.signs = this.signs.filter((x) => x.furn); this.frontDoor = doorSide();
+    const b = new Builder(); buildFront(b, this.frontDoor); b.flush(this.gFront, this.mats, false); for (const sp of b.signs) this.addSign(sp, this.gFront, false);
+  }
+  private placeDoor() { const dx = doorSide() === 'big' ? 1.5 : 4.45; if (this.doors[0]) this.doors[0].position.x = dx - 0.45; if (this.doors[1]) this.doors[1].position.x = dx + 0.45; }
   private addSign(spec: SignSpec, g: THREE.Object3D, furn: boolean) {
     const canvas = document.createElement('canvas'); const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const big = spec.key === 'name';
@@ -260,12 +283,17 @@ export class ShopScene {
   /** The look chosen in the page: counter and shelf design, wood tone, lighting. */
   setStyle(st: ShopStyle) {
     const old = this.style; this.style = { ...st }; if (!this.ready) return;
-    if (old.counter !== st.counter || old.shelf !== st.shelf) this.rebuildFurn();
+    if (old.counter !== st.counter || old.shelf !== st.shelf || old.layout !== st.layout) { if (this.tour?.playing) this.stop(false); setLayout(st.layout); if (this.frontDoor !== doorSide()) { this.setDoor(0); this.buildFrontNow(); this.placeDoor(); } this.rebuildFurn(); this.placePerson(); }
     this.applyLook(); this.invalidate();
   }
   private applyLook() {
     const m = this.mats as Record<MatKey, THREE.MeshStandardMaterial>, w = WOODS[this.style.wood] || WOODS.light, l = LIGHTS[this.style.light] || LIGHTS.day;
-    m.oak.color.setHex(w[0]); m.oakWall.color.setHex(w[1]);
+    m.oak.color.setHex(w[0]);
+    const paint = WALLS[this.style.wall]; if (!this.wallMap) this.wallMap = m.oakWall.map;
+    const map = paint === undefined ? this.wallMap : null; if (m.oakWall.map !== map) { m.oakWall.map = map; m.oakWall.needsUpdate = true; }
+    m.oakWall.color.setHex(paint === undefined ? w[1] : paint);
+    if (this.lamp) this.lamp.color.setHex(l.lampCol);
+    const acc = ACCENTS[this.style.accent], old = this.green.getHex(); if (acc === undefined) this.green.copy(this.theme); else this.green.setHex(acc); if (old !== this.green.getHex()) this.recolor();
     this.scene.environmentIntensity = l.env; this.renderer.toneMappingExposure = l.exp;
     if (this.key) { this.key.intensity = l.key; this.key.color.setHex(l.keyCol); } if (this.fill) this.fill.intensity = l.fill; if (this.lamp) this.lamp.intensity = l.lamp;
     for (const sp of this.spots) sp.intensity = l.spot;
@@ -291,11 +319,19 @@ export class ShopScene {
   /** The brand colour changed (theme): recolour the green parts, the green medicine boxes and the signs. */
   setGreen(css: string) {
     const old = this.green.getHex(); this.setGreenColor(css); if (!this.ready || old === this.green.getHex()) return;
+    this.recolor();
+  }
+  private recolor() {
     const m = this.mats as Record<MatKey, THREE.MeshStandardMaterial>;
     m.green.color.copy(this.green); m.greenDeep.color.copy(this.green).multiplyScalar(0.62); m.crossLit.color.copy(this.green).lerp(new THREE.Color(0x2fe0a0), 0.35); m.crossLit.emissive.copy(this.green); m.screen.emissive.copy(this.green);
     const set = (mesh: THREE.InstancedMesh, list: { c: number }[]) => { list.forEach((it, i) => { if (it.c === 2) mesh.setColorAt(i, this.green); }); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
     set(this.medBoxes, this.fb.boxes); set(this.medBottles, this.fb.bottles);
     this.drawSigns(); this.invalidate();
+  }
+  /** She stands behind the counter, wherever the layout puts it. */
+  private placePerson() {
+    const k = FURNITURE.find((f) => f.id === 'K'), m = this.person; if (!k || !m) return;
+    const h = (m.geometry as THREE.PlaneGeometry).parameters.height; const behind = counterFace()[1] > 0 ? k.y + k.d + 28 : k.y - 30; m.position.set((k.x + k.w / 2 + 10) / 100, 1.66 - h / 2, -behind / 100);
   }
   /** The pharmacist: her cut-out photo (head to thighs) as a panel behind the counter that always turns to the camera. */
   setPerson(url: string) {
@@ -304,7 +340,7 @@ export class ShopScene {
       tex.colorSpace = THREE.SRGBColorSpace; const img = tex.image as { width: number; height: number }; const h = 1.12, w = Math.min(0.9, h * img.width / Math.max(1, img.height));
       if (this.person) { this.gFurn.remove(this.person); this.person.geometry.dispose(); const om = this.person.material as THREE.MeshBasicMaterial; om.map?.dispose(); om.dispose(); }
       const m = this.person = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.35, color: 0xe9e6e0, side: THREE.DoubleSide }));
-      m.position.set(1.42, 1.66 - h / 2, -4.06); m.renderOrder = 2; this.gFurn.add(m); this.invalidate();
+      m.renderOrder = 2; this.gFurn.add(m); this.placePerson(); this.invalidate();
     }, undefined, () => { /* no photo: the counter stays empty */ });
   }
 
@@ -351,7 +387,7 @@ export class ShopScene {
   }
   private focusFurn(id: string) {
     const it = FURNITURE.find((f) => f.id === id); if (!it) return; this.remember(); this.hl.visible = false;
-    const f = FACE[id] || [0, 1], c = V((it.x + it.w / 2) / 100, Math.min(1.25, it.h / 200 + 0.2), -(it.y + it.d / 2) / 100);
+    const f = id === 'K' ? counterFace() : FACE[id] || [0, 1], c = V((it.x + it.w / 2) / 100, Math.min(1.25, it.h / 200 + 0.2), -(it.y + it.d / 2) / 100);
     const size = Math.max((f[0] ? it.d : it.w) / 100, it.h / 100), room = id === 'C' ? 2.6 : id === 'S' ? 1.9 : id === 'G' ? 2.3 : 3.0;
     const dist = Math.min(room, size * 0.95 + 0.9) * Math.max(1, Math.min(1.5, 0.9 / this.aspect()));
     this.fly(c.clone().add(V(f[0] * dist, id === 'W' ? 2.2 : 0.55, f[1] * dist)), c, 1.0); this.o.onPick?.({ kind: 'furn', id }); this.o.onView?.('');
@@ -363,7 +399,28 @@ export class ShopScene {
   // ---------- the cinematic tour ----------
   private makeTour() {
     const o = this.viewPose('3d'), D = this.streetDist();
-    const keys: Key[] = [
+    const front = this.style.layout === 'front';
+    const keys: Key[] = this.style.layout === 'window' ? [
+      { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },
+      { p: V(4.45, 1.6, 2.3), t: V(4.45, 1.45, -2.0), dur: 3.4, stage: 1 },                             // to the door in the small front
+      { p: V(4.45, 1.58, -0.6), t: V(3.9, 1.38, -3.0), dur: 2.6, stage: 1 },
+      { p: V(3.3, 1.52, -2.3), t: V(1.6, 1.32, -0.6), stop: true, hold: 2.4, dur: 2.8, stage: 2 },      // the pharmacist behind the counter at the big window
+      { p: V(2.4, 1.5, -2.7), t: V(0.3, 1.3, -2.3), dur: 2.8, stage: 3 },                               // shelves A
+      { p: V(3.9, 1.5, -1.9), t: V(5.0, 1.3, -1.6), dur: 3.0, stage: 4 },                               // shelves C
+      { p: V(4.2, 1.55, -2.4), t: V(3.7, 0.9, -3.5), dur: 2.8, stage: 4 },                              // the offers stand
+      { p: V(2.3, 1.6, -2.9), t: V(1.4, 1.25, -4.4), dur: 2.8, stage: 5 },                              // shelves B at the back
+      { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },
+    ] : front ? [
+      { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },
+      { p: V(1.5, 1.6, 2.3), t: V(1.5, 1.45, -2.0), dur: 3.4, stage: 1 },
+      { p: V(1.52, 1.56, -0.45), t: V(1.6, 1.36, -2.5), stop: true, hold: 2.4, dur: 2.8, stage: 2 },   // just inside the door: the pharmacist behind the counter
+      { p: V(2.9, 1.52, -1.2), t: V(0.3, 1.3, -1.0), dur: 2.8, stage: 3 },                              // round the counter's end: shelves A behind her
+      { p: V(3.0, 1.55, -2.7), t: V(0.5, 1.25, -2.2), dur: 3.2, stage: 3 },
+      { p: V(4.0, 1.5, -1.6), t: V(5.0, 1.3, -1.6), dur: 2.8, stage: 4 },                               // shelves C
+      { p: V(4.3, 1.55, -2.3), t: V(3.7, 0.9, -3.5), dur: 3.0, stage: 4 },                              // the offers stand
+      { p: V(2.6, 1.6, -2.9), t: V(1.4, 1.25, -4.4), dur: 2.8, stage: 5 },                              // shelves B at the back
+      { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },
+    ] : [
       { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },          // the street, the whole front
       { p: V(1.5, 1.6, 2.3), t: V(1.5, 1.45, -2.0), dur: 3.4, stage: 1 },                      // walking to the door (it opens)
       { p: V(1.5, 1.58, -0.55), t: V(1.45, 1.38, -3.6), dur: 2.6, stage: 1 },                  // through the door

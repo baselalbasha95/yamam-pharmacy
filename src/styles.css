@@ -1113,6 +1113,20 @@ html[data-motion=on] .s3-world.sway{animation:s3sway 16s ease-in-out infinite al
 .store{background:
   radial-gradient(700px 480px at 100% 0%,color-mix(in srgb,var(--green) 16%,transparent),transparent 70%),
   radial-gradient(560px 460px at 0% 60%,color-mix(in srgb,var(--green) 9%,transparent),transparent 70%),var(--bg)}
+/* 3D shop, real finishes from the video of the shop: stone-strip wall tiles with two gold bands, cream marble floor, clear glass front, red tank on the mezzanine */
+.s3-wall{opacity:.6;border-color:rgba(90,70,60,.35);background:
+  linear-gradient(0deg,transparent 0 33%,#b9975a 33% 35%,transparent 35% 65%,#b9975a 65% 67%,transparent 67%),
+  repeating-linear-gradient(90deg,rgba(96,74,66,.32) 0 34px,transparent 34px 88px,rgba(140,118,106,.26) 88px 150px,transparent 150px 236px) 0 0/236px 28px,
+  repeating-linear-gradient(90deg,transparent 0 60px,rgba(96,74,66,.28) 60px 118px,transparent 118px 190px) 40px 14px/190px 28px,
+  repeating-linear-gradient(0deg,#e4dbd1 0 12px,#c9bbae 12px 14px),#e4dbd1}
+.s3-wall.glass{background:linear-gradient(115deg,rgba(255,255,255,.5),rgba(190,225,235,.18) 40%,rgba(255,255,255,.35));opacity:.5;border-color:rgba(255,255,255,.8)}
+.s3-wall.pillar{opacity:.95}
+.s3-wall.lintel{opacity:.6}
+.s3-wall.sign{background:var(--green)}
+.s3-floor{background:linear-gradient(rgba(120,100,85,.22) 1px,transparent 1px) 0 0/60px 60px,linear-gradient(90deg,rgba(120,100,85,.22) 1px,transparent 1px) 0 0/60px 60px,linear-gradient(135deg,#f4eee6,#e9e0d4)}
+.s3-mezz{background:#e9e0d4;opacity:.8}
+.k-tank{--fc:#c8352b;--tc:#e0574c}
+.show .s3-wall{opacity:.4}.show .s3-wall.sign{background:#fff}
 /* 3D shop: zoom buttons, medicines on the shelves, the public /shop page */
 .s3-stage{perspective:1700px;height:min(70vh,640px)}
 .s3-zoom{position:absolute;z-index:5;inset-inline-end:12px;top:12px;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card);box-shadow:var(--soft)}

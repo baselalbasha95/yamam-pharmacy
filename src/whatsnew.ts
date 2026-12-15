@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-15c', steps: [
+    { sel: '[data-tour="shop3d"]', route: 'shop', t: ['المحل 3D صار أقرب للحقيقة', 'The 3D shop looks closer to the real one'], b: ['من فيديو المحل: حيطان بلاط حجري مع الخطين الدهبيين، أرض رخام فاتح، واجهة قزاز، وسقيفة فوق الغرفة الخلفية عليها خزان المي الأحمر.', 'From the video of the shop: stone tile walls with the two gold bands, light marble floor, glass front, and the mezzanine over the back room with the red water tank.'] },
+  ] },
   { id: '2026-12-15b', steps: [
     { sel: '[data-tour="nav-shop"], .bottom .nav:last-child', route: 'shop', t: ['جديد: المحل 3D', 'New: the shop in 3D'], b: ['صفحة جديدة بمجموعة الإدارة: مجسّم للصيدلية بالقياسات الحقيقية من المخطط، مفروش (رفوف معبّاية أدوية، طاولة البيع، اللابتوب، وإنتي وراها) أو فاضي. لفّيه، كبّريه، وابعتيه واتساب.', 'A new page under Management: the pharmacy in 3D with its real measurements, furnished or empty. Turn it, zoom it, send it on WhatsApp.'] },
     { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن: واجهة أكبر', 'Customer page: a bigger front'], b: ['فوق بصفحة الزبائن صرتي أكبر، ووراكي مجسّم المحل الحقيقي بالـ 3D. افتحي الصفحة من هون وشوفيها.', 'On the customer page you are bigger, with the real shop in 3D behind you.'] },

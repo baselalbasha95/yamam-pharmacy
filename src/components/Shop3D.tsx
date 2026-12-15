@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 const DEPTH = 720, W = 560, H = 300;
 const fy = (planY: number) => DEPTH - planY;
 
-type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till';
+type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till' | 'tank';
 type Face = 'f' | 'b' | 'l' | 'r';
 type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; ar: string; en: string };
 // x, y = plan coordinates of the corner nearest the origin (front-left), w along x, d along y (depth)
@@ -103,7 +103,8 @@ export default function Shop3D({ L, counts, onPick, showcase, person }: { L: (ar
           <Wall a={[0, 0]} b={[105, 0]} cls="glass" /><Wall a={[195, 0]} b={[300, 0]} cls="glass" /><Wall a={[105, 0]} b={[195, 0]} h={80} z={220} cls="lintel" />
           <Wall a={[300, 0]} b={[360, 0]} cls="pillar" /><Wall a={[360, 0]} b={[530, 0]} cls="glass" />
           <Wall a={[0, 0]} b={[530, 0]} h={46} z={H} cls="sign" />
-          {/* suggested mezzanine over the back room */}
+          {/* mezzanine over the back room, open to the hall, with the red water tank on it (seen in Basel's video of the shop) */}
+          <Box it={{ id: 'TK', kind: 'tank', x: 385, y: 560, w: 62, d: 62, h: 58, z: 226, ar: 'خزان المي', en: 'Water tank' }} on={false} onPick={() => {}} />
           <div className="s3-mezz" style={{ ...floor(BACK), transform: 'translateZ(225px)' }}>{labels && <span style={{ left: 330, top: fy(640) }}>{L('سقيفة', 'Mezzanine')}</span>}</div>
           {(furn || !labels) && [...FURNITURE, ...ON_COUNTER].map((it) => <Box key={it.id} it={it} on={sel === it.id} onPick={() => { setSel(it.id); onPick?.(it.id); }}>{labels && !it.z && <span className="s3-label">{L(it.ar, it.en)}{counts?.[it.id] ? <b className="num">{counts[it.id]}</b> : null}</span>}</Box>)}
           {(furn || !labels) && <>

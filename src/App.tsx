@@ -20,6 +20,7 @@ import Reports from './pages/Reports';
 import Assistant from './pages/Assistant';
 import Settings from './pages/Settings';
 import Cash from './pages/Cash';
+import ShopView from './pages/ShopView';
 import FeedbackPage, { FeedbackFab, NoteModal } from './pages/Feedback';
 import Guide from './pages/Guide';
 import { startFeedbackSync } from './feedbackRemote';
@@ -31,8 +32,8 @@ import { autoCloud } from './site';
 import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 
-export type Route = 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
-const ROUTES: Route[] = ['start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
+export type Route = 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
+const ROUTES: Route[] = ['shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
 
 interface Nav { go: (r: Route, param?: string) => void; param?: string }
 const NavCtx = createContext<Nav>({ go: () => {} });
@@ -92,6 +93,7 @@ export default function App() {
     { r: 'reports', icon: 'chart', label: L('التقارير', 'Reports'), perm: 'reports', g: 'app' },
     { r: 'ai', icon: 'spark', label: L('المساعد الذكي', 'Assistant'), g: 'app' },
     { r: 'settings', icon: 'gear', label: L('الإعدادات', 'Settings'), g: 'app' },
+    { r: 'shop', icon: 'home', label: L('المحل 3D', 'Shop in 3D'), g: 'app' },
     { r: 'guide', icon: 'book', label: L('المساعدة', 'Help'), g: 'app' },
     { r: 'feedback', icon: 'chat', label: L('ملاحظات التجربة', 'Test notes'), g: 'app', sub: true },
     { r: 'start', icon: 'home', label: L('كيف تبلّشي', 'Getting started'), perm: 'settings', g: 'app', sub: true },
@@ -104,7 +106,7 @@ export default function App() {
   const mobile: Route[] = ['home', 'pos', 'items', 'ai'];
   const allowed = items.some((i) => i.r === route);
 
-  const Page = !allowed ? Dashboard : { home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
+  const Page = !allowed ? Dashboard : { home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
   const syncDot = { off: '', idle: 'var(--green)', syncing: 'var(--amber)', error: 'var(--red)', offline: 'var(--muted)' }[sync.status];
   const syncText = { off: '', idle: L('متزامن', 'Synced'), syncing: L('عم يزامن…', 'Syncing…'), error: L('خطأ بالمزامنة', 'Sync error'), offline: L('بدون اتصال', 'Offline') }[sync.status];
   const UserBox = () => (

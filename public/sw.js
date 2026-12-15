@@ -10,7 +10,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin && (url.pathname.includes('/api/') || url.pathname.includes('/_/'))) return;
   if (url.origin !== location.origin && !url.host.includes('fonts.g')) return;
   // the customer page and its data always come fresh from the network (cache only as an offline fallback)
-  if (/\/store(\.html|\.json)?$/.test(url.pathname)) {
+  if (/\/(store|shop)(\.html|\.json)?$/.test(url.pathname)) {
     e.respondWith(fetch(req, { cache: 'no-store' }).then((r) => { if (r.ok) { const cp = r.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); } return r; }).catch(() => caches.match(req)));
     return;
   }

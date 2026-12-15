@@ -10,13 +10,14 @@ const DEPTH = 720, W = 560, H = 300;
 const fy = (planY: number) => DEPTH - planY;
 
 type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till';
-type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; ar: string; en: string };
+type Face = 'f' | 'b' | 'l' | 'r';
+type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; ar: string; en: string };
 // x, y = plan coordinates of the corner nearest the origin (front-left), w along x, d along y (depth)
 export const FURNITURE: Item[] = [
-  { id: 'A', kind: 'shelf', x: 8, y: 20, w: 40, d: 440, h: 220, ar: 'رفوف أ', en: 'Shelves A' },
-  { id: 'B', kind: 'shelf', x: 48, y: 440, w: 180, d: 34, h: 220, ar: 'رفوف ب', en: 'Shelves B' },
-  { id: 'C', kind: 'shelf', x: 486, y: 40, w: 40, d: 230, h: 220, ar: 'رفوف ج', en: 'Shelves C' },
-  { id: 'G', kind: 'gondola', x: 130, y: 120, w: 190, d: 46, h: 140, ar: 'ستاند وسط', en: 'Middle stand' },
+  { id: 'A', kind: 'shelf', x: 8, y: 20, w: 40, d: 440, h: 220, open: ['r'], ar: 'رفوف أ', en: 'Shelves A' },
+  { id: 'B', kind: 'shelf', x: 48, y: 440, w: 180, d: 34, h: 220, open: ['f'], ar: 'رفوف ب', en: 'Shelves B' },
+  { id: 'C', kind: 'shelf', x: 486, y: 40, w: 40, d: 230, h: 220, open: ['l'], ar: 'رفوف ج', en: 'Shelves C' },
+  { id: 'G', kind: 'gondola', x: 130, y: 120, w: 190, d: 46, h: 140, open: ['f', 'b'], ar: 'ستاند وسط', en: 'Middle stand' },
   { id: 'K', kind: 'counter', x: 240, y: 290, w: 222, d: 56, h: 95, ar: 'طاولة البيع', en: 'Counter' },
   { id: 'P', kind: 'poison', x: 318, y: 440, w: 132, d: 34, h: 200, ar: 'خزانة السموم', en: 'Poisons store' },
   { id: 'F', kind: 'fridge', x: 472, y: 372, w: 52, d: 56, h: 180, ar: 'براد', en: 'Fridge' },
@@ -36,9 +37,25 @@ function Wall({ a, b, h = H, z = 0, cls = '' }: { a: [number, number]; b: [numbe
   return <i className={'s3-wall ' + cls} style={{ width: len, height: h, transform: `translate3d(${x1}px,${y1}px,${z}px) rotateZ(${ang}rad) rotateX(90deg)` }} />;
 }
 
+/** Medicines on one open side of a shelf: rows of little boxes, bottles and tubes (same every time: seeded by the shelf). */
+function Products({ seed, len, h }: { seed: string; len: number; h: number }) {
+  let r = 7; for (const c of seed) r = (r * 31 + c.charCodeAt(0)) >>> 0;
+  const rnd = () => ((r = (r * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const rows = Math.max(1, Math.floor(h / 44));
+  return (
+    <span className="s3-prod">
+      {Array.from({ length: rows }, (_, row) => {
+        const out: ReactNode[] = []; let used = 6, i = 0;
+        while (used < len - 14) { const w = 9 + Math.floor(rnd() * 9), ht = 16 + Math.floor(rnd() * 20), gap = rnd() < 0.12 ? 8 : 2; out.push(<i key={i++} className={'m s' + Math.floor(rnd() * 3) + ' c' + Math.floor(rnd() * 7)} style={{ width: w, height: ht, marginInlineEnd: gap }} />); used += w + gap; }
+        return <span key={row} className="s3-row" style={{ height: h / rows }}>{out}</span>;
+      })}
+    </span>
+  );
+}
+
 function Box({ it, on, onPick, children }: { it: Item; on: boolean; onPick: () => void; children?: ReactNode }) {
   const { x, y, w, d, h } = it, top = fy(y + d), z = it.z || 0;
-  const side = (sx: number, sy: number, len: number, ang: number, k: string) => <i className={'s3-face ' + k} style={{ width: len, height: h, transform: `translate3d(${sx}px,${sy}px,${z}px) rotateZ(${ang}deg) rotateX(90deg)` }} />;
+  const side = (sx: number, sy: number, len: number, ang: number, k: Face) => <i className={'s3-face ' + k + (it.open?.includes(k) ? ' open' : '')} style={{ width: len, height: h, transform: `translate3d(${sx}px,${sy}px,${z}px) rotateZ(${ang}deg) rotateX(90deg)` }}>{it.open?.includes(k) && <Products seed={it.id + k} len={len} h={h} />}</i>;
   return (
     <div className={'s3-box k-' + it.kind + (on ? ' on' : '')} onClick={(e) => { e.stopPropagation(); onPick(); }}>
       {side(x, top + d, w, 0, 'f')}{side(x + w, top, w, 180, 'b')}{side(x, top, d, 90, 'l')}{side(x + w, top + d, d, -90, 'r')}
@@ -52,14 +69,22 @@ export default function Shop3D({ L, counts, onPick, showcase, person }: { L: (ar
   const box = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0.6);
   const [rot, setRot] = useState(showcase ? { x: 66, z: -24 } : { x: 58, z: -28 });
+  const [zoom, setZoom] = useState(1);
+  const zoomBy = (f: number) => setZoom((z) => Math.max(0.5, Math.min(3.2, z * f)));
+  const pts = useRef(new Map<number, { x: number; y: number }>()); const pinch = useRef(0);
   const [walls, setWalls] = useState(true);
   const [furn, setFurn] = useState(true); // furnished (suggested fit-out, laptop, the pharmacist) or the empty shop as in the plan
   const [sel, setSel] = useState('');
   const drag = useRef<{ px: number; py: number; x: number; z: number } | null>(null);
   useEffect(() => {
     const el = box.current; if (!el) return;
-    const fit = () => setK(showcase ? Math.min(el.clientWidth / 640, el.clientHeight / 560) : Math.min(el.clientWidth / 980, el.clientHeight / 800));
-    fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
+    const fit = () => setK(showcase ? Math.min(el.clientWidth / 640, el.clientHeight / 560) : Math.min(el.clientWidth / 760, el.clientHeight / 640));
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el);
+    // wheel = zoom (must be a non-passive listener to stop the page scrolling under the model)
+    const wheel = (e: WheelEvent) => { if (showcase) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12); };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => { ro.disconnect(); el.removeEventListener('wheel', wheel); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const view = (x: number, z: number) => setRot({ x, z });
   const picked = [...FURNITURE, ...ON_COUNTER].find((f) => f.id === sel);
@@ -105,13 +130,17 @@ export default function Shop3D({ L, counts, onPick, showcase, person }: { L: (ar
         </div>
         <div className="seg" data-tour="shop3d-mode"><button className={furn ? 'on' : ''} onClick={() => setFurn(true)}>{L('مفروش', 'Furnished')}</button><button className={furn ? '' : 'on'} onClick={() => setFurn(false)}>{L('فاضي', 'Empty')}</button></div>
         <label className="check small"><input type="checkbox" checked={walls} onChange={(e) => setWalls(e.target.checked)} />{L('الحيطان', 'Walls')}</label>
-        <span className="small muted">{L('اسحبي لتلفّي المحل، واكبسي على أي قطعة.', 'Drag to turn the shop, tap any piece.')}</span>
+        <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي قطعة.', 'Drag to turn, zoom with the wheel or two fingers, tap any piece.')}</span>
       </div>
       <div className="s3-stage" ref={box}
-        onPointerDown={(e) => { drag.current = { px: e.clientX, py: e.clientY, x: rot.x, z: rot.z }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
-        onPointerMove={(e) => { const d = drag.current; if (!d) return; setRot({ x: Math.max(0, Math.min(86, d.x - (e.clientY - d.py) * 0.4)), z: d.z + (e.clientX - d.px) * 0.4 }); }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-        <div className={'s3-world' + (walls ? '' : ' nowalls') + (drag.current ? ' drag' : '')} style={{ width: W, height: DEPTH, transform: `translate(-50%,-50%) scale(${k}) rotateX(${rot.x}deg) rotateZ(${rot.z}deg)` }} onClick={() => setSel('')}>
+        onPointerDown={(e) => { pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          if (pts.current.size === 2) { const [p, q] = [...pts.current.values()]; pinch.current = Math.hypot(p.x - q.x, p.y - q.y); drag.current = null; } else drag.current = { px: e.clientX, py: e.clientY, x: rot.x, z: rot.z }; }}
+        onPointerMove={(e) => { if (pts.current.has(e.pointerId)) pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pts.current.size === 2) { const [p, q] = [...pts.current.values()]; const dist = Math.hypot(p.x - q.x, p.y - q.y); if (pinch.current > 0) zoomBy(dist / pinch.current); pinch.current = dist; return; } // two fingers = zoom
+          const d = drag.current; if (!d) return; setRot({ x: Math.max(0, Math.min(86, d.x - (e.clientY - d.py) * 0.4)), z: d.z + (e.clientX - d.px) * 0.4 }); }}
+        onPointerUp={(e) => { pts.current.delete(e.pointerId); pinch.current = 0; drag.current = null; }} onPointerCancel={(e) => { pts.current.delete(e.pointerId); pinch.current = 0; drag.current = null; }}>
+        <div className="s3-zoom" data-tour="shop3d-zoom" onPointerDown={(e) => e.stopPropagation()}><button onClick={() => zoomBy(1.25)} aria-label={L('كبّر', 'Zoom in')}>+</button><button onClick={() => setZoom(1)} aria-label={L('الحجم الأصلي', 'Reset zoom')}><span className="num">{Math.round(zoom * 100)}%</span></button><button onClick={() => zoomBy(0.8)} aria-label={L('صغّر', 'Zoom out')}>−</button></div>
+        <div className={'s3-world' + (walls ? '' : ' nowalls') + (drag.current ? ' drag' : '')} style={{ width: W, height: DEPTH, transform: `translate(-50%,-50%) scale(${k * zoom}) rotateX(${rot.x}deg) rotateZ(${rot.z}deg)` }} onClick={() => setSel('')}>
           {scene(true)}
         </div>
       </div>

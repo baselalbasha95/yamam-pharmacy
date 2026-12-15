@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16e', steps: [
+    { sel: '[data-tour="shop3d-look"]', route: 'shop', t: ['صورة لكل اقتراح، وترتيب جديد للمحل', 'A picture for every design, and a new shop arrangement'], b: ['أشكال الطاولة والرفوف صاروا صور صغيرة بتكبسي عليها (وانضافوا طاولتين 12 و13 بفيترينات قزاز). والمحل صار بالترتيب المعتمد: الطاولة ورا الواجهة الكبيرة مع ضلع راجع، الدخول من الواجهة الصغيرة، والستاند والرفوف ومقعد الانتظار ترتّبوا معها.', 'Counter and shelf designs are now small pictures you tap (two new counters, 12 and 13, with glass showcases). The shop uses the agreed arrangement: the counter behind the big window with a return leg, the entrance in the small front, and the stand, shelves and bench placed to suit.'] },
+  ] },
   { id: '2026-12-16d', steps: [
     { sel: '[data-tour="shop3d-look"]', route: 'shop', t: ['ألوان وإضاءات أكتر، ومكان الطاولة', 'More colours and lights, and the counter place'], b: ['صار فيكي تختاري مكان الطاولة (ورا، أو قريبة من الواجهة قدّام الباب)، لون الحيطان (خشب أو دهان بـ 8 ألوان)، اللون الأساسي (9 ألوان)، 8 ألوان خشب، و8 أجواء إضاءة.', 'You can now pick the counter place (back, or near the front facing the door), wall colour (wood or 8 paints), accent colour (9), 8 wood tones and 8 lighting moods.'] },
   ] },

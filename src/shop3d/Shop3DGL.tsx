@@ -15,7 +15,7 @@ const STAGES: [string, string][] = [
 ];
 // the looks the page offers (counter / shelf numbers = the carpenter's pictures)
 const COUNTER_OPTS: [string, string, string][] = [
-  ['k1', '1 · خشب مضلّع وسطح أبيض', '1 · Oak slats, white top'], ['k10', '10 · أبيض بلوحة ملوّنة واسم الصيدلية', '10 · White with a colour name panel'], ['k11', '11 · أبيض من الجنبين وخشب بالنص مع الشعار', '11 · White both sides, oak middle with the symbol'], ['k2', '2 · فيترين قزاز', '2 · Glass showcase'],
+  ['k1', '1 · خشب مضلّع وسطح أبيض', '1 · Oak slats, white top'], ['k10', '10 · أبيض بلوحة ملوّنة واسم الصيدلية', '10 · White with a colour name panel'], ['k11', '11 · أبيض من الجنبين وخشب بالنص مع الشعار', '11 · White both sides, oak middle with the symbol'], ['k12', '12 · خشب بالنص وفيترينات قزاز (110)', '12 · Oak middle, glass showcases (110)'], ['k13', '13 · خشب بالنص وفيترينات، ساتر عالي (125)', '13 · Oak middle, showcases, tall screen (125)'], ['k2', '2 · فيترين قزاز', '2 · Glass showcase'],
   ['k3', '3 · طابقين مع رف للزبون', '3 · Two levels'], ['k4', '4 · خشب أفقي مع عرض قزاز', '4 · Oak with glass display'], ['k5', '5 · أطراف مدوّرة', '5 · Rounded ends'], ['k6', '6 · كلاسيك أخضر ونحاسي', '6 · Classic green and brass'],
   ['k7', '7 · حجر نازل عالجناب', '7 · Stone waterfall'], ['k8', '8 · مودرن أبيض وخشب', '8 · Modern white and oak'], ['k9', '9 · واجهة مضوّاية', '9 · Lit front'],
 ];
@@ -90,9 +90,18 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
         <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي دوا أو قطعة لتقرّبي عليها.', 'Drag to turn, zoom with the wheel or two fingers, tap any medicine or piece to zoom to it.')}</span>
       </div>
       <div className="sgl-look" data-tour="shop3d-look">
-        {([['counter', L('الطاولة', 'Counter'), COUNTER_OPTS], ['layout', L('مكان الطاولة', 'Counter place'), LAYOUT_OPTS], ['shelf', L('الرفوف', 'Shelves'), SHELF_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['wall', L('الحيطان', 'Walls'), WALL_OPTS], ['accent', L('اللون الأساسي', 'Accent colour'), ACCENT_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
-          <label key={k}><span>{label}</span><select className="in" value={style[k]} disabled={!ready || tour.playing} onChange={(e) => look(k, e.target.value)}>{opts.map(([v, ar, en]) => <option key={v} value={v}>{L(ar, en)}</option>)}</select></label>
+        {([['counter', L('شكل الطاولة', 'Counter design'), COUNTER_OPTS], ['shelf', L('شكل الرفوف', 'Shelf design'), SHELF_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
+          <div className="sgl-pick" key={k}><span>{label}</span>
+            <div className="sgl-thumbs" role="listbox" aria-label={label}>
+              {opts.map(([v, ar, en]) => <button key={v} role="option" aria-selected={style[k] === v} className={style[k] === v ? 'on' : ''} disabled={!ready || tour.playing} onClick={() => look(k, v)}><img src={`./shop3d/${v}.jpg`} alt="" loading="lazy" width="120" height="90" /><b>{L(ar, en)}</b></button>)}
+            </div>
+          </div>
         ))}
+        <div className="sgl-sel">
+          {([['layout', L('مكان الطاولة', 'Counter place'), LAYOUT_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['wall', L('الحيطان', 'Walls'), WALL_OPTS], ['accent', L('اللون الأساسي', 'Accent colour'), ACCENT_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
+            <label key={k}><span>{label}</span><select className="in" value={style[k]} disabled={!ready || tour.playing} onChange={(e) => look(k, e.target.value)}>{opts.map(([v, ar, en]) => <option key={v} value={v}>{L(ar, en)}</option>)}</select></label>
+          ))}
+        </div>
       </div>
       <div className={'s3-stage sgl-stage' + (tour.playing ? ' touring' : '')} ref={host}>
         <canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} />

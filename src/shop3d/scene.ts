@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Builder, makeMaterials, counter, shelf, type CounterStyle, type ShelfStyle, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
-import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, doorSide, type Item, type LayoutName } from './layout';
+import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
+import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, doorSide, layoutFace, type Item, type LayoutName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
 export interface Picked { kind: 'furn' | 'med'; id: string }
@@ -144,11 +144,11 @@ function buildDoorLeaf(b: Builder, dir: 1 | -1) { // the leaf runs from its hing
   for (const z of [0.045, -0.045]) b.box(0.022, 0.5, 0.022, 'brass', dir * (w - 0.06), 0.85, z);
 }
 function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
-  const f = it.id === 'K' ? counterFace() : FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
+  const f = layoutFace(it.id) || FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
   if (it.kind === 'shelf') shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf);
-  else if (it.kind === 'counter') counter(b, w, d, st.counter);
+  else if (it.kind === 'counter') { counter(b, w, d, st.counter); if (counterLeg()) counterLegModel(b, w, d, counterLeg() / 100, st.counter); }
   else if (it.kind === 'gondola') gondola(b, w, h - 0.06, d, 50);
   else if (it.kind === 'poison') poisonCabinet(b, w, h, d);
   else if (it.kind === 'fridge') fridge(b, w, h, d, 90);
@@ -387,7 +387,7 @@ export class ShopScene {
   }
   private focusFurn(id: string) {
     const it = FURNITURE.find((f) => f.id === id); if (!it) return; this.remember(); this.hl.visible = false;
-    const f = id === 'K' ? counterFace() : FACE[id] || [0, 1], c = V((it.x + it.w / 2) / 100, Math.min(1.25, it.h / 200 + 0.2), -(it.y + it.d / 2) / 100);
+    const f = layoutFace(id) || FACE[id] || [0, 1], c = V((it.x + it.w / 2) / 100, Math.min(1.25, it.h / 200 + 0.2), -(it.y + it.d / 2) / 100);
     const size = Math.max((f[0] ? it.d : it.w) / 100, it.h / 100), room = id === 'C' ? 2.6 : id === 'S' ? 1.9 : id === 'G' ? 2.3 : 3.0;
     const dist = Math.min(room, size * 0.95 + 0.9) * Math.max(1, Math.min(1.5, 0.9 / this.aspect()));
     this.fly(c.clone().add(V(f[0] * dist, id === 'W' ? 2.2 : 0.55, f[1] * dist)), c, 1.0); this.o.onPick?.({ kind: 'furn', id }); this.o.onView?.('');

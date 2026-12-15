@@ -221,7 +221,7 @@ function laptop(b: Builder, x: number, y: number, z: number) {
 }
 /** What stands on every counter: the sales laptop and the cash drawer (drawer towards the pharmacist). */
 function onTop(b: Builder, y: number, lx = -0.43, tx = 0.49) { laptop(b, lx, y, -0.05); b.box(0.42, 0.11, 0.36, 'dark', tx, y, -0.06, 0.006); b.box(0.36, 0.05, 0.006, 'steel', tx, y + 0.025, -0.243); }
-export type CounterStyle = 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11';
+export type CounterStyle = 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13';
 export type ShelfStyle = 's1' | 's2' | 's3' | 's5' | 's6' | 's8' | 's9';
 /** The nine counters proposed to the carpenter (same numbers as the pictures sent to Basel). L long, d deep, front towards +z. */
 export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) => void> = {
@@ -315,7 +315,35 @@ export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) =
     b.box(0.16, 0.012, 0.14, 'dark', 0, 1.1, -0.05); b.box(0.03, 0.14, 0.03, 'dark', 0, 1.11, -0.04); b.box(0.3, 0.2, 0.02, 'dark', 0, 1.2, -0.06, 0.004, { rx: 0.2 });
     b.box(0.13, 0.09, 0.16, 'dark', -0.24, 1.1, -0.05, 0.006); b.box(0.42, 0.11, 0.36, 'dark', sx, 1.0, -0.08, 0.006);
   },
+  // 12 and 13 (pictures the family sent, 2026-12-15): the oak block with the symbol in the middle, a lit glass showcase on each side,
+  // a raised white screen along the front that hides the work surface; 12 = 110 cm with a low screen, 13 = 125 cm with a tall one
+  k12: (b, L, d) => vitrineCounter(b, L, d, 1.1, 0.2),
+  k13: (b, L, d) => vitrineCounter(b, L, d, 1.25, 0.35),
 };
+function vitrineCounter(b: Builder, L: number, d: number, H: number, screen: number) {
+  const ow = 0.72, sw = (L - ow) / 2, sx = ow / 2 + sw / 2, top = H - screen; plinth(b, L, d, 0.1);
+  b.box(ow, H - 0.1, d + 0.04, 'oak', 0, 0.1, 0); b.hygieia(0.5, 0.02, 'white', 0, 0.56, d / 2 + 0.02);
+  for (const x of [-sx, sx]) {
+    const out = x < 0 ? -1 : 1, z0 = d / 2;
+    b.box(sw, top - 0.1, d - 0.36, 'white', x, 0.1, -0.18);                                     // the solid part behind the showcase (drawers on her side)
+    b.box(sw, 0.05, 0.36, 'white', x, 0.1, z0 - 0.18); b.box(0.03, top - 0.1, 0.36, 'white', x + out * (sw / 2 - 0.015), 0.1, z0 - 0.18);
+    const rows = 3, rh = (top - 0.19) / rows;
+    for (let i = 0; i < rows; i++) { const y = 0.15 + i * rh; if (i) b.box(sw - 0.05, 0.008, 0.3, 'glassDark', x, y - 0.008, z0 - 0.19); b.meds(x - sw / 2 + 0.05, x + sw / 2 - 0.05, y, z0 - 0.05, rh - 0.03, 0.12, (x < 0 ? 51 : 57) + i); }
+    b.box(sw - 0.03, top - 0.16, 0.008, 'glass', x, 0.15, z0 - 0.006); b.box(sw - 0.06, 0.006, 0.006, 'led', x, top - 0.02, z0 - 0.05);
+    b.box(sw + 0.02, 0.03, d + 0.02, 'stone', x, top - 0.03, 0, 0.004); b.box(sw - 0.02, 0.008, 0.008, 'ledG', x, top - 0.04, z0 + 0.012);
+    b.box(sw + 0.02, screen, 0.2, 'white', x, top, z0 - 0.09, 0.006);                             // the raised screen in front of the work surface
+  }
+  b.box(0.16, 0.012, 0.14, 'dark', 0, H, -0.05); b.box(0.03, 0.14, 0.03, 'dark', 0, H + 0.01, -0.04); b.box(0.3, 0.2, 0.02, 'dark', 0, H + 0.1, -0.06, 0.004, { rx: 0.2 });
+  b.box(0.42, 0.11, 0.36, 'dark', sx, top, -0.12, 0.006);
+}
+/** [body, top] materials of each counter: its return leg (when the layout has one) is built from them. */
+const LEG_MATS: Record<CounterStyle, [MatKey, MatKey]> = { k1: ['oak', 'stone'], k2: ['oak', 'stone'], k3: ['white', 'oak'], k4: ['oak', 'stone'], k5: ['white', 'oak'], k6: ['greenDeep', 'oak'], k7: ['oak', 'stone'], k8: ['white', 'stone'], k9: ['oak', 'dark'], k10: ['white', 'stone'], k11: ['white', 'stone'], k12: ['white', 'stone'], k13: ['white', 'stone'] };
+/** The return leg at one end of the counter, running back from it (towards the pharmacist's side), with a rounded outer corner. */
+export function counterLegModel(b: Builder, L: number, d: number, len: number, style: CounterStyle) {
+  const [body, top] = LEG_MATS[style] || LEG_MATS.k1, w = 0.6, x = -L / 2 + w / 2, z = -d / 2 - len / 2;
+  b.box(w - 0.08, 0.1, len, 'dark', x, 0, z); b.box(w, 0.8, len - w / 2, body, x, 0.1, z + w / 4); b.cyl(w / 2, 0.8, body, x, 0.1, -d / 2 - len + w / 2, 24);
+  b.box(w + 0.04, 0.05, len - w / 2, top, x, 0.9, z + w / 4, 0, { horiz: true }); b.cyl(w / 2 + 0.02, 0.05, top, x, 0.9, -d / 2 - len + w / 2, 24);
+}
 export function counter(b: Builder, L: number, d: number, style: CounterStyle = 'k1') { (COUNTERS[style] || COUNTERS.k1)(b, L, d); }
 /** Wall unit s1: drawers below, open lit shelves above, a green header sign. `bays` of about 60 cm. */
 function shelfS1(b: Builder, w: number, h: number, d: number, signKey: string, seed: number) {

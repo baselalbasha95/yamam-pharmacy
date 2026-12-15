@@ -1200,9 +1200,16 @@ html[data-scheme=dark] .sgl-play,.store.dark .sgl-play{color:#06231a}
 @media (max-width:640px){.sgl-play{font-size:14.5px}.sgl-play span{width:40px;height:40px;font-size:19px}.sgl-cap{font-size:13px;padding:9px 13px}.sgl-playbox{bottom:14px}}
 @media print{.sgl-playbox,.sgl-back,.sgl-prog{display:none}}
 
-/* 3D shop: the look pickers (counter, shelves, wood, lighting) */
-.sgl-look{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 12px}
-.sgl-look label{display:flex;flex-direction:column;gap:4px;min-width:0}
-.sgl-look span{font-size:12.5px;font-weight:700;color:var(--muted)}
-.sgl-look select{width:100%;min-width:0}
-@media (max-width:760px){.sgl-look{grid-template-columns:1fr 1fr}}
+/* 3D shop: the look pickers: thumbnail strips for the counter and shelf designs, lists for place, colours and lighting */
+.sgl-look{display:flex;flex-direction:column;gap:10px;margin:2px 0 12px}
+.sgl-pick>span,.sgl-sel span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.sgl-thumbs{display:flex;gap:8px;overflow-x:auto;padding:5px 2px 8px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.sgl-thumbs button{flex:none;width:128px;padding:4px;border:2px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit;color:var(--ink);text-align:start;scroll-snap-align:start}
+.sgl-thumbs button.on{border-color:var(--green);box-shadow:0 0 0 3px var(--green-2)}
+.sgl-thumbs button:disabled{opacity:.55;cursor:default}
+.sgl-thumbs img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:9px;display:block;background:var(--green-2)}
+.sgl-thumbs b{font-size:11.5px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.7em;padding:0 2px}
+.sgl-sel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.sgl-sel label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sgl-sel select{width:100%;min-width:0}
+@media (max-width:760px){.sgl-sel{grid-template-columns:1fr 1fr}.sgl-thumbs button{width:112px}}

@@ -39,20 +39,41 @@ export const ON_COUNTER: Item[] = [
  *             shop, the pharmacist between the glass and the counter. That only works with the entrance in the SMALL front, so this
  *             layout moves the door there (the built shop has it in the big front: Basel has to confirm). */
 export type LayoutName = 'back' | 'front' | 'window';
-type Spot = { K: [number, number]; L: [number, number]; T: [number, number]; S: [number, number]; face: [number, number]; door: 'big' | 'small' };
+type Box = Partial<Pick<Item, 'x' | 'y' | 'w' | 'd'>>;
+type Spot = { face: [number, number]; door: 'big' | 'small'; leg: number; put: Record<string, Box>; faces?: Record<string, [number, number]> };
+/** the pieces a layout may move, as they stand in the 'back' layout */
+const BASE: Record<string, Box> = {
+  A: { x: 8, y: 20, w: 40, d: 280 }, C: { x: 486, y: 40, w: 40, d: 230 }, G: { x: 300, y: 323, w: 146, d: 50 }, K: { x: 34, y: 318, w: 196, d: 60 },
+  P: { x: 318, y: 440, w: 132, d: 34 }, S: { x: 376, y: 26, w: 100, d: 40 }, L: { x: 70, y: 342 }, T: { x: 160, y: 334 },
+};
 const SPOTS: Record<LayoutName, Spot> = {
-  back: { K: [34, 318], L: [70, 342], T: [160, 334], S: [376, 26], face: [0, 1], door: 'big' },
-  front: { K: [56, 150], L: [92, 174], T: [182, 166], S: [376, 26], face: [0, 1], door: 'big' },
-  window: { K: [56, 88], L: [180, 100], T: [90, 96], S: [60, 396], face: [0, -1], door: 'small' },
+  back: { face: [0, 1], door: 'big', leg: 0, put: {} },
+  front: { face: [0, 1], door: 'big', leg: 0, put: { K: { x: 56, y: 150 }, L: { x: 92, y: 174 }, T: { x: 182, y: 166 } } },
+  // Measured off the designer's two renders against the 300 cm big front and the 480 cm depth: the counter runs about 220 cm from the
+  // left shelves to 30 cm before the pillar, 150 cm behind the glass, 60 deep; at the pillar end a return leg comes about 80 cm
+  // towards the glass with a rounded corner (about 70 cm stay free between it and the glass: her way out).
+  // The rest follows the same renders (Basel, 2026-12-15: "fit the stand, shelves and bench to the new counter place"):
+  //  shelves A on the left wall only on the customers' side of the counter (y 215–440); shelves C start 70 cm in, clear of the door
+  //  leaf of the small front; the offers stand turns lengthwise in the middle of the hall (a 100 cm aisle to shelves C, the counter's
+  //  customer side stays free); the poisons cabinet moves 16 cm towards the WC door to make room for the waiting bench, which stands
+  //  against the stepped right wall at the back, out of the way of the entrance.
+  window: {
+    face: [0, -1], door: 'small', leg: 80, faces: { G: [1, 0], S: [-1, 0] },
+    put: { K: { x: 52, y: 150, w: 220 }, L: { x: 200, y: 162 }, T: { x: 96, y: 160 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 315, y: 255, w: 46, d: 146 }, P: { x: 302, w: 118 }, S: { x: 430, y: 365, w: 40, d: 100 } },
+  },
 };
 let current: LayoutName = 'window';
-/** Moves the counter (and what is on it, and the bench) in the shared layout; the scene then rebuilds the furniture. */
+/** Moves the furniture of the shared layout to where this layout wants it; the scene then rebuilds the furniture. */
 export function setLayout(name: LayoutName) {
-  current = SPOTS[name] ? name : 'back'; const sp = SPOTS[current], put = (list: Item[], id: string, [x, y]: [number, number]) => { const it = list.find((f) => f.id === id); if (it) { it.x = x; it.y = y; } };
-  put(FURNITURE, 'K', sp.K); put(FURNITURE, 'S', sp.S); put(ON_COUNTER, 'L', sp.L); put(ON_COUNTER, 'T', sp.T);
+  current = SPOTS[name] ? name : 'back'; const sp = SPOTS[current];
+  for (const id of Object.keys(BASE)) { const it = FURNITURE.find((f) => f.id === id) || ON_COUNTER.find((f) => f.id === id); if (it) Object.assign(it, BASE[id], sp.put[id] || {}); }
 }
+/** Which way a piece faces ([x, z] of its front) when the current layout turns it; undefined = its usual way. */
+export const layoutFace = (id: string): [number, number] | undefined => (id === 'K' ? SPOTS[current].face : SPOTS[current].faces?.[id]);
 /** Which way the counter faces ([x, z] of its front) and which front has the door, in the current layout. */
 export const counterFace = (): [number, number] => SPOTS[current].face;
+/** Length (cm) of the counter's return leg towards the glass, 0 = a straight counter. */
+export const counterLeg = (): number => SPOTS[current].leg;
 export const doorSide = (): 'big' | 'small' => SPOTS[current].door;
 // Basel confirmed (2026-12-15): people enter through the SMALL front, the big one is a display window, the counter stands behind it.
 setLayout('window');

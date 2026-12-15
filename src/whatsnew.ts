@@ -16,6 +16,11 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-15b', steps: [
+    { sel: '[data-tour="items-tabs"]', route: 'items', t: ['جديد: خريطة المحل 3D', 'New: the shop in 3D'], b: ['بصفحة الأدوية، تبويب "خريطة المحل": مجسّم للصيدلية بالقياسات الحقيقية من المخطط، مفروش (رفوف، طاولة البيع، اللابتوب، وإنتي وراها) أو فاضي. اسحبي لتلفّيه.', 'In Medicines, the Shop map tab: the pharmacy in 3D with its real measurements, furnished or empty. Drag to turn it.'] },
+    { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن: واجهة أكبر', 'Customer page: a bigger front'], b: ['فوق بصفحة الزبائن صرتي أكبر، ووراكي مجسّم المحل الحقيقي بالـ 3D. افتحي الصفحة من هون وشوفيها.', 'On the customer page you are bigger, with the real shop in 3D behind you.'] },
+    { sel: '[data-tour="nav-ai"]', route: 'ai', t: ['المساعد: شاشة شات', 'Assistant: a chat screen'], b: ['صفحة المساعد صارت شاشة محادثة: الرسائل بتتمرّر لحالها وخانة الكتابة ثابتة تحت (كانت تطلع لنص الشاشة عالتلفون).', 'The assistant page is a chat screen now: messages scroll on their own and the input stays at the bottom.'] },
+  ] },
   { id: '2026-12-15a', steps: [
     { sel: '[data-tour="home-period"]', route: 'home', t: ['الرئيسية: اختاري الفترة', 'Home: pick the period'], b: ['أرقام المبيعات والربح والمقبوض صارت بتتغيّر حسب الفترة: اليوم، أمس، آخر ٧ أيام، أو آخر ٣٠ يوم. والمخطط انتقل للتقارير (فيه أي تاريخ بدك ياه)، وزر "كل التقارير والمخططات" بياخدك لهنيك.', 'Sales, profit and collected follow the period you pick. The chart lives in Reports now.'] },
     { sel: '[data-tour="navg-app"], .bottom .nav:last-child', route: 'home', t: ['القائمة أقصر', 'A shorter menu'], b: ['صاروا أربع مجموعات: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، والإدارة (التقارير، المساعد، الإعدادات، المساعدة).', 'Four groups now: daily work, medicines & suppliers, customers & prescriptions, and management.'] },

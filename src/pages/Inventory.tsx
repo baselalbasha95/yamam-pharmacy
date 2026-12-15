@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+const Shop3D = lazy(() => import('../components/Shop3D'));
 import { saveDoc } from '../docs';
 import { DocLink } from '../components/DocLink';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -26,7 +28,7 @@ export default function Inventory() {
   const [imp, setImp] = useState(false);
   const { can } = useAuth();
   const canEdit = can('items.edit');
-  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref'>(param === 'ref' ? 'ref' : 'items');
+  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref' | 'map'>(param === 'ref' ? 'ref' : param === 'map' ? 'map' : 'items');
   const [prices, setPrices] = useState(false); const [labels, setLabels] = useState(false);
 
   const rows = useLiveQuery(async () => {
@@ -52,9 +54,9 @@ export default function Inventory() {
       <div className="head"><h1>{L('الأدوية والمخزون', 'Medicines & stock')}<Help id="items" /></h1>
         <div className="row" data-tour="items-tools">{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}<button className="btn" onClick={() => setLabels(true)}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}</div>
       </div>
-      {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
-      {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
-      {view === 'offers' ? <OffersTab /> : view === 'count' ? <CountTab /> : view === 'ref' ? <DrugRefTab /> : <>
+      {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'map' ? ' on' : '')} onClick={() => setView('map')}>{L('خريطة المحل', 'Shop map')}</button></div>}
+      {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'map' ? ' on' : '')} onClick={() => setView('map')}>{L('خريطة المحل', 'Shop map')}</button></div>}
+      {view === 'offers' ? <OffersTab /> : view === 'count' ? <CountTab /> : view === 'ref' ? <DrugRefTab /> : view === 'map' ? <div className="card col"><h2>{L('خريطة المحل', 'Shop map')}<Help id="items.map" /></h2><Suspense fallback={<span className="spin" />}><Shop3D L={L} person={s.store?.ownerCut || './owner-cut.webp'} /></Suspense></div> : <>
       <div className="tabs">
         {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')]] as [Filter, string][]).map(([k, t]) => <button key={k} className={'tab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{t}</button>)}
       </div>

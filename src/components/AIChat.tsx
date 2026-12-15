@@ -193,7 +193,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
   const title = L('المساعد الذكي', 'AI assistant');
 
   return (
-    <div className={'col' + (compact ? ' aipanel-body' : '')} style={{ gap: 10 }}>
+    <div className={'col' + (compact ? ' aipanel-body' : ' chat-page')} style={{ gap: 10 }}>
       <div className="row" style={{ gap: 6 }}>
         {msgs.length > 0 && <button className="btn sm ghost" onClick={() => db.chats.where('thread').equals(THREAD).delete()}>{L('محادثة جديدة', 'New chat')}</button>}
         {voiceSupported(s.ai) && !noKey && <button className={'btn pri' + (compact ? ' sm' : '')} data-tour={compact ? undefined : 'ai-call'} disabled={!!call.active} onClick={() => { call.start(mode, title); onCallStart?.(); }}><PhoneIcon />{L('مكالمة صوتية', 'Voice call')}</button>}
@@ -206,7 +206,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
         {err && <div className="alert r">{err}</div>}
         <div ref={end} />
       </div>
-      <div className={compact ? 'col' : 'card col'} style={compact ? { gap: 6 } : { position: 'sticky', bottom: 0 }}>
+      <div className={compact ? 'col' : 'card col chat-input'} style={compact ? { gap: 6 } : undefined}>
         {img && <div className="row"><img src={img} alt="" style={{ height: 60, borderRadius: 8 }} /><button className="btn sm ghost" onClick={() => setImg(undefined)}>{L('شيل الصورة', 'Remove image')}</button></div>}
         <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
           <label className="btn" aria-label={L('أرفق صورة', 'Attach image')}><Icon n="camera" /><input type="file" accept="image/*" hidden onChange={async (e) => e.target.files?.[0] && setImg(await imageToDataURL(e.target.files[0]))} /></label>

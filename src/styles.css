@@ -1000,3 +1000,116 @@ html[data-scheme=dark] .card{background:linear-gradient(180deg,color-mix(in srgb
 .dash-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));row-gap:14px}
 .dash-kpi .v{font-size:clamp(18px,1.9vw,25px);overflow:visible;text-overflow:clip}
 .dash-delta{white-space:nowrap}
+
+/* ===== the shop in 3D (components/Shop3D.tsx), 1px = 1cm inside .s3-world ===== */
+.s3{display:flex;flex-direction:column;gap:12px}
+.s3-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.s3-stage{position:relative;height:min(64vh,560px);min-height:320px;border-radius:20px;overflow:hidden;cursor:grab;touch-action:none;perspective:1600px;
+  background:radial-gradient(60% 60% at 50% 40%,color-mix(in srgb,var(--green) 16%,var(--card)),var(--bg))}
+.s3-stage:active{cursor:grabbing}
+.s3-world{position:absolute;left:50%;top:54%;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.s3-world.drag{transition:none}
+.s3-world *{transform-style:preserve-3d}
+.s3-floor{position:absolute;inset:0;background:repeating-conic-gradient(color-mix(in srgb,var(--ink) 7%,var(--card)) 0 25%,var(--card) 0 50%) 0 0/60px 60px;box-shadow:0 0 0 2px var(--line)}
+.s3-floor.back{filter:brightness(.92)}
+.s3-wall,.s3-face{position:absolute;left:0;top:0;transform-origin:0 0;display:block}
+.s3-wall{background:linear-gradient(0deg,color-mix(in srgb,var(--ink) 16%,var(--card)),color-mix(in srgb,var(--ink) 7%,var(--card)));opacity:.5;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);pointer-events:none}
+.s3-wall.glass{background:linear-gradient(0deg,color-mix(in srgb,var(--green) 30%,transparent),color-mix(in srgb,var(--green) 8%,transparent));opacity:.45}
+.s3-wall.pillar{background:color-mix(in srgb,var(--ink) 55%,var(--card));opacity:.9}
+.s3-wall.lintel{opacity:.5}
+.s3-wall.sign{background:var(--green);opacity:.95;border:0}
+.nowalls .s3-wall:not(.pillar){opacity:.07}
+.nowalls .s3-mezz{opacity:.12}
+.s3-mezz{position:absolute;inset:0;background:color-mix(in srgb,var(--amber) 55%,var(--card));opacity:.55;pointer-events:none}
+.s3-mezz span,.s3-mark{position:absolute;font-size:22px;font-weight:800;color:var(--ink);white-space:nowrap;pointer-events:none}
+.s3-mark{font-size:20px;opacity:.7;transform:translateZ(2px)}
+.s3-box{cursor:pointer}
+.s3-face{background:var(--fc,#c9d6cf);border:1px solid rgba(0,0,0,.18)}
+.s3-face.l,.s3-face.r{filter:brightness(.82)}
+.s3-face.b{filter:brightness(.7)}
+.s3-top{position:absolute;background:var(--tc,#e3ece7);border:1px solid rgba(0,0,0,.2);display:grid;place-items:center;overflow:visible}
+.s3-label{display:inline-flex;align-items:center;gap:6px;font-size:19px;font-weight:800;color:#14201b;white-space:nowrap;background:rgba(255,255,255,.85);padding:2px 9px;border-radius:9px}
+.s3-label b{background:var(--green);color:#fff;border-radius:8px;padding:0 7px;font-size:16px}
+.k-shelf{--fc:repeating-linear-gradient(0deg,#f4f7f5 0 40px,#b9c8c0 40px 44px);--tc:#f4f7f5}
+.k-shelf .s3-face{background:repeating-linear-gradient(0deg,#f4f7f5 0 40px,#b9c8c0 40px 44px),#f4f7f5}
+.k-gondola .s3-face{background:repeating-linear-gradient(0deg,#fff 0 30px,color-mix(in srgb,var(--green) 50%,#fff) 30px 34px)}
+.k-gondola{--tc:#fff}
+.k-counter{--fc:color-mix(in srgb,var(--green) 70%,#123);--tc:#f6efe2}
+.k-poison{--fc:#c0392b;--tc:#e9b1aa}
+.k-fridge{--fc:#dfe9f2;--tc:#f3f8fc}
+.k-seat{--fc:#8a6a4a;--tc:#b08b66}
+.k-wc{--fc:#fff;--tc:#fff}
+.s3-box.on .s3-top{outline:5px solid var(--green);outline-offset:2px}
+.s3-box.on .s3-face{box-shadow:inset 0 0 0 3px var(--green)}
+.s3-info{min-height:22px}
+/* ===== pro polish for the rest of the pages (v0.22.1) ===== */
+.tabs{border:1px solid var(--line)}
+.tab.on{background:var(--green);color:#fff;box-shadow:0 4px 12px -4px color-mix(in srgb,var(--green) 70%,transparent)}
+.head h1{font-size:clamp(22px,3vw,30px);letter-spacing:-.02em}
+.tbl th{font-size:11.5px;letter-spacing:.04em;padding-bottom:12px}
+.tbl tbody tr{transition:background-color .15s}
+.tbl tbody tr:hover td{background:color-mix(in srgb,var(--green) 6%,transparent)}
+.tbl td:first-child,.tbl th:first-child{padding-inline-start:12px}
+.card.stat{position:relative;overflow:hidden}
+.card.stat::before{content:"";position:absolute;inset-inline:0;top:0;height:3px;background:linear-gradient(90deg,var(--green),color-mix(in srgb,var(--green) 20%,transparent))}
+.bars .b{background:linear-gradient(180deg,var(--green),color-mix(in srgb,var(--green) 45%,transparent));border-radius:6px 6px 2px 2px}
+.empty{border:1.5px dashed var(--line);border-radius:16px}
+.in:focus{border-color:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 18%,transparent);outline:0}
+html[data-scheme=dark] .in{background:color-mix(in srgb,var(--card) 70%,#000)}
+.chip.on{box-shadow:0 4px 12px -4px color-mix(in srgb,var(--green) 70%,transparent)}
+.s3-world{top:56%}
+.s3-stage{perspective:2400px}
+.s3-wall.sign{opacity:.55}
+.s3-stage.show{position:absolute;inset:0;height:auto;min-height:0;background:none;border-radius:0;overflow:visible;pointer-events:none;cursor:default;touch-action:auto;perspective:1800px}
+.s3-world.sway{top:60%;transition:none;transform:translate(-50%,-50%) scale(var(--k)) rotateX(var(--rx)) rotateZ(var(--rz))}
+html[data-motion=on] .s3-world.sway{animation:s3sway 16s ease-in-out infinite alternate}
+@keyframes s3sway{from{transform:translate(-50%,-50%) scale(var(--k)) rotateX(var(--rx)) rotateZ(calc(var(--rz) - 9deg))}to{transform:translate(-50%,-50%) scale(var(--k)) rotateX(var(--rx)) rotateZ(calc(var(--rz) + 14deg))}}
+.show .s3-wall{opacity:.34}
+.show .s3-wall.sign{opacity:.9;background:#fff}
+.show .s3-floor{box-shadow:0 60px 80px -20px rgba(0,0,0,.45)}
+
+/* ===== customer page v0.23: bigger hero in the dashboard style (deep panel, glowing orb, glass cards) ===== */
+.store{background:
+  radial-gradient(700px 480px at 100% 0%,color-mix(in srgb,var(--green) 16%,transparent),transparent 70%),
+  radial-gradient(560px 460px at 0% 60%,color-mix(in srgb,var(--green) 9%,transparent),transparent 70%)}
+.hp{grid-template-columns:.8fr 1.2fr;min-height:640px;padding:44px 44px 0;border-radius:36px;
+  background:radial-gradient(90% 80% at 78% 20%,color-mix(in srgb,var(--green) 80%,#0b1512) 0%,color-mix(in srgb,var(--green) 45%,#0b1512) 45%,#0b1512 100%);
+  box-shadow:0 40px 80px -40px color-mix(in srgb,var(--green) 80%,transparent),inset 0 0 0 1px rgba(255,255,255,.08)}
+.hp-visual{height:660px}
+.hp-orb{position:absolute;inset-inline-end:6%;top:-8%;width:44%;aspect-ratio:1;border-radius:50%;z-index:0;
+  background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--amber,#ffc266) 85%,#fff),color-mix(in srgb,var(--amber,#ffc266) 70%,#a05a00) 60%,rgba(0,0,0,0) 72%);filter:blur(.5px);opacity:.9}
+.hp-shopphoto{position:absolute;inset:6% 4% 0;border-radius:28px 28px 0 0;background-size:cover;background-position:center;z-index:1;filter:saturate(.95);box-shadow:0 30px 60px -20px rgba(0,0,0,.5)}
+.hp .s3-stage.show{z-index:1}
+.hp-person{height:90%;z-index:2;filter:drop-shadow(0 24px 34px rgba(0,0,0,.45))}
+.hp-tag,.hp-feature{background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.6)}
+.hp-tag{bottom:52%;inset-inline-end:2%}
+.hp-feature{bottom:64px;inset-inline-start:2%}
+.hp-title{font-size:clamp(36px,5vw,64px)}
+.hp-mark{color:rgba(255,255,255,.05)}
+.si-strip,.sa-card,.sc-card,.store .shop-card,.store .askbox{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.si-strip{border-radius:24px}
+@media (max-width:860px){
+  .hp{grid-template-columns:1fr;padding:28px 20px 0;min-height:0;border-radius:28px}
+  .hp-visual{height:500px}
+  .hp-person{height:92%}
+  .hp-orb{width:70%;top:-4%;inset-inline-end:-10%}
+  .hp-tag{bottom:56%;inset-inline-end:0}
+  .hp-feature{bottom:34px}
+}
+.k-laptop{--fc:#2b3440;--tc:#3a4654}
+.k-till{--fc:#39424d;--tc:#566170}
+.s3-screen{opacity:1!important;border:2px solid #222;background:linear-gradient(160deg,#0c1411 0 30%,var(--green) 30% 55%,#14201b 55%)}
+.s3-person{opacity:1!important;background:none!important;border:0!important}
+.s3-person b{position:absolute;inset:0;background:center bottom/contain no-repeat;transform:scaleY(-1)}
+.nowalls .s3-screen,.nowalls .s3-person{opacity:1!important}
+/* the assistant page is a real chat screen: messages scroll in their own box, the input stays at the bottom
+   (Basel: on the phone, scrolling up left the chat in half the screen) */
+.chat-page{height:calc(var(--vvh,100dvh) - 215px);min-height:320px}
+.chat-page .chat{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 8px}
+.chat-page .chat-input{flex:none;padding:12px}
+@media (max-width:860px){.chat-page{height:calc(var(--vvh,100dvh) - 262px)}body.kb .chat-page{height:calc(var(--vvh,100dvh) - 190px)}}
+@media (max-width:860px){.chat-page{height:calc(var(--vvh,100dvh) - 240px)}}
+@media (max-width:600px){.head>.row{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px;scrollbar-width:none}.head>.row>*{flex:none}}
+.store{background:
+  radial-gradient(700px 480px at 100% 0%,color-mix(in srgb,var(--green) 16%,transparent),transparent 70%),
+  radial-gradient(560px 460px at 0% 60%,color-mix(in srgb,var(--green) 9%,transparent),transparent 70%),var(--bg)}

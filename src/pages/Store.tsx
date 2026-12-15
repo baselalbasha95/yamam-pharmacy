@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flyToCart } from '../fx';
+import Shop3D from '../components/Shop3D';
 import type { StoreInfo } from '../settings';
 import { canPrompt, isInstalled, isIOS, onInstallChange, promptInstall } from '../install';
 import { fingerprint, newSecret, openReply, sealFor, type WebOrder } from '../orderCrypto';
@@ -374,7 +375,6 @@ function RxSheet({ open, onClose, L, wa, name, orderKey }: { open: boolean; onCl
 // The page's front: a deep panel with the pharmacist standing in front of the pharmacy shelves (Basel: "like the examples":
 // MediHeal / AC Pharmacy on Dribbble). Her photo is cut out once (public/owner-cut.webp, made with rembg); a photo set in
 // Settings is shown in an arch instead. The shelves behind her are drawn (no photo of the inside yet), or the shop photo, blurred.
-const SHELF = ['a', 'b', 'c', 'a', 'c', 'b', 'b', 'a', 'c', 'a', 'b', 'c'];
 const CUBES: [number, number, number][] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const lit = (c: number, f: number) => (c * 7 + f * 3) % 5 === 0 || (c === 3 && f === 0) || (c === 1 && f === 2);
 const ownerCut = (card: StoreCard) => card.ownerCut || (card.ownerPhoto && card.ownerPhoto !== './owner.jpg' ? '' : './owner-cut.webp');
@@ -401,23 +401,10 @@ function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { ca
         {inStock > 0 && <div className="hp-proof"><b className="num">+{inStock}</b><span>{L('دوا ومنتج متوفّر هلق', 'medicines and products in stock now')}</span></div>}
       </div>
       <div className="hp-visual" role="img" aria-label={(card.ownerName || card.name) + ' · ' + card.name}>
-        {/* Basel: keep the 3D pharmacy and the 3D cross, with her standing in front of the shop */}
+        {/* Basel: the real shop in 3D (from the AutoCAD plan) behind her, bigger, plus the 3D cross */}
+        <div className="hp-orb" aria-hidden="true" />
+        {card.shopPhoto ? <div className="hp-shopphoto" style={{ backgroundImage: `url("${card.shopPhoto}")` }} /> : <Shop3D L={L} showcase />}
         <div className="hp-scene" aria-hidden="true">
-          <div className="scene-world">
-            <div className="bld">
-              <div className={'bld-front' + (card.shopPhoto ? ' photo' : '')} style={card.shopPhoto ? { backgroundImage: `url("${card.shopPhoto}")` } : undefined}>
-                {!card.shopPhoto && <>
-                  <div className="bld-sign"><i className="bld-plus" /><b>{card.name}</b><i className="bld-plus" /></div>
-                  <div className="bld-openings">
-                    {[0, 1].map((bay) => <div key={bay} className="bld-bay"><div className="bld-shutter" /><div className="bld-window">{SHELF.map((_, i) => <i key={i} className={'med ' + SHELF[(i + bay * 5) % SHELF.length]} />)}</div></div>)}
-                  </div>
-                  <div className="bld-step" />
-                </>}
-              </div>
-              <div className="bld-side" />
-              <div className="bld-roof" />
-            </div>
-          </div>
           <div className="cross-spot">
             <div className="cross3d">
               {CUBES.map(([x, y, z], ci) => (

@@ -45,7 +45,7 @@ const SPOTS: Record<LayoutName, Spot> = {
   front: { K: [56, 150], L: [92, 174], T: [182, 166], S: [376, 26], face: [0, 1], door: 'big' },
   window: { K: [56, 88], L: [180, 100], T: [90, 96], S: [60, 396], face: [0, -1], door: 'small' },
 };
-let current: LayoutName = 'back';
+let current: LayoutName = 'window';
 /** Moves the counter (and what is on it, and the bench) in the shared layout; the scene then rebuilds the furniture. */
 export function setLayout(name: LayoutName) {
   current = SPOTS[name] ? name : 'back'; const sp = SPOTS[current], put = (list: Item[], id: string, [x, y]: [number, number]) => { const it = list.find((f) => f.id === id); if (it) { it.x = x; it.y = y; } };
@@ -54,3 +54,5 @@ export function setLayout(name: LayoutName) {
 /** Which way the counter faces ([x, z] of its front) and which front has the door, in the current layout. */
 export const counterFace = (): [number, number] => SPOTS[current].face;
 export const doorSide = (): 'big' | 'small' => SPOTS[current].door;
+// Basel confirmed (2026-12-15): people enter through the SMALL front, the big one is a display window, the counter stands behind it.
+setLayout('window');

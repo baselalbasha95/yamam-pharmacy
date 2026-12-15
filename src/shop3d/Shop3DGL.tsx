@@ -23,12 +23,12 @@ const SHELF_OPTS: [string, string, string][] = [
   ['s1', '1 · درج ورفوف مفتوحة', '1 · Drawers and open shelves'], ['s9', '8 · أبيض لمّيع برفوف قزاز', '8 · Glossy white, glass shelves'], ['s2', '2 · قناطر ورفوف قزاز', '2 · Arches'], ['s3', '3 · أدراج سحّابة', '3 · Pull-out drawers'],
   ['s5', '4 · أبيض مضوّي', '4 · Bright white'], ['s6', '5 · كلاسيك أخضر', '5 · Classic green'], ['s8', '7 · حيط مضلّع ورفوف', '7 · Slat wall'],
 ];
-const LAYOUT_OPTS: [string, string, string][] = [['back', 'ورا، مقابيل الواجهة الكبيرة', 'At the back, facing the big front'], ['window', 'عند الواجهة الكبيرة (متل رندر المصمّم)، والباب بالواجهة الصغيرة', 'At the big window (as the designer render), door in the small front'], ['front', 'قريبة من الواجهة، قدّام الباب', 'Near the front, facing the door']];
+const LAYOUT_OPTS: [string, string, string][] = [['window', 'ورا الواجهة الكبيرة، والدخول من الصغيرة', 'Behind the big window, entrance in the small front'], ['back', 'ورا بالمحل، والباب بالواجهة الكبيرة', 'At the back, door in the big front'], ['front', 'قدّام الباب، والباب بالواجهة الكبيرة', 'Facing the door, door in the big front']];
 const WOOD_OPTS: [string, string, string][] = [['light', 'سنديان فاتح (العينة)', 'Light oak (the sample)'], ['beige', 'بيج فاتح', 'Pale beige'], ['honey', 'عسلي', 'Honey'], ['cherry', 'كرزي', 'Cherry'], ['walnut', 'جوز', 'Walnut'], ['wenge', 'وينجي غامق', 'Dark wenge'], ['grey', 'رمادي', 'Grey'], ['black', 'أسود', 'Black']];
 const WALL_OPTS: [string, string, string][] = [['wood', 'خشب (نفس لون الخشب)', 'Wood (same tone)'], ['white', 'أبيض', 'White'], ['cream', 'كريمي', 'Cream'], ['sand', 'رملي', 'Sand'], ['grey', 'رمادي فاتح', 'Light grey'], ['sage', 'أخضر فاتح', 'Sage'], ['sky', 'أزرق فاتح', 'Pale blue'], ['rose', 'وردي فاتح', 'Pale rose'], ['charcoal', 'فحمي', 'Charcoal']];
 const ACCENT_OPTS: [string, string, string][] = [['theme', 'لون التطبيق', 'The app colour'], ['green', 'أخضر', 'Green'], ['teal', 'تركواز', 'Teal'], ['sky', 'أزرق', 'Blue'], ['navy', 'كحلي', 'Navy'], ['burgundy', 'خمري', 'Burgundy'], ['plum', 'بنفسجي', 'Plum'], ['gold', 'دهبي', 'Gold'], ['orange', 'برتقالي', 'Orange'], ['charcoal', 'فحمي', 'Charcoal']];
 const LIGHT_OPTS: [string, string, string][] = [['day', 'نهار', 'Day'], ['bright', 'أبيض قوي', 'Bright white'], ['cool', 'أبيض بارد', 'Cool white'], ['showroom', 'سبوتات معرض', 'Showroom spots'], ['warm', 'مسا دافي', 'Warm evening'], ['sunset', 'غروب', 'Sunset'], ['night', 'ليل (الإضاءة المخفية)', 'Night (hidden lights)'], ['neon', 'ليل نيون', 'Neon night']];
-const loadStyle = (): ShopStyle => { try { return { ...DEFAULT_STYLE, ...JSON.parse(localStorage.getItem('shop3dStyle') || '{}') }; } catch { return { ...DEFAULT_STYLE }; } };
+const loadStyle = (): ShopStyle => { try { return { ...DEFAULT_STYLE, ...JSON.parse(localStorage.getItem('shop3dStyle2') || '{}') }; } catch { return { ...DEFAULT_STYLE }; } };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
 const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 7 4.5z', PAUSE = 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z', STOP = 'M6 6h12v12H6z';
@@ -42,7 +42,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   const [tour, setTour] = useState({ playing: false, paused: false }); const [stage, setStage] = useState(-1);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [style, setStyle] = useState<ShopStyle>(() => (showcase ? { ...DEFAULT_STYLE } : loadStyle()));
-  const look = (k: keyof ShopStyle, v: string) => { const n = { ...style, [k]: v } as ShopStyle; setStyle(n); scene.current?.setStyle(n); try { localStorage.setItem('shop3dStyle', JSON.stringify(n)); } catch { /* private mode */ } };
+  const look = (k: keyof ShopStyle, v: string) => { const n = { ...style, [k]: v } as ShopStyle; setStyle(n); scene.current?.setStyle(n); try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); } catch { /* private mode */ } };
   const cb = useRef({ onPick, onFail, onReady }); cb.current = { onPick, onFail, onReady };
   const texts = {
     name: name || L('صيدلية يمام الباشا', 'Yamam Al-Basha Pharmacy'), A: L('مسكّنات  ·  فيتامينات  ·  أطفال', 'Pain relief  ·  Vitamins  ·  Children'),

@@ -22,7 +22,7 @@ export interface SceneOpts {
 
 /** What the page lets the user change (the numbers of the counters and shelves are those of the carpenter's pictures). */
 export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string }
-export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'back', wood: 'light', wall: 'wood', accent: 'theme', light: 'day' };
+export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'window', wood: 'light', wall: 'wood', accent: 'theme', light: 'day' };
 /** wood tone = [furniture tint, wall tint], multiplied with the oak sample */
 const WOODS: Record<string, [number, number]> = {
   light: [0xffffff, 0xf3e9dc], beige: [0xf3e6d2, 0xf1e6d6], honey: [0xf2c98f, 0xeccf9f], cherry: [0xc98566, 0xd9a388], walnut: [0x9c6c49, 0xb48d69], wenge: [0x5c463c, 0x7a6558], grey: [0xc4c2be, 0xd6d4cf], black: [0x4a4744, 0x6a6764],

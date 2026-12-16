@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16g', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['ترتيب «قدّام الباب» تعدّل', 'The "in front of the door" arrangement changed'], b: ['بخيار مكان الطاولة «قدّام الباب»: الطاولة صارت أطول، ورفوف الحيط اليسار رجعت لورا فصارت كلها ورا خط الطاولة. (من ملاحظة انبعتت من صفحة المحل.)', 'In the counter place "in front of the door": the counter is longer, and the left-wall shelves moved back so they all stand behind the counter line. (From a note sent from the shop page.)'] },
+  ] },
   { id: '2026-12-16f', steps: [
     { route: 'shop', sel: '[data-tour="shop3d-note"]', t: ['ملاحظة أو تعديل عالتصميم', 'Note or change to the design'], b: ['زر جديد بصفحة المحل 3D، وبالصفحة العامة كمان (بلا حساب): اكتبي شو بدك نغيّر (أو احكيه بالمايك) وارفقي أكتر من صورة أو فيديو. صورة المنظر والشكل اللي مختارتيه بينبعتوا لحالهن، وحالة الملاحظة والرد بيطلعوا بنفس النافذة.', 'A new button on the 3D shop page, and on the public page too (no account): write what to change (or say it with the microphone) and attach several pictures or videos. The current view and the look you chose go along, and the state and reply show in the same window.'] },
     { route: 'shop', sel: '[data-tour="shop3d-note"]', t: ['الملاحظات بتنقرا أربع مرات باليوم', 'Notes are read four times a day'], b: ['صارت أربع مرات بدل مرتين: حوالي تسعة الصبح، وحدة الضهر، خمسة العصر، وعشرة بالليل (بتوقيت سوريا). هاد لكل ملاحظات التطبيق، مش بس المحل.', 'Now four times instead of two: about 9 am, 1 pm, 5 pm and 10 pm (Syria time). This is for all notes in the app, not only the shop.'] },

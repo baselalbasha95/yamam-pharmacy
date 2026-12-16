@@ -48,7 +48,7 @@ const BASE: Record<string, Box> = {
 };
 const SPOTS: Record<LayoutName, Spot> = {
   back: { face: [0, 1], door: 'big', leg: 0, put: {} },
-  front: { face: [0, 1], door: 'big', leg: 0, put: { K: { x: 56, y: 150 }, L: { x: 92, y: 174 }, T: { x: 182, y: 166 } } },
+  front: { face: [0, 1], door: 'big', leg: 0, put: { K: { x: 56, y: 150, w: 240 }, L: { x: 92, y: 174 }, T: { x: 196, y: 166 }, A: { y: 215, d: 225 } } }, // wider counter, and the left-wall shelves start behind it (design note #12)
   // Measured off the designer's two renders against the 300 cm big front and the 480 cm depth: the counter runs about 220 cm from the
   // left shelves to 30 cm before the pillar, 150 cm behind the glass, 60 deep; at the pillar end a return leg comes about 80 cm
   // towards the glass with a rounded corner (about 70 cm stay free between it and the glass: her way out).

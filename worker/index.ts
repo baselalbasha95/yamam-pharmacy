@@ -1,5 +1,7 @@
 // Cloudflare Worker in front of the static site. Only /api/* reaches this code; everything else is served from ./dist.
 // /api/feedback        POST  a tester's note → GitHub issue (text and screenshot ENCRYPTED, because the repo is public)
+// /api/feedback/media  PUT   ?note=<id>&i=<n>  one picture or video of a note, ENCRYPTED IN THE BROWSER with a random key that travels inside
+//                            the note's own encrypted block; the body (base64 text) is streamed to feedback/<id>-<n>.bin, never read here.
 // /api/feedback/status GET   ?n=1,2  → state of those issues + the developer's reply, so the app can say "done, refresh"
 // /api/feedback/list   GET   all notes of the site, decrypted (x-sync-key must be the site's key); "deleted" ones left out
 // /api/feedback/close  POST  {n} a note deleted in the app → its issue is closed with the label "deleted" (site key only)
@@ -54,11 +56,39 @@ async function ensureAssetsBranch(env: Env) {
 
 const KIND: Record<string, string> = { problem: 'مشكلة', idea: 'اقتراح', question: 'مش واضح', note: 'ملاحظة' };
 
+/** Notes come from an open page (no login), so the whole site shares a small hourly budget. */
+const allow = (env: Env, name: string, max: number) => env.SYNC.get(env.SYNC.idFromName('site')).allow(name, max, 3600_000);
+
+/** One picture or video of a note. The browser encrypted it (AES-GCM, random key) and sends base64 text, which is streamed into the GitHub request. */
+async function putNoteMedia(req: Request, url: URL, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
+  if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
+  const id = url.searchParams.get('note') || ''; const i = Number(url.searchParams.get('i'));
+  if (!/^[\w-]{4,40}$/.test(id) || !(i >= 0 && i < 12)) return json({ error: 'bad file' }, 400);
+  const len = Number(req.headers.get('content-length') || 0);
+  if (!req.body || !len || len > 36_000_000) return json({ error: 'too big' }, 413);
+  if (!(await allow(env, 'fbmedia', 60))) return json({ error: 'too many' }, 429);
+  await ensureAssetsBranch(env);
+  const path = `feedback/${id}-${i}.bin`;
+  if (await assetSha(env, path)) return json({ error: 'exists' }, 409); // a file of a note is written once
+  const pre = new TextEncoder().encode('{"message":"feedback file [skip ci]","branch":"feedback-assets","content":"');
+  const post = new TextEncoder().encode('"}');
+  const { readable, writable } = new FixedLengthStream(pre.length + len + post.length);
+  (async () => { const w = writable.getWriter(); await w.write(pre); w.releaseLock(); await req.body!.pipeTo(writable, { preventClose: true }); const w2 = writable.getWriter(); await w2.write(post); await w2.close(); })();
+  const r = await gh(env, `/contents/${path}`, { method: 'PUT', body: readable });
+  return r.ok ? json({ ok: true, path }) : json({ error: 'store ' + r.status }, 502);
+}
+
 async function createNote(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.FEEDBACK_KEY || !env.REPO) return json({ error: 'not configured' }, 503);
   if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
-  const f = await req.json() as { id: string; page: string; kind: string; text: string; image?: string; user?: string; role?: string; device?: string; build?: string };
+  const f = await req.json() as { id: string; page: string; kind: string; text: string; image?: string; user?: string; role?: string; device?: string; build?: string; src?: string; style?: string; media?: { i: number; type: string; key: string; name?: string }[] };
   if (!f?.id || !/^[\w-]{4,40}$/.test(f.id) || (f.text || '').length > 6000 || (f.image || '').length > 1_500_000) return json({ error: 'bad note' }, 400);
+  const media = (Array.isArray(f.media) ? f.media : []).slice(0, 12).filter((m) => m.i >= 0 && m.i < 12 && /^(image|video)\/[\w.+-]{1,40}$/.test(m.type || '') && /^[\w+/=-]{40,64}$/.test(m.key || ''))
+    .map((m) => ({ path: `feedback/${f.id}-${Number(m.i)}.bin`, type: m.type, key: m.key, name: String(m.name || '').slice(0, 80) }));
+  if ((f.style || '').length > 600 || (f.user || '').length > 80) return json({ error: 'bad note' }, 400);
+  if (!(await allow(env, 'fbnote', 40))) return json({ error: 'too many' }, 429);
+  const pub = f.src === 'public';
   let imagePath = '';
   if (f.image?.startsWith('data:image/')) {
     await ensureAssetsBranch(env);
@@ -66,7 +96,7 @@ async function createNote(req: Request, env: Env) {
     const enc = await encrypt(env, unb64(f.image.split(',')[1]));
     await gh(env, `/contents/${imagePath}`, { method: 'PUT', body: JSON.stringify({ message: `feedback image ${f.id} [skip ci]`, content: btoa(enc), branch: 'feedback-assets' }) });
   }
-  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ text: f.text, user: f.user, role: f.role, device: f.device, imagePath })));
+  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ text: f.text, user: f.user, role: pub ? 'public page (name not verified)' : f.role, device: f.device, imagePath, media, style: f.style || undefined, src: pub ? 'public' : undefined })));
   const body = [
     `**${KIND[f.kind] || f.kind}** · الصفحة: \`${f.page}\` · النسخة: \`${f.build || '?'}\``,
     '',
@@ -77,7 +107,7 @@ async function createNote(req: Request, env: Env) {
     '```',
     `<!-- fb:${f.id} -->`,
   ].join('\n');
-  const r = await gh(env, '/issues', { method: 'POST', body: JSON.stringify({ title: `ملاحظة تجربة: ${KIND[f.kind] || f.kind} · ${f.page}`, body, labels: ['feedback'] }) });
+  const r = await gh(env, '/issues', { method: 'POST', body: JSON.stringify({ title: `ملاحظة تجربة: ${KIND[f.kind] || f.kind} · ${f.page}`, body, labels: pub ? ['feedback', 'public'] : ['feedback'] }) });
   const issue = await r.json() as { number: number };
   return json({ issue: issue.number });
 }
@@ -357,6 +387,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
+      if (url.pathname === '/api/feedback/media' && req.method === 'PUT') return await putNoteMedia(req, url, env);
       if (url.pathname === '/api/feedback/status' && req.method === 'GET') return await status(url, env);
       if (url.pathname === '/api/feedback/list' && req.method === 'GET') return await listNotes(req, env);
       if (url.pathname === '/api/feedback/close' && req.method === 'POST') return await closeNote(req, env);

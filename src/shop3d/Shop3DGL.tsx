@@ -64,9 +64,10 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
       });
     } catch { cb.current.onFail(); return; }
     if (/[?&]gl=force/.test(location.search)) (window as unknown as { __shop3d?: ShopScene }).__shop3d = s; // test hook (scripts drive the tour frame by frame)
+    const w = window as unknown as { __shopShot?: () => string | undefined }; w.__shopShot = () => s.snapshot(); // the note window attaches the current view
     // the theme (brand colour) can change while the page is open
     const mo = new MutationObserver(() => s.setGreen(green())); mo.observe(document.documentElement, { attributes: true }); if (h.closest('.store')) mo.observe(h.closest('.store')!, { attributes: true, attributeFilter: ['class'] });
-    return () => { mo.disconnect(); s.dispose(); scene.current = null; };
+    return () => { mo.disconnect(); delete w.__shopShot; s.dispose(); scene.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { scene.current?.setTexts(texts); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [textKey]);

@@ -81,6 +81,8 @@ export class SyncDB extends DurableObject {
   }
   /** Is this the site's sync key? (files and other per-pharmacy storage) */
   async isKey(key: string) { const k = this.meta('siteKey'); return !!k && k === key; }
+  /** A small budget for things an open page may do (notes and their files): at most `max` in `ms`. */
+  async allow(name: string, max: number, ms: number) { const now = Date.now(); const t = (JSON.parse(this.meta('rate:' + name) || '[]') as number[]).filter((x) => now - x < ms); if (t.length >= max) return false; this.setMeta('rate:' + name, JSON.stringify([...t, now])); return true; }
   async release(key: string) { if (this.meta('siteKey') === key) { this.setMeta('siteKey', null); return true; } return false; }
   /** A new device signs in with a user and PIN; the sync key is given only if the PIN is right. 5 wrong tries lock that user
    *  for 15 minutes, 30 wrong tries in an hour lock everyone (the site is public, PINs are short). */

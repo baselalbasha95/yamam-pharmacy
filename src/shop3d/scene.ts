@@ -486,6 +486,17 @@ export class ShopScene {
     if (this.ready && this.o.showcase) { const v = this.viewPose('3d'); this.setPose(v.p, v.t); }
     this.invalidate();
   }
+  /** A picture of the view as it is now (for a note about the design). The canvas is see-through, so it is laid on the page colour. */
+  snapshot(max = 1280): string | undefined {
+    if (!this.ready) return undefined;
+    try {
+      this.renderer.render(this.scene, this.cam);
+      const src = this.renderer.domElement; const k = Math.min(1, max / Math.max(src.width, src.height));
+      const c = document.createElement('canvas'); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+      const g = c.getContext('2d')!; g.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.82);
+    } catch { return undefined; }
+  }
   private invalidate = () => { this.dirty = true; if (!this.raf && this.alive) this.raf = requestAnimationFrame(this.loop); };
   private loop = (now: number) => {
     this.raf = 0; if (!this.alive || !this.ready) return;

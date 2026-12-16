@@ -433,7 +433,6 @@ export class ShopScene {
       { p: V(2.9, 1.52, -1.2), t: V(0.3, 1.3, -1.0), dur: 2.8, stage: 3 },                              // round the counter's end: shelves A behind her
       { p: V(3.0, 1.55, -2.7), t: V(0.5, 1.25, -2.2), dur: 3.2, stage: 3 },
       { p: V(4.0, 1.5, -1.6), t: V(5.0, 1.3, -1.6), dur: 2.8, stage: 4 },                               // shelves C
-      { p: V(4.3, 1.55, -2.3), t: V(3.7, 0.9, -3.5), dur: 3.0, stage: 4 },                              // the offers stand
       { p: V(2.6, 1.6, -2.9), t: V(1.4, 1.25, -4.4), dur: 2.8, stage: 5 },                              // shelves B at the back
       { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },
     ] : [

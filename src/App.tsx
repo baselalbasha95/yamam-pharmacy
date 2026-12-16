@@ -61,6 +61,7 @@ export default function App() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { startFeedbackSync(); startOrderSync(() => sRef.current); startStorePublish(() => sRef.current); void autoCloud(); setTimeout(() => void retryUploads(), 20000); startAutoUpdate(); addEventListener('online', () => void retryUploads()); }, []);
   const [upd, setUpd] = useState(updateReady()); useEffect(() => onUpdate(() => setUpd(true)), []);
+  const [asks, setAsks] = useState(0); useEffect(() => { void import('./shopAsk').then((m) => m.waitingAsks()).then(setAsks); }, []); // a reviewer's question under one of her design notes
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone && f.status !== 'deleted').toArray(), []) || [];
   useEffect(() => {
     (async () => {
@@ -140,6 +141,7 @@ export default function App() {
               <span className="topbar-user" title={user.name}>{user.name.trim().charAt(0)}</span>
             </div>
           </header>
+          {asks > 0 && route !== 'shop' && <div className="alert a done-banner" data-tour="ask-bar"><span>{L('في سؤال عن ملاحظتك عالمحل 3D ناطر جوابك حتى نكمّل التعديل.', 'A question about your 3D-shop note is waiting for your answer.')}</span><button className="btn sm pri" onClick={() => { setAsks(0); go('shop'); }}>{L('شوفي وردّي', 'See and answer')}</button></div>}
           {upd && <div className="alert g done-banner" data-tour="update-bar"><span>{L('في نسخة جديدة من التطبيق. رح تتحدّث لحالها أول ما تخلصي اللي بإيدك.', 'A new version is ready. It updates by itself as soon as you finish what you are doing.')}</span><button className="btn sm pri" onClick={updateNow}>{L('حدّث هلق', 'Update now')}</button></div>}
           {doneNotes.length > 0 && <div className="alert g done-banner"><span>{doneNotes[0].reply ? doneNotes[0].reply.split('\n')[0].slice(0, 160) : (doneNotes.length === 1 ? L('انعمل التعديل اللي طلبتيه. حدّثي الصفحة لتشوفيه.', 'Your requested change is done. Refresh to see it.') : L('انعملت تعديلات طلبتيها. حدّثي الصفحة لتشوفيها.', 'Changes you asked for are done. Refresh to see them.'))}{doneNotes.length > 1 && doneNotes[0].reply ? ` (+${doneNotes.length - 1})` : ''}</span><span className="row" style={{ gap: 6 }}><button className="btn sm pri" onClick={async () => { for (const f of doneNotes) await db.feedback.update(f.id, { seenDone: true }); location.reload(); }}>{L('حدّث', 'Refresh')}</button><button className="btn sm ghost" onClick={async () => { for (const f of doneNotes) await db.feedback.update(f.id, { seenDone: true }); }}>{L('تمام', 'OK')}</button></span></div>}
           <div className="wrap">{helpTabs}<Page key={route + (param || '') + user.id} /></div></main>

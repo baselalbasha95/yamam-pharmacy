@@ -72,10 +72,14 @@ export default function ShopNotes({ L, who, src, siteKey }: { L: Lf; who?: { nam
     return () => { on = false; clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, []);
 
+  const asks = mine.filter((m) => m.state === 'ask').length; const [hideAsk, setHideAsk] = useState(false);
   return <>
+    {asks > 0 && !open && !hideAsk && createPortal(<div className="sn-ask" role="status" data-tour="shop3d-ask">
+      <span>{asks > 1 ? L('في أسئلة عن ملاحظاتك ناطرة جوابك حتى نكمّل التعديل.', 'There are questions about your notes waiting for your answer.') : L('في سؤال عن ملاحظتك ناطر جوابك حتى نكمّل التعديل.', 'A question about your note is waiting for your answer.')}</span>
+      <button className="btn sm pri" onClick={() => setOpen(true)}>{L('شوفي وردّي', 'See and answer')}</button><button className="btn ghost sm" onClick={() => setHideAsk(true)} aria-label={L('إغلاق', 'Close')}>✕</button></div>, document.body)}
     <button className="btn" data-tour="shop3d-note" onClick={() => setOpen(true)}>
       <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg>
-      {L('ملاحظة أو تعديل', 'Note or change')}{fresh > 0 && <span className="pill g num">{fresh}</span>}
+      {L('ملاحظة أو تعديل', 'Note or change')}{fresh > 0 && <span className="pill g num">{fresh}</span>}{asks > 0 && <span className="pill a">{L('سؤال', 'Question')}</span>}
     </button>
     {open && <NoteWindow L={L} who={who} src={src} siteKey={siteKey} mine={mine} setMine={(l) => { save(l); setMine(l); }} onClose={() => setOpen(false)} />}
   </>;

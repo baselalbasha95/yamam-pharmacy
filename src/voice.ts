@@ -14,7 +14,7 @@ export const voiceSupported = (ai: AppSettings['ai']) => hasBrowserSTT() || (can
 export interface Listening { done: Promise<string>; stop: () => void }
 
 /** Listen for one utterance. Resolves with the final text ('' if nothing was said). */
-/** `long`: dictation (notes, chat box): keeps listening through short pauses and stops after ~4 s of silence or when tapped.
+/** `long`: dictation (notes, chat box): one open session that keeps listening until she taps the microphone again or sends (v0.29.2).
  *  `pauseMs` (voice call): keeps listening until she has been quiet that long after speaking (waits up to 8 s for her to start).
  *  Neither: stops at the end of one sentence. */
 export function listen(opts: { lang: string; ai: AppSettings['ai']; onInterim?: (t: string) => void; onLevel?: (v: number) => void; maxMs?: number; long?: boolean; pauseMs?: number }): Listening {
@@ -23,11 +23,12 @@ export function listen(opts: { lang: string; ai: AppSettings['ai']; onInterim?: 
   return { done: Promise.reject(new Error('Voice input is not supported on this browser')), stop: () => {} };
 }
 
-function listenBrowser({ lang, onInterim, long, pauseMs, maxMs = 180000 }: { lang: string; onInterim?: (t: string) => void; long?: boolean; pauseMs?: number; maxMs?: number }): Listening {
-  const SILENCE = pauseMs || 4000; // how long a pause may be before we stop
+function listenBrowser({ lang, onInterim, long, pauseMs, maxMs = long ? 15 * 60000 : 180000 }: { lang: string; onInterim?: (t: string) => void; long?: boolean; pauseMs?: number; maxMs?: number }): Listening {
+  // Dictation (`long`) never stops for silence (Basel, note #19: the microphone kept cutting out): only her tap, sending, or 15 minutes.
+  const SILENCE = pauseMs || (long ? maxMs : 4000); // how long a pause may be before we stop
   const WAIT = pauseMs ? 8000 : SILENCE; // before she starts talking
   const cont = !!long || !!pauseMs;
-  let final = '', interim = '', user = false, spoke = false, last = Date.now(); const start = Date.now();
+  let prev = '', final = '', interim = '', user = false, spoke = false, last = Date.now(); const start = Date.now();
   const quietFor = () => (spoke ? Date.now() - last : Date.now() - start);
   const limit = () => (spoke ? SILENCE : WAIT);
   let rec: any; let timer = 0;
@@ -39,13 +40,16 @@ function listenBrowser({ lang, onInterim, long, pauseMs, maxMs = 180000 }: { lan
       rec.lang = speechLang(lang); rec.interimResults = true; rec.continuous = cont; rec.maxAlternatives = 1;
       rec.onresult = (e: any) => {
         interim = ''; last = Date.now(); spoke = true;
-        for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += (final ? ' ' : '') + t.trim(); else interim += t; }
+        // this session's words are rebuilt from all its results: some Android browsers repeat the previous final inside each new one
+        const fin: string[] = [];
+        for (let i = 0; i < e.results.length; i++) { const t = String(e.results[i][0].transcript).trim(); if (!t) continue; if (!e.results[i].isFinal) { interim += ' ' + t; continue; } if (fin.length && t.startsWith(fin[fin.length - 1])) fin[fin.length - 1] = t; else fin.push(t); }
+        final = (prev + ' ' + fin.join(' ')).trim();
         onInterim?.(text());
       };
       rec.onerror = (e: any) => { if (e.error === 'no-speech' || e.error === 'aborted') return; clearInterval(timer); reject(new Error(e.error === 'not-allowed' ? 'Microphone permission denied' : 'Speech recognition error: ' + e.error)); };
       rec.onend = () => {
         // phones end the session at every pause even in continuous mode: start again unless she stopped or stayed quiet long enough
-        if (cont && !user && quietFor() < limit() && Date.now() - start < maxMs) { if (interim) { final += (final ? ' ' : '') + interim.trim(); interim = ''; } try { begin(); return; } catch { /* fall through */ } }
+        if (cont && !user && quietFor() < limit() && Date.now() - start < maxMs) { if (interim) { final += (final ? ' ' : '') + interim.trim(); interim = ''; } prev = final; try { begin(); return; } catch { /* fall through */ } }
         finish();
       };
       try { rec.start(); } catch { /* already started */ }

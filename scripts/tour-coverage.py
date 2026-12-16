@@ -5,7 +5,7 @@ import re, pathlib, sys
 src = pathlib.Path(__file__).resolve().parent.parent / 'src'
 # explained elsewhere: inside windows (each has a "?" help button) or before sign-in
 MODAL = {'cloud-login': 'sign-in screen (help: login)', 'pur-all': 'purchase window (help: suppliers.exchange)', 'pur-exchange': 'purchase window', 'pur-return': 'purchase window',
-         'item-recall': 'item window (help: items.recall)', 'supplier-abroad': 'supplier window (help: suppliers.find)', 'more-groups': 'phone More window (help: menu)', 'doc-link': 'file chips in windows and lists (help: docs)', 'update-bar': 'shows only when an update is waiting (help: update)'}
+         'item-recall': 'item window (help: items.recall)', 'supplier-abroad': 'supplier window (help: suppliers.find)', 'ask-bar': 'bar shown only while a question waits (help: shop)', 'shop3d-ask': 'bar shown only while a question waits (help: shop)', 'more-groups': 'phone More window (help: menu)', 'doc-link': 'file chips in windows and lists (help: docs)', 'update-bar': 'shows only when an update is waiting (help: update)'}
 ids = {}
 for f in src.rglob('*.tsx'):
     for m in re.finditer(r'data-tour="([\w-]+)"', f.read_text()):

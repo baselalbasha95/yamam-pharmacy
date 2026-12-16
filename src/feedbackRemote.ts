@@ -34,7 +34,7 @@ export async function sendNote(f: Feedback, who: { name?: string; role?: string 
 }
 
 /** The site's sync key: only the site's own devices may list or close notes. */
-async function siteKey() {
+export async function siteKey() {
   const c = await getConfig();
   return c.url && c.url === cloudUrl() && c.key.length >= 16 ? c.key : '';
 }

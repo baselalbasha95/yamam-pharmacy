@@ -59,6 +59,23 @@ const KIND: Record<string, string> = { problem: 'مشكلة', idea: 'اقترا�
 /** Notes come from an open page (no login), so the whole site shares a small hourly budget. */
 const allow = (env: Env, name: string, max: number) => env.SYNC.get(env.SYNC.idFromName('site')).allow(name, max, 3600_000);
 
+// Who may send design notes from the open /shop page: a short list of first names Basel gave (Arabic or Latin spelling). The repository is
+// public, so the names are not written here: these are HMAC-SHA256(FEEDBACK_KEY, 'name:' + normalised name), first 16 hex. Not a password
+// (anyone who knows a name can type it), only a filter against strangers. The pharmacy's own devices pass with their sync key instead.
+const NOTE_NAMES = new Set(["007864a57fbd6e0e", "057e53baa0a3f100", "0e69b5f17cac0518", "15155c7afda5c333", "199d69798168e04a", "226d1451daecae2c", "2599389abfa23f32", "28d4c87a66296217", "2a24a98973c78e6c", "2b7c069d18e38957", "2d1122bffe8737a4", "31c4c3c8ba45cece", "3501739a6d6b6d16", "3728b7bfd77b956e", "427e56cbc2d833f1", "4578f72263b277c5", "4ddd3681a7e2911f", "5845da0db916c11d", "59e839b4de884908", "5ca731e1d2ee3358", "62ef3e5a7145f06c", "68bbe1ed6520f649", "71b22795a1261862", "730ebd6b3d0ef2d2", "761aa0c4b5a90202", "769fafa38618e62d", "7c2fa9023ea90cdc", "812191bde1e42d0b", "82d31c7c5c43f416", "8523a86ec8165c49", "85af5377cdc3d8ce", "88381ad423097024", "8c054d949ebb530d", "95d96b254877ed1d", "a09200cd9950f564", "a1754c408d4d5f1d", "ad93936377858771", "afea924d7803f2a8", "b7c69e2b6f641c2d", "bc50e0ff8bd77c79", "c728121453b55a5e", "d24a1b1ec362b064", "d488c530ac6a64d1", "d9ff73f5b51e7712", "e2083ef90d494436", "e220e5de337a9ee7", "e6ea8de2c82d55df", "e8420a807ea74f67", "f54abccd00897899", "f9b316c5a205e8fc", "fd3b8144ef6c26cb"]);
+const normName = (s: string) => s.trim().toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^a-z\u0621-\u064a ]/g, '').replace(/\s+/g, ' ').trim();
+async function nameAllowed(env: Env, name: string) {
+  if (!env.FEEDBACK_KEY) return false;
+  const w = normName(name || '').split(' ').filter(Boolean); if (!w.length || w.join('').length > 60) return false;
+  const key = await crypto.subtle.importKey('raw', unb64(env.FEEDBACK_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  for (const c of new Set([w.join(''), w[0], w.slice(0, 2).join('')])) { // whole name, first word, or first two words ("عبد ..." names)
+    if (NOTE_NAMES.has(hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('name:' + c))).slice(0, 16))) return true;
+  }
+  return false;
+}
+/** A note with files or from the open page needs either the site's sync key (the pharmacy's own devices) or an allowed name. */
+const maySend = async (env: Env, req: Request, name: string) => (await isSiteKey(env, req)) || (await nameAllowed(env, name));
+
 /** One picture or video of a note. The browser encrypted it (AES-GCM, random key) and sends base64 text, which is streamed into the GitHub request. */
 async function putNoteMedia(req: Request, url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
@@ -67,6 +84,8 @@ async function putNoteMedia(req: Request, url: URL, env: Env) {
   if (!/^[\w-]{4,40}$/.test(id) || !(i >= 0 && i < 12)) return json({ error: 'bad file' }, 400);
   const len = Number(req.headers.get('content-length') || 0);
   if (!req.body || !len || len > 36_000_000) return json({ error: 'too big' }, 413);
+  let who = ''; try { who = decodeURIComponent(url.searchParams.get('who') || ''); } catch { /* bad encoding */ }
+  if (!(await maySend(env, req, who))) return json({ error: 'name' }, 403);
   if (!(await allow(env, 'fbmedia', 60))) return json({ error: 'too many' }, 429);
   await ensureAssetsBranch(env);
   const path = `feedback/${id}-${i}.bin`;
@@ -87,6 +106,7 @@ async function createNote(req: Request, env: Env) {
   const media = (Array.isArray(f.media) ? f.media : []).slice(0, 12).filter((m) => m.i >= 0 && m.i < 12 && /^(image|video)\/[\w.+-]{1,40}$/.test(m.type || '') && /^[\w+/=-]{40,64}$/.test(m.key || ''))
     .map((m) => ({ path: `feedback/${f.id}-${Number(m.i)}.bin`, type: m.type, key: m.key, name: String(m.name || '').slice(0, 80) }));
   if ((f.style || '').length > 600 || (f.user || '').length > 80) return json({ error: 'bad note' }, 400);
+  if ((f.src === 'public' || media.length || f.page === 'shop') && !(await maySend(env, req, f.user || ''))) return json({ error: 'name' }, 403);
   if (!(await allow(env, 'fbnote', 40))) return json({ error: 'too many' }, 429);
   const pub = f.src === 'public';
   let imagePath = '';
@@ -387,6 +407,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
+      if (url.pathname === '/api/feedback/name' && req.method === 'POST') { const b = await req.json() as { name?: string }; return (await maySend(env, req, String(b?.name || ''))) ? json({ ok: true }) : json({ error: 'name' }, 403); }
       if (url.pathname === '/api/feedback/media' && req.method === 'PUT') return await putNoteMedia(req, url, env);
       if (url.pathname === '/api/feedback/status' && req.method === 'GET') return await status(url, env);
       if (url.pathname === '/api/feedback/list' && req.method === 'GET') return await listNotes(req, env);

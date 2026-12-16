@@ -46,7 +46,7 @@ export function ReviewTimes({ L }: { L: Lf }) {
     <span className="num">9</span>{L(' الصبح، ', ' am, ')}<span className="num">1</span>{L(' الضهر، ', ' pm, ')}<span className="num">5</span>{L(' العصر، و', ' pm and ')}<span className="num">10</span>{L(' بالليل (بتوقيت سوريا).', ' pm (Syria time).')}</>;
 }
 
-export default function ShopNotes({ L, who, src }: { L: Lf; who?: { name?: string; role?: string }; src: 'app' | 'public' }) {
+export default function ShopNotes({ L, who, src, siteKey }: { L: Lf; who?: { name?: string; role?: string }; src: 'app' | 'public'; siteKey?: () => Promise<string> }) {
   const [open, setOpen] = useState(false);
   const [mine, setMine] = useState<Mine[]>(load);
   const fresh = mine.filter((m) => m.state === 'done' && !m.seen).length;
@@ -75,11 +75,11 @@ export default function ShopNotes({ L, who, src }: { L: Lf; who?: { name?: strin
       <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg>
       {L('ملاحظة أو تعديل', 'Note or change')}{fresh > 0 && <span className="pill g num">{fresh}</span>}
     </button>
-    {open && <NoteWindow L={L} who={who} src={src} mine={mine} setMine={(l) => { save(l); setMine(l); }} onClose={() => setOpen(false)} />}
+    {open && <NoteWindow L={L} who={who} src={src} siteKey={siteKey} mine={mine} setMine={(l) => { save(l); setMine(l); }} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function NoteWindow({ L, who, src, mine, setMine, onClose }: { L: Lf; who?: { name?: string; role?: string }; src: 'app' | 'public'; mine: Mine[]; setMine: (l: Mine[]) => void; onClose: () => void }) {
+function NoteWindow({ L, who, src, siteKey, mine, setMine, onClose }: { L: Lf; who?: { name?: string; role?: string }; src: 'app' | 'public'; siteKey?: () => Promise<string>; mine: Mine[]; setMine: (l: Mine[]) => void; onClose: () => void }) {
   const [text, setText] = useState('');
   const [name, setName] = useState(() => who?.name || (() => { try { return localStorage.getItem('shopNoteName') || ''; } catch { return ''; } })());
   const [atts, setAtts] = useState<Att[]>([]);
@@ -136,22 +136,28 @@ function NoteWindow({ L, who, src, mine, setMine, onClose }: { L: Lf; who?: { na
 
   async function send() {
     if (busy || (!text.trim() && !atts.some((a) => !a.auto))) return;
+    if (src === 'public' && !name.trim()) { setMsg(L('اكتبي اسمك أول، الملاحظة ما بتنبعت بلا اسم.', 'Write your name first; a note is not sent without a name.')); return; }
     stopMic();
     if (!navigator.onLine) { setMsg(L('ما في نت هلق. جرّبي بعد شوي، واللي كتبتيه بيضل هون.', 'You are offline. Try again in a moment; what you wrote stays here.')); return; }
     setMsg(''); setOk(false);
+    const badName = L('هالاسم مش من الأسماء المسموح إلها تبعت ملاحظات. اكتبي اسمك الأول متل ما هو (عربي أو إنكليزي).', 'This name is not one of those allowed to send notes. Write your first name as it is (Arabic or English).');
+    const sk = (await siteKey?.().catch(() => '')) || ''; const auth: Record<string, string> = sk ? { 'x-sync-key': sk } : {};
     const id = rid(); const media: { i: number; type: string; key: string; name: string }[] = [];
     try {
+      setBusy(L('لحظة…', 'One moment…'));
+      const chk = await fetch('./api/feedback/name', { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, cache: 'no-store', body: JSON.stringify({ name: name.trim() }) });
+      if (chk.status === 403) throw new Error(badName);
       for (let i = 0; i < atts.length; i++) {
         setBusy(L('عم تنرفع الملفات… ', 'Uploading files… ') + `${i + 1}/${atts.length}`);
         const a = atts[i]; const { body, key } = await seal(a.blob);
-        const r = await fetch(`./api/feedback/media?note=${id}&i=${i}`, { method: 'PUT', headers: { 'content-type': 'text/plain', 'x-app': 'yamam' }, cache: 'no-store', body });
-        if (!r.ok) throw new Error(r.status === 429 ? L('في ملاحظات كتير هالساعة. جرّبي بعد شوي.', 'Too many notes this hour. Try again later.') : r.status === 404 || r.status === 405 || r.status === 503 ? L('إرسال الملاحظات مش شغّال على هالنسخة.', 'Sending notes is not available on this copy.') : L('ما انرفع الملف', 'The file was not uploaded') + ` (${r.status})`);
+        const r = await fetch(`./api/feedback/media?note=${id}&i=${i}&who=${encodeURIComponent(name.trim())}`, { method: 'PUT', headers: { 'content-type': 'text/plain', 'x-app': 'yamam', ...auth }, cache: 'no-store', body });
+        if (!r.ok) throw new Error(r.status === 403 ? badName : r.status === 429 ? L('في ملاحظات كتير هالساعة. جرّبي بعد شوي.', 'Too many notes this hour. Try again later.') : r.status === 404 || r.status === 405 || r.status === 503 ? L('إرسال الملاحظات مش شغّال على هالنسخة.', 'Sending notes is not available on this copy.') : L('ما انرفع الملف', 'The file was not uploaded') + ` (${r.status})`);
         media.push({ i, type: a.blob.type || (a.kind === 'video' ? 'video/mp4' : 'image/jpeg'), key, name: a.name });
       }
       setBusy(L('عم تنبعت الملاحظة…', 'Sending the note…'));
-      const r = await fetch('./api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam' }, cache: 'no-store',
+      const r = await fetch('./api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam', ...auth }, cache: 'no-store',
         body: JSON.stringify({ id, page: 'shop', kind: 'note', text: text.trim(), user: name.trim() || undefined, role: who?.role, build: BUILD, src, style, media }) });
-      if (!r.ok) throw new Error(r.status === 429 ? L('في ملاحظات كتير هالساعة. جرّبي بعد شوي.', 'Too many notes this hour. Try again later.') : r.status === 404 || r.status === 405 || r.status === 503 ? L('إرسال الملاحظات مش شغّال على هالنسخة.', 'Sending notes is not available on this copy.') : L('ما انبعتت', 'Not sent') + ` (${r.status})`);
+      if (!r.ok) throw new Error(r.status === 403 ? badName : r.status === 429 ? L('في ملاحظات كتير هالساعة. جرّبي بعد شوي.', 'Too many notes this hour. Try again later.') : r.status === 404 || r.status === 405 || r.status === 503 ? L('إرسال الملاحظات مش شغّال على هالنسخة.', 'Sending notes is not available on this copy.') : L('ما انبعتت', 'Not sent') + ` (${r.status})`);
       const { issue } = await r.json() as { issue: number };
       try { if (src === 'public') localStorage.setItem('shopNoteName', name.trim()); } catch { /* private mode */ }
       setMine([{ id, n: issue, at: Date.now(), text: text.trim().slice(0, 200), files: atts.length, state: 'open' }, ...mine]);
@@ -162,7 +168,7 @@ function NoteWindow({ L, who, src, mine, setMine, onClose }: { L: Lf; who?: { na
 
   const stateText = (m: Mine) => (m.state === 'done' ? L('انعمل ✓ حدّثي الصفحة', 'Done ✓ refresh the page') : m.state === 'review' ? L('عند باسل للمراجعة', 'With Basel for review') : m.state === 'working' ? L('عم ينشغل عليها', 'Being worked on') : L('وصلت، ناطرة دورها', 'Delivered, waiting its turn'));
   const day = (t: number) => { const d = new Date(t); return `${d.getDate()}/${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-  const can = !!text.trim() || atts.some((a) => !a.auto);
+  const can = (!!text.trim() || atts.some((a) => !a.auto)) && (src !== 'public' || !!name.trim());
 
   return createPortal(
     <div className="modal-bg" data-busy="1" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
@@ -170,7 +176,7 @@ function NoteWindow({ L, who, src, mine, setMine, onClose }: { L: Lf; who?: { na
         <div className="spread"><h2>{L('ملاحظة أو تعديل عالتصميم', 'Note or change to the design')}</h2><button className="btn ghost sm" onClick={onClose} disabled={!!busy} aria-label={L('إغلاق', 'Close')}>✕</button></div>
         <div className="alert small">{L('اكتبي شو بدك نغيّر بالمحل: مكان قطعة، شكل، لون، قياس… وارفقي صور أو فيديو إذا بدك. ', 'Write what to change in the shop: where a piece stands, a shape, a colour, a size… and attach pictures or a video if you like. ')}<ReviewTimes L={L} />{L(' التعديل البسيط بالشكل بينعمل وقتها وبيبين عالصفحة بعد كم دقيقة، والأكبر بيروح لباسل أول.', ' A simple change to the look is made then and shows on the page a few minutes later; bigger ones go to Basel first.')}</div>
         {ok && <div className="alert g">{L('وصلت ✓. حالتها والرد بيطلعوا تحت بـ «ملاحظاتي». فيكي تكتبي وحدة تانية.', 'Delivered ✓. Its state and the reply show below under "My notes". You can write another one.')}</div>}
-        {src === 'public' && <label className="col" style={{ gap: 4 }}><span className="small muted">{L('اسمك (مشان نعرف مين كتب)', 'Your name (so we know who wrote)')}</span><input className="in" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>}
+        {src === 'public' && <label className="col" style={{ gap: 4 }}><span className="small muted">{L('اسمك (إجباري)', 'Your name (required)')}</span><input className="in" required value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>}
         <label className="col" style={{ gap: 4 }}><span className="small muted">{L('شو بدك نغيّر أو نضيف؟', 'What should we change or add?')}</span>
           <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
             <textarea className="in" rows={4} value={text} maxLength={5000} onChange={(e) => { setText(e.target.value); setOk(false); }} />

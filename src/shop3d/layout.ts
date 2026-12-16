@@ -70,7 +70,7 @@ const SPOTS: Record<LayoutName, Spot> = {
     // 2026-12-16 (design note #16 from Yamam, confirmed by Basel): the way in IS the big front (its door), the small front is display
     // only. So nothing may stand inside the big front: the waiting bench moves under the small window.
     // The offers stand in the middle is gone in this layout (Yamam's note #16, Basel agreed): the hall stays open.
-    face: [0, 1], door: 'big', leg: 80, legRight: true, hide: ['G'], faces: { G: [-1, 0], S: [0, -1] },
+    face: [0, 1], door: 'big', leg: 80, legRight: true, hide: ['G', 'S'] /* and no waiting bench at the small front (Basel, 2026-12-16) */, faces: { G: [-1, 0], S: [0, -1] },
     put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 200, w: 46, d: 146 }, S: { x: 392, y: 14, w: 110, d: 40 } },
   },
 };

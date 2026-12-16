@@ -51,8 +51,8 @@ const BASE: Record<string, Box> = {
   P: { x: 322, y: 440, w: 148, d: 34 }, S: { x: 376, y: 26, w: 100, d: 40 }, L: { x: 70, y: 342 }, T: { x: 160, y: 334 },
 };
 const SPOTS: Record<LayoutName, Spot> = {
-  back: { face: [0, 1], door: 'big', leg: 0, hide: ['G'], put: {} }, // the offers stand is hidden in every layout (Basel, 2026-12-16): hidden, not moved
-  front: { face: [0, 1], door: 'big', leg: 0, hide: ['G'], put: { K: { x: 56, y: 150, w: 240 }, L: { x: 92, y: 174 }, T: { x: 196, y: 166 }, A: { y: 215, d: 225 } } }, // wider counter, and the left-wall shelves start behind it (design note #12)
+  back: { face: [0, 1], door: 'big', leg: 0, hide: ['G', 'S'], put: {} }, // the offers stand is hidden in every layout (Basel, 2026-12-16): hidden, not moved
+  front: { face: [0, 1], door: 'big', leg: 0, hide: ['G', 'S'], put: { K: { x: 56, y: 150, w: 240 }, L: { x: 92, y: 174 }, T: { x: 196, y: 166 }, A: { y: 215, d: 225 } } }, // wider counter, and the left-wall shelves start behind it (design note #12)
   // Measured off the designer's two renders against the 300 cm big front and the 480 cm depth: the counter runs about 220 cm from the
   // left shelves to 30 cm before the pillar, 150 cm behind the glass, 60 deep; at the pillar end a return leg comes about 80 cm
   // towards the glass with a rounded corner (about 70 cm stay free between it and the glass: her way out).
@@ -75,11 +75,13 @@ const SPOTS: Record<LayoutName, Spot> = {
   },
 };
 let current: LayoutName = 'window';
-const ALL: Item[] = []; // every piece; FURNITURE holds the ones the current layout shows
+const ALL: Item[] = [...FURNITURE]; // every piece; FURNITURE holds the ones the current layout shows
+// The offers stand and the waiting bench are hidden everywhere (Basel, 2026-12-16), also in the CSS model, which never calls setLayout.
+FURNITURE.splice(0, FURNITURE.length, ...ALL.filter((f) => f.id !== 'G' && f.id !== 'S'));
 /** Moves the furniture of the shared layout to where this layout wants it; the scene then rebuilds the furniture. */
 export function setLayout(name: LayoutName) {
   current = SPOTS[name] ? name : 'back'; const sp = SPOTS[current];
-  if (!ALL.length) ALL.push(...FURNITURE); FURNITURE.length = 0; FURNITURE.push(...ALL.filter((f) => !sp.hide?.includes(f.id)));
+  FURNITURE.length = 0; FURNITURE.push(...ALL.filter((f) => !sp.hide?.includes(f.id)));
   for (const id of Object.keys(BASE)) { const it = ALL.find((f) => f.id === id) || ON_COUNTER.find((f) => f.id === id); if (it) Object.assign(it, BASE[id], sp.put[id] || {}); }
 }
 /** Which way a piece faces ([x, z] of its front) when the current layout turns it; undefined = its usual way. */

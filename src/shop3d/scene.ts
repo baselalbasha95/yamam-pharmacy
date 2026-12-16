@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, shelfCap, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
-import { buildSign, signGlow, type SignShape } from './signs';
+import { buildSign, signGlow, SIGN_SHAPES, type SignMark, type SignShape } from './signs';
 import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, type Item, type LayoutName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
@@ -22,8 +22,8 @@ export interface SceneOpts {
 }
 
 /** What the page lets the user change (the numbers of the counters and shelves are those of the carpenter's pictures). */
-export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string; sign: SignShape; signColor: string }
-export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'window', wood: 'light', wall: 'wood', accent: 'theme', light: 'day', sign: 'band', signColor: 'accent' };
+export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string; sign: SignShape; signColor: string; signMark: SignMark }
+export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'window', wood: 'light', wall: 'wood', accent: 'theme', light: 'day', sign: 'halo', signColor: 'accent', signMark: 'dove' };
 /** wood tone = [furniture tint, wall tint], multiplied with the oak sample */
 const WOODS: Record<string, [number, number]> = {
   light: [0xffffff, 0xf3e9dc], beige: [0xf3e6d2, 0xf1e6d6], honey: [0xf2c98f, 0xeccf9f], cherry: [0xc98566, 0xd9a388], walnut: [0x9c6c49, 0xb48d69], wenge: [0x5c463c, 0x7a6558], grey: [0xc4c2be, 0xd6d4cf], black: [0x4a4744, 0x6a6764],
@@ -264,7 +264,7 @@ export class ShopScene {
   /** The street sign: shape and colour from the look options ('accent' = the shop's accent colour). */
   private drawSign() {
     if (!this.gSign || !this.mats) return; const st = this.style, c = ACCENTS[st.signColor];
-    buildSign(this.gSign, { shape: st.sign || 'band', color: c === undefined ? this.green.clone() : new THREE.Color(c), name: this.o.texts.name || '', W: 5.3, y: H, cx: 2.65, z: 0.19, oak: (this.mats.oak as THREE.MeshStandardMaterial).map, glow: (LIGHTS[st.light] || LIGHTS.day).sign });
+    buildSign(this.gSign, { shape: SIGN_SHAPES.includes(st.sign) ? st.sign : 'halo', mark: st.signMark || 'dove', blade: [3.3, H - 0.42], color: c === undefined ? this.green.clone() : new THREE.Color(c), name: this.o.texts.name || '', W: 5.3, y: H, cx: 2.65, z: 0.19, oak: (this.mats.oak as THREE.MeshStandardMaterial).map, glow: (LIGHTS[st.light] || LIGHTS.day).sign });
   }
   private placeDoor() { const dx = doorSide() === 'big' ? 1.5 : 4.45; if (this.doors[0]) this.doors[0].position.x = dx - 0.45; if (this.doors[1]) this.doors[1].position.x = dx + 0.45; }
   private addSign(spec: SignSpec, g: THREE.Object3D, furn: boolean) {
@@ -295,7 +295,7 @@ export class ShopScene {
   setStyle(st: ShopStyle) {
     const old = this.style; this.style = { ...st }; if (!this.ready) return;
     if (old.counter !== st.counter || old.shelf !== st.shelf || old.layout !== st.layout) { if (this.tour?.playing) this.stop(false); setLayout(st.layout); if (this.frontDoor !== doorSide()) { this.setDoor(0); this.buildFrontNow(); this.placeDoor(); } this.rebuildFurn(); this.placePerson(); }
-    if (old.sign !== st.sign || old.signColor !== st.signColor) this.drawSign();
+    if (old.sign !== st.sign || old.signColor !== st.signColor || old.signMark !== st.signMark || (st.signColor === 'accent' && old.accent !== st.accent)) this.drawSign();
     this.applyLook(); this.invalidate();
   }
   private applyLook() {
@@ -422,7 +422,6 @@ export class ShopScene {
       { p: V(1.52, 1.54, -0.5), t: V(1.7, 1.32, -2.5), stop: true, hold: 2.4, dur: 2.8, stage: 2 },     // just inside: the pharmacist behind the counter
       { p: V(3.3, 1.52, -1.9), t: V(0.3, 1.3, -3.2), dur: 3.0, stage: 3 },                              // round the counter's end: shelves A behind her
       { p: V(3.15, 1.55, -3.0), t: V(0.4, 1.25, -3.3), dur: 2.8, stage: 3 },
-      { p: V(3.1, 1.55, -2.5), t: V(4.0, 0.9, -3.1), dur: 2.4, stage: 4 },                              // the offers stand
       { p: V(3.3, 1.5, -1.4), t: V(5.0, 1.3, -1.7), dur: 2.8, stage: 4 },                               // shelves C
       { p: V(2.9, 1.55, -3.3), t: V(4.3, 1.2, -4.6), dur: 2.8, stage: 5 },                              // the rounded corner shelves and the oak door
       { p: V(3.0, 1.6, -3.2), t: V(1.4, 1.25, -4.4), dur: 2.6, stage: 5 },                              // shelves B at the back

@@ -44,7 +44,7 @@ export const ON_COUNTER: Item[] = [
  *             it faces the glass: customers in front, the pharmacist and the shelves behind it (see SPOTS.window). */
 export type LayoutName = 'back' | 'front' | 'window';
 type Box = Partial<Pick<Item, 'x' | 'y' | 'w' | 'd'>>;
-type Spot = { face: [number, number]; door: 'big' | 'small'; leg: number; legRight?: boolean; put: Record<string, Box>; faces?: Record<string, [number, number]> };
+type Spot = { face: [number, number]; door: 'big' | 'small'; leg: number; legRight?: boolean; hide?: string[] /* pieces this layout does without */; put: Record<string, Box>; faces?: Record<string, [number, number]> };
 /** the pieces a layout may move, as they stand in the 'back' layout */
 const BASE: Record<string, Box> = {
   A: { x: 8, y: 20, w: 40, d: 280 }, C: { x: 486, y: 40, w: 40, d: 230 }, G: { x: 290, y: 323, w: 136, d: 50 }, K: { x: 34, y: 318, w: 196, d: 60 },
@@ -69,15 +69,18 @@ const SPOTS: Record<LayoutName, Spot> = {
   window: {
     // 2026-12-16 (design note #16 from Yamam, confirmed by Basel): the way in IS the big front (its door), the small front is display
     // only. So nothing may stand inside the big front: the waiting bench moves under the small window.
-    face: [0, 1], door: 'big', leg: 80, legRight: true, faces: { G: [-1, 0], S: [0, -1] },
+    // The offers stand in the middle is gone in this layout (Yamam's note #16, Basel agreed): the hall stays open.
+    face: [0, 1], door: 'big', leg: 80, legRight: true, hide: ['G'], faces: { G: [-1, 0], S: [0, -1] },
     put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 200, w: 46, d: 146 }, S: { x: 392, y: 14, w: 110, d: 40 } },
   },
 };
 let current: LayoutName = 'window';
+const ALL: Item[] = []; // every piece; FURNITURE holds the ones the current layout shows
 /** Moves the furniture of the shared layout to where this layout wants it; the scene then rebuilds the furniture. */
 export function setLayout(name: LayoutName) {
   current = SPOTS[name] ? name : 'back'; const sp = SPOTS[current];
-  for (const id of Object.keys(BASE)) { const it = FURNITURE.find((f) => f.id === id) || ON_COUNTER.find((f) => f.id === id); if (it) Object.assign(it, BASE[id], sp.put[id] || {}); }
+  if (!ALL.length) ALL.push(...FURNITURE); FURNITURE.length = 0; FURNITURE.push(...ALL.filter((f) => !sp.hide?.includes(f.id)));
+  for (const id of Object.keys(BASE)) { const it = ALL.find((f) => f.id === id) || ON_COUNTER.find((f) => f.id === id); if (it) Object.assign(it, BASE[id], sp.put[id] || {}); }
 }
 /** Which way a piece faces ([x, z] of its front) when the current layout turns it; undefined = its usual way. */
 export const layoutFace = (id: string): [number, number] | undefined => (id === 'K' ? SPOTS[current].face : SPOTS[current].faces?.[id]);

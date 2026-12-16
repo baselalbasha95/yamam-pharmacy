@@ -11,7 +11,7 @@ export interface GLProps {
 }
 const STAGES: [string, string][] = [
   ['الواجهة من الشارع', 'The front, from the street'], ['تفضّلوا، الباب مفتوح', 'Come in, the door is open'], ['الصيدلانية ورا طاولة البيع', 'The pharmacist behind the counter'],
-  ['رفوف أ', 'Shelves A'], ['رفوف ج وستاند العروض', 'Shelves C and the offers stand'], ['رفوف ب وطاولة البيع', 'Shelves B and the counter'], ['المحل كلو', 'The whole shop'],
+  ['رفوف أ', 'Shelves A'], ['رفوف ج', 'Shelves C'], ['رفوف ب وطاولة البيع', 'Shelves B and the counter'], ['المحل كلو', 'The whole shop'],
 ];
 // the looks the page offers (counter / shelf numbers = the carpenter's pictures)
 const COUNTER_OPTS: [string, string, string][] = [
@@ -28,7 +28,8 @@ const WOOD_OPTS: [string, string, string][] = [['light', 'سنديان فاتح 
 const WALL_OPTS: [string, string, string][] = [['wood', 'خشب (نفس لون الخشب)', 'Wood (same tone)'], ['white', 'أبيض', 'White'], ['cream', 'كريمي', 'Cream'], ['sand', 'رملي', 'Sand'], ['grey', 'رمادي فاتح', 'Light grey'], ['sage', 'أخضر فاتح', 'Sage'], ['sky', 'أزرق فاتح', 'Pale blue'], ['rose', 'وردي فاتح', 'Pale rose'], ['charcoal', 'فحمي', 'Charcoal']];
 const ACCENT_OPTS: [string, string, string][] = [['theme', 'لون التطبيق', 'The app colour'], ['green', 'أخضر', 'Green'], ['teal', 'تركواز', 'Teal'], ['sky', 'أزرق', 'Blue'], ['navy', 'كحلي', 'Navy'], ['burgundy', 'خمري', 'Burgundy'], ['plum', 'بنفسجي', 'Plum'], ['gold', 'دهبي', 'Gold'], ['orange', 'برتقالي', 'Orange'], ['charcoal', 'فحمي', 'Charcoal']];
 const LIGHT_OPTS: [string, string, string][] = [['day', 'نهار', 'Day'], ['cove', 'أبيض دافي مضوّي (إضاءة مخفية)', 'Warm white, hidden lights'], ['bright', 'أبيض قوي', 'Bright white'], ['cool', 'أبيض بارد', 'Cool white'], ['showroom', 'سبوتات معرض', 'Showroom spots'], ['warm', 'مسا دافي', 'Warm evening'], ['sunset', 'غروب', 'Sunset'], ['night', 'ليل (الإضاءة المخفية)', 'Night (hidden lights)'], ['neon', 'ليل نيون', 'Neon night']];
-const SIGN_OPTS: [string, string, string][] = [['band', '1 · شريط ملوّن بحروف بيضا', '1 · Colour band, white letters'], ['white', '2 · أبيض بحروف ملوّنة', '2 · White, coloured letters'], ['dark', '3 · غامق بحروف مضوّاية', '3 · Dark, lit letters'], ['wood', '4 · خشب بحروف بيضا مضوّاية', '4 · Wood, lit white letters'], ['box', '5 · صندوق ضو بمربّعين', '5 · Light box with two tiles'], ['pill', '6 · شكل كبسولة', '6 · Capsule shape'], ['logo', '7 · مع دائرة الشعار', '7 · With the round emblem'], ['arch', '8 · بقوس فوق النص', '8 · With an arch on top']];
+const SIGN_OPTS: [string, string, string][] = [['halo', '1 · غامق بحروف بارزة وهالة ضو', '1 · Dark, raised letters with a halo'], ['slats', '2 · شرائح خشب بحروف بيضا بارزة', '2 · Oak slats, raised white letters'], ['gloss', '3 · أبيض لمّيع بحروف ملوّنة', '3 · Gloss white, coloured letters'], ['split', '4 · ملوّن مع بلوك أبيض للشعار', '4 · Colour panel, white emblem block'], ['disc', '5 · ملوّن مع قرص الشعار طالع', '5 · Colour panel, emblem disc'], ['brass', '6 · فحمي بحروف نحاسية', '6 · Charcoal with brass letters']];
+const MARK_OPTS: [string, string, string][] = [['dove', 'يمامة (شعار خاص بالصيدلية)', 'Dove (the pharmacy\'s own)'], ['bowl', 'الكاس والحيّة', 'Bowl of Hygieia'], ['cross', 'إشارة +', 'Cross']];
 const SIGNCOLOR_OPTS: [string, string, string][] = [['accent', 'متل اللون الأساسي', 'Same as the accent'], ...ACCENT_OPTS.filter(([v]) => v !== 'theme')];
 const loadStyle = (): ShopStyle => { try { return { ...DEFAULT_STYLE, ...JSON.parse(localStorage.getItem('shop3dStyle2') || '{}') }; } catch { return { ...DEFAULT_STYLE }; } };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,7 +45,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   const [tour, setTour] = useState({ playing: false, paused: false }); const [stage, setStage] = useState(-1);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [style, setStyle] = useState<ShopStyle>(() => (showcase ? { ...DEFAULT_STYLE } : loadStyle()));
-  const look = (k: keyof ShopStyle, v: string) => { const n = { ...style, [k]: v } as ShopStyle; setStyle(n); scene.current?.setStyle(n); if (k === 'sign' || k === 'signColor') scene.current?.setView('front'); try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); } catch { /* private mode */ } };
+  const look = (k: keyof ShopStyle, v: string) => { const n = { ...style, [k]: v } as ShopStyle; setStyle(n); scene.current?.setStyle(n); if (k === 'sign' || k === 'signColor' || k === 'signMark') scene.current?.setView('front'); try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); } catch { /* private mode */ } };
   const cb = useRef({ onPick, onFail, onReady }); cb.current = { onPick, onFail, onReady };
   const texts = {
     name: name || L('صيدلية يمام الباشا', 'Yamam Al-Basha Pharmacy'), A: L('مسكّنات  ·  فيتامينات  ·  أطفال', 'Pain relief  ·  Vitamins  ·  Children'),
@@ -103,7 +104,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
           </div>
         ))}
         <div className="sgl-sel">
-          {([['layout', L('مكان الطاولة', 'Counter place'), LAYOUT_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['wall', L('الحيطان', 'Walls'), WALL_OPTS], ['accent', L('اللون الأساسي', 'Accent colour'), ACCENT_OPTS], ['signColor', L('لون الآرمة', 'Sign colour'), SIGNCOLOR_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
+          {([['layout', L('مكان الطاولة', 'Counter place'), LAYOUT_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['wall', L('الحيطان', 'Walls'), WALL_OPTS], ['accent', L('اللون الأساسي', 'Accent colour'), ACCENT_OPTS], ['signColor', L('لون الآرمة', 'Sign colour'), SIGNCOLOR_OPTS], ['signMark', L('شعار الآرمة', 'Sign emblem'), MARK_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
             <label key={k}><span>{label}</span><select className="in" value={style[k]} disabled={!ready || tour.playing} onChange={(e) => look(k, e.target.value)}>{opts.map(([v, ar, en]) => <option key={v} value={v}>{L(ar, en)}</option>)}</select></label>
           ))}
         </div>

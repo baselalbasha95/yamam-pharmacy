@@ -100,6 +100,19 @@ async function putNoteMedia(req: Request, url: URL, env: Env) {
   return r.ok ? json({ ok: true, path }) : json({ error: 'store ' + r.status }, 502);
 }
 
+/** A dictated design note, cleaned up by the AI before it is stored (Basel's wish, note #19): the reviewer gets both the words as
+ *  sent (`text`) and this tidy version (`tidy`). Only with the GEMINI_KEY secret; any failure or a slow answer = no tidy version. */
+async function tidyNote(env: Env, text: string): Promise<string> {
+  if (!env.GEMINI_KEY || text.trim().length < 40) return '';
+  try {
+    const system = `The text is a note about the interior design or the app of a pharmacy in Syria, usually dictated by voice in Syrian Arabic, so it has no punctuation, repeated words and misheard words. Rewrite it in clear Syrian Arabic as a short list of separate requests, one per line starting with "- ". Keep every request and every detail (places, sizes, colours, left/right); add nothing, decide nothing, do not answer it. If a word looks misheard and you cannot tell what was meant, keep it as it is and put (؟) after it. Output only the list.`;
+    const r = await fetch(`${env.GEMINI_API || 'https://generativelanguage.googleapis.com'}/v1beta/models/${env.GEMINI_MODEL || 'gemini-3.5-flash-lite'}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY }, signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: text.slice(0, 6000) }] }], generationConfig: { maxOutputTokens: 900 } }) });
+    if (!r.ok) return '';
+    const j = await r.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    return (j.candidates?.[0]?.content?.parts?.map((x) => x.text || '').join('') || '').trim().slice(0, 6000);
+  } catch { return ''; }
+}
 async function createNote(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.FEEDBACK_KEY || !env.REPO) return json({ error: 'not configured' }, 503);
   if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
@@ -118,7 +131,8 @@ async function createNote(req: Request, env: Env) {
     const enc = await encrypt(env, unb64(f.image.split(',')[1]));
     await gh(env, `/contents/${imagePath}`, { method: 'PUT', body: JSON.stringify({ message: `feedback image ${f.id} [skip ci]`, content: btoa(enc), branch: 'feedback-assets' }) });
   }
-  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ id: f.id, text: f.text, user: f.user, role: pub ? 'public page (name not verified)' : f.role, device: f.device, imagePath, media, style: f.style || undefined, src: pub ? 'public' : undefined })));
+  const tidy = f.page === 'shop' ? await tidyNote(env, f.text || '') : '';
+  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ id: f.id, text: f.text, tidy: tidy || undefined, user: f.user, role: pub ? 'public page (name not verified)' : f.role, device: f.device, imagePath, media, style: f.style || undefined, src: pub ? 'public' : undefined })));
   const body = [
     `**${KIND[f.kind] || f.kind}** · الصفحة: \`${f.page}\` · النسخة: \`${f.build || '?'}\``,
     '',

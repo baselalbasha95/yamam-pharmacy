@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16m', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d-note"]', t: ['المايك بالملاحظة بيضل شغّال', 'The note microphone stays on'], b: ['بملاحظة المحل 3D: المايك ما عاد يفصل ويرجع يشتغل بعد كل جملة. بيضل يسمع ويكتب لحد ما تكبسيه مرة تانية أو تبعتي الملاحظة. وبعد الإرسال الذكاء الاصطناعي بيرتّب الحكي لنقاط واضحة للمراجع، وكلامك الأصلي بيضل محفوظ معها.', 'In the 3D-shop note the microphone no longer stops and restarts after every sentence: it keeps listening until you tap it again or send. After sending, the AI tidies the words into clear points for the reviewer; your own words are kept with them.'] },
+  ] },
   { id: '2026-12-16l', steps: [
     { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['اقتراحات للآرمة', 'Street-sign proposals'], b: ['بـ «غيّري الشكل» صار في «شكل الآرمة»: 8 أشكال بالصور (شريط ملوّن، أبيض بحروف ملوّنة، غامق بحروف مضوّاية، خشب، صندوق ضو، كبسولة، مع دائرة الشعار، بقوس)، و«لون الآرمة» لحالو. جرّبيها مع إضاءة الليل لتشوفي كيف بتضوّي.', 'Under "Change the look" there is now "Sign design": 8 shapes with pictures, and a separate "Sign colour". Try them with the night lighting to see them lit.'] },
     { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['رفوف جديدة: أبيض من فوق وخشب من تحت', 'New shelves: white above, wood below'], b: ['شكل الرفوف رقم 10: رفوف بيضا مضوّاية من فوق، وخزن مسكّرة بلون الخشب الفاتح من تحت.', 'Shelf design 10: lit white shelves above, closed light-wood cupboards below.'] },

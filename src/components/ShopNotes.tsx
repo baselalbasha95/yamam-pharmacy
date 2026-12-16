@@ -90,14 +90,19 @@ function NoteWindow({ L, who, src, siteKey, mine, setMine, onClose }: { L: Lf; w
   const attsRef = useRef<Att[]>([]); attsRef.current = atts;
   // microphone: she talks, the words land in the text box; it keeps listening through pauses until she taps again
   const [mic, setMic] = useState(false); const [interim, setInterim] = useState('');
-  const rec = useRef<Rec | null>(null); const micOn = useRef(false);
+  const rec = useRef<Rec | null>(null); const micOn = useRef(false); const textRef = useRef(''); textRef.current = text;
   const stopMic = () => { micOn.current = false; setMic(false); setInterim(''); try { rec.current?.stop(); } catch { /* not started */ } rec.current = null; };
   function startMic() {
     if (!SR) return; setMsg('');
+    // One long session: `continuous` keeps the microphone open through pauses, so it does not stop and start (and beep) after
+    // every sentence. Whatever was in the box before stays; this session's words are rebuilt from all its results each time,
+    // which also drops the repeats some Android browsers send (each new final repeating the one before it).
     const run = () => {
-      const r = new SR(); rec.current = r; r.lang = L('ar-SY', 'en-US'); r.continuous = false; r.interimResults = true;
-      r.onresult = (e) => { let fin = '', tmp = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else tmp += t; }
-        if (fin.trim()) { setText((cur) => (cur.trim() ? cur.trimEnd() + ' ' : '') + fin.trim()); setOk(false); } setInterim(tmp); };
+      const r = new SR(); rec.current = r; r.lang = L('ar-SY', 'en-US'); r.continuous = true; r.interimResults = true;
+      const base = textRef.current.trim();
+      r.onresult = (e) => { const fin: string[] = []; let tmp = '';
+        for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); if (!t) continue; if (!e.results[i].isFinal) { tmp += ' ' + t; continue; } if (fin.length && t.startsWith(fin[fin.length - 1])) fin[fin.length - 1] = t; else fin.push(t); }
+        const said = fin.join(' '); if (said) { setText((base ? base + ' ' : '') + said); setOk(false); } setInterim(tmp.trim()); };
       r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setMsg(L('المايك مش مسموح لهالصفحة. اسمحي فيه من إعدادات المتصفح، أو اكتبي.', 'The microphone is not allowed for this page. Allow it in the browser settings, or type.')); stopMic(); } else if (e.error === 'network') { setMsg(L('تحويل الصوت لكتابة بدو نت. جرّبي مرة تانية أو اكتبي.', 'Speech to text needs a connection. Try again or type.')); stopMic(); } };
       r.onend = () => { setInterim(''); if (micOn.current) { try { run(); } catch { stopMic(); } } };
       r.start();
@@ -201,7 +206,7 @@ function NoteWindow({ L, who, src, siteKey, mine, setMine, onClose }: { L: Lf; w
             {SR && <button type="button" className={'btn sn-mic' + (mic ? ' on' : '')} onClick={(e) => { e.preventDefault(); if (mic) stopMic(); else startMic(); }} aria-pressed={mic} aria-label={mic ? L('وقّفي التسجيل', 'Stop listening') : L('احكي بدل ما تكتبي', 'Speak instead of typing')}>
               <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg></button>}
           </div></label>
-        {SR && <div className="small muted">{mic ? <><span className="sn-dot" /> {L('عم نسمعك… احكي، واكبسي المايك مرة تانية لتوقّفي. ', 'Listening… speak, and tap the microphone again to stop. ')}<span>{interim}</span></> : L('اكبسي المايك واحكي بدل الكتابة: الكلام بينكتب لحالو، وفيكي تصلّحيه قبل ما تبعتي.', 'Tap the microphone and speak instead of typing: your words are written for you, and you can fix them before sending.')}</div>}
+        {SR && <div className="small muted">{mic ? <><span className="sn-dot" /> {L('عم نسمعك… المايك بيضل شغّال لحد ما تكبسيه مرة تانية أو تبعتي. ', 'Listening… the microphone stays on until you tap it again or send. ')}<span>{interim}</span></> : L('اكبسي المايك واحكي بدل الكتابة: الكلام بينكتب لحالو، وفيكي تصلّحيه قبل ما تبعتي. وبعد الإرسال الذكاء الاصطناعي بيرتّب الحكي لنقاط واضحة للمراجع (وكلامك الأصلي بيضل محفوظ).', 'Tap the microphone and speak instead of typing: your words are written for you, and you can fix them before sending. After sending, the AI tidies the words into clear points for the reviewer (your own words are kept too).')}</div>}
         <div className="row">
           <label className="btn sm">{L('+ صور أو فيديو', '+ Pictures or video')}<input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ''; }} /></label>
           <span className="small muted">{L('لحد ', 'Up to ')}<span className="num">{MAX_IMG}</span>{L(' صور وفيديوين، والفيديو لحد ', ' pictures and two videos; a video up to ')}<span className="num">{MAX_VIDEO_MB}</span>{L(' ميغا.', ' MB.')}</span>

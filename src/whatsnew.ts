@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16h', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['الستايل الأبيض المضوّي', 'The lit white style'], b: ['زر جديد فوق أشكال الطاولة: بكبسة وحدة المحل بيصير أبيض بإضاءة دافية مخفية (طاولة 14 بالاسم وشعار مضوّي عالخشب وسطح قزاز، رفوف 9 كل رف مضوّي مع أعمدة خشب ونباتات، حيطان بيضا). وبعدها بتغيّري أي شي من القوائم. والإضاءة «أبيض دافي مضوّي» صارت خيار لحالها.', 'A new button above the counter designs: one tap turns the shop white with warm hidden lighting (counter 14 with the name, a lit symbol on oak and a glass top; shelves 9 with every shelf lit, oak pilasters and plants; white walls). Then change anything from the lists. "Warm white, hidden lights" is also a lighting option on its own.'] },
+  ] },
   { id: '2026-12-16g', steps: [
     { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['ترتيب «قدّام الباب» تعدّل', 'The "in front of the door" arrangement changed'], b: ['بخيار مكان الطاولة «قدّام الباب»: الطاولة صارت أطول، ورفوف الحيط اليسار رجعت لورا فصارت كلها ورا خط الطاولة. (من ملاحظة انبعتت من صفحة المحل.)', 'In the counter place "in front of the door": the counter is longer, and the left-wall shelves moved back so they all stand behind the counter line. (From a note sent from the shop page.)'] },
   ] },

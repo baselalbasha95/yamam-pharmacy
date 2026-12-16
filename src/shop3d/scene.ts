@@ -31,9 +31,11 @@ const WOODS: Record<string, [number, number]> = {
 const WALLS: Record<string, number> = { white: 0xf6f4ef, cream: 0xefe3cf, grey: 0xcfd2d4, sage: 0xc9d8c9, sky: 0xcfe0ea, rose: 0xecd5d0, sand: 0xdcc8a8, charcoal: 0x55595c };
 /** accent colour instead of the app theme's brand colour ('theme') */
 const ACCENTS: Record<string, number> = { green: 0x0f6b4f, teal: 0x4f9db0, navy: 0x1f3a6e, sky: 0x2f7fd0, burgundy: 0x7a1f2b, plum: 0x6a3d7a, gold: 0xb8892f, orange: 0xd9772b, charcoal: 0x2e3436 };
-type Light = { env: number; exp: number; key: number; keyCol: number; fill: number; lamp: number; lampCol: number; spot: number; led: number; glow: number; sign: number };
+type Light = { env: number; exp: number; key: number; keyCol: number; fill: number; lamp: number; lampCol: number; spot: number; led: number; glow: number; sign: number; amb?: number };
 const LIGHTS: Record<string, Light> = {
   day: { env: 0.42, exp: 0.92, key: 2.3, keyCol: 0xfff0d8, fill: 0.4, lamp: 0, lampCol: 0xffdcae, spot: 16, led: 2.4, glow: 0.9, sign: 1 },
+  // 'cove': warm white everywhere with every hidden strip and downlight turned up (the lit white look of the reference picture)
+  cove: { env: 0.34, exp: 0.94, key: 1.0, keyCol: 0xffe9cc, fill: 0.3, lamp: 6, lampCol: 0xffe2bc, spot: 30, led: 6, glow: 2.4, sign: 1, amb: 1.5 },
   bright: { env: 0.62, exp: 1.02, key: 2.6, keyCol: 0xffffff, fill: 0.7, lamp: 4, lampCol: 0xffffff, spot: 10, led: 2.2, glow: 0.9, sign: 1 },
   cool: { env: 0.4, exp: 0.95, key: 1.8, keyCol: 0xdfeaff, fill: 0.6, lamp: 6, lampCol: 0xdce9ff, spot: 8, led: 3, glow: 1.2, sign: 1.3 },
   showroom: { env: 0.2, exp: 1.0, key: 0.7, keyCol: 0xfff0d8, fill: 0.1, lamp: 3, lampCol: 0xffe2b8, spot: 46, led: 4, glow: 1.8, sign: 1.8 },
@@ -167,7 +169,7 @@ export class ShopScene {
   private doors: THREE.Group[] = []; private person: THREE.Mesh | null = null; private hl!: THREE.LineSegments;
   private medBoxes!: THREE.InstancedMesh; private medBottles!: THREE.InstancedMesh; private proxies: THREE.Mesh[] = [];
   private fb = new Builder(); private signs: { spec: SignSpec; mesh: THREE.Mesh; canvas: HTMLCanvasElement; furn: boolean }[] = [];
-  private style: ShopStyle = { ...DEFAULT_STYLE }; private theme = new THREE.Color(0x0f6b4f); private gFront = new THREE.Group(); private frontDoor: 'big' | 'small' = 'big'; private wallMap: THREE.Texture | null = null; private key: THREE.DirectionalLight | null = null; private fill: THREE.DirectionalLight | null = null; private lamp: THREE.PointLight | null = null; private spots: THREE.SpotLight[] = [];
+  private style: ShopStyle = { ...DEFAULT_STYLE }; private theme = new THREE.Color(0x0f6b4f); private gFront = new THREE.Group(); private frontDoor: 'big' | 'small' = 'big'; private wallMap: THREE.Texture | null = null; private key: THREE.DirectionalLight | null = null; private fill: THREE.DirectionalLight | null = null; private lamp: THREE.PointLight | null = null; private amb: THREE.HemisphereLight | null = null; private spots: THREE.SpotLight[] = [];
   private low: boolean; private shadows: boolean;
   private raf = 0; private last = 0; private dirty = true; private alive = true; private onScreen = true; private ready = false;
   private look = V(2.65, 1, -2.6);
@@ -240,6 +242,7 @@ export class ShopScene {
     key.shadow.mapSize.set(this.low ? 1024 : 2048, this.low ? 1024 : 2048); key.shadow.radius = 4; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
     Object.assign(key.shadow.camera, { left: -5.5, right: 5.5, top: 6, bottom: -6, near: 1, far: 22 }); key.shadow.camera.updateProjectionMatrix(); scene.add(key, key.target); this.key = key;
     const fill = new THREE.DirectionalLight(0xdfeaff, 0.4); fill.position.set(7, 3, -1); scene.add(fill); this.fill = fill;
+    this.amb = new THREE.HemisphereLight(0xfff3e0, 0xe9dcc8, 0); scene.add(this.amb); // soft light from all round (the 'cove' mood): fronts that face away from the street stay white
     const lamp = this.lamp = new THREE.PointLight(0xffdcae, 0, 12, 1.4); lamp.position.set(2.5, H - 0.25, -2.3); scene.add(lamp); // the evening / night presets: one cheap warm lamp (phones have no spots)
     if (!this.low) for (const [x, z, tx, tz] of [[1.3, -2.7, 1.3, -3.6], [1.3, -1.5, 0.3, -1.6], [4.2, -1.6, 5.0, -1.6]]) { const sp = new THREE.SpotLight(0xffe6bd, 16, 7, 0.62, 0.9, 1.6); sp.position.set(x, H - 0.05, z); sp.target.position.set(tx, 0.6, tz); scene.add(sp, sp.target); this.spots.push(sp); }
     this.applyLook();
@@ -259,7 +262,7 @@ export class ShopScene {
   private addSign(spec: SignSpec, g: THREE.Object3D, furn: boolean) {
     const canvas = document.createElement('canvas'); const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const big = spec.key === 'name';
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: big ? 0.35 : 0.12 }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h), new THREE.MeshStandardMaterial({ map: tex, roughness: spec.bg === 'plain' ? 0.32 : 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: big ? 0.35 : 0.12 }));
     mesh.applyMatrix4(spec.m); g.add(mesh); this.signs.push({ spec, mesh, canvas, furn });
   }
   /** Furniture + medicines (one merged mesh per material, four instanced meshes), the invisible pick boxes and the shelf signs. */
@@ -297,8 +300,9 @@ export class ShopScene {
     this.scene.environmentIntensity = l.env; this.renderer.toneMappingExposure = l.exp;
     if (this.key) { this.key.intensity = l.key; this.key.color.setHex(l.keyCol); } if (this.fill) this.fill.intensity = l.fill; if (this.lamp) this.lamp.intensity = l.lamp;
     for (const sp of this.spots) sp.intensity = l.spot;
+    if (this.amb) this.amb.intensity = l.amb || 0; (this.mats.glow as THREE.MeshBasicMaterial).opacity = Math.max(0.1, Math.min(0.62, (l.led - 1.5) / 7));
     m.led.emissiveIntensity = l.led; m.ledG.emissiveIntensity = l.led * 0.9; m.crossLit.emissiveIntensity = l.glow; m.screen.emissiveIntensity = 0.55 + l.glow * 0.3; m.spot.emissiveIntensity = l.led;
-    for (const sg of this.signs) (sg.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = (sg.spec.key === 'name' ? 0.35 : 0.12) * l.sign;
+    for (const sg of this.signs) (sg.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = (sg.spec.bg === 'plain' ? 0 : sg.spec.key === 'name' ? 0.35 : 0.12) * l.sign;
   }
 
   // ---------- signs, theme, person ----------
@@ -307,11 +311,13 @@ export class ShopScene {
     for (const s of this.signs) {
       const c = s.canvas, big = s.spec.key === 'name'; c.width = big ? 2048 : 1024; c.height = Math.max(32, Math.round(c.width * s.spec.h / s.spec.w)); const g = c.getContext('2d')!;
       const text = this.o.texts[s.spec.key] || '', white = s.spec.bg === 'white';
-      g.fillStyle = white ? '#ffffff' : green; g.fillRect(0, 0, c.width, c.height); g.fillStyle = white ? '#b42318' : '#ffffff';
+      const plain = s.spec.bg === 'plain'; // letters in the brand colour straight on the white body, softly lit, no crosses
+      g.shadowBlur = 0; g.fillStyle = plain ? '#f6f4ee' : white ? '#ffffff' : green; g.fillRect(0, 0, c.width, c.height); g.fillStyle = plain ? green : white ? '#b42318' : '#ffffff';
+      if (plain) { g.shadowColor = '#ffd9a0'; g.shadowBlur = c.height * 0.09; }
       let px = c.height * s.spec.size; const font = (p: number) => `800 ${p}px Cairo, "Noto Sans Arabic", "Segoe UI", sans-serif`;
-      g.font = font(px); const maxW = c.width * (big ? 0.7 : 0.92); const tw = g.measureText(text).width; if (tw > maxW) { px *= maxW / tw; g.font = font(px); }
+      g.font = font(px); const maxW = c.width * (plain ? 0.94 : big ? 0.7 : 0.92); const tw = g.measureText(text).width; if (tw > maxW) { px *= maxW / tw; g.font = font(px); }
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = /[؀-ۿ]/.test(text) ? 'rtl' : 'ltr'; g.fillText(text, c.width / 2, c.height * 0.54);
-      if (big) for (const x of [c.width * 0.07, c.width * 0.93]) { const r = c.height * 0.3, a = r / 3; g.fillRect(x - a, c.height / 2 - r, 2 * a, 2 * r); g.fillRect(x - r, c.height / 2 - a, 2 * r, 2 * a); }
+      g.shadowBlur = 0; if (big && !plain) for (const x of [c.width * 0.07, c.width * 0.93]) { const r = c.height * 0.3, a = r / 3; g.fillRect(x - a, c.height / 2 - r, 2 * a, 2 * r); g.fillRect(x - r, c.height / 2 - a, 2 * r, 2 * a); }
       ((s.mesh.material as THREE.MeshStandardMaterial).map as THREE.CanvasTexture).needsUpdate = true;
     }
   }

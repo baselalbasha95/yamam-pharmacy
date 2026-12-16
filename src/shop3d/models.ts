@@ -8,7 +8,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type MatKey = 'oak' | 'oakWall' | 'white' | 'matte' | 'dark' | 'green' | 'greenDeep' | 'brass' | 'steel' | 'glass' | 'glassDark' | 'led' | 'ledG'
-  | 'crossLit' | 'screen' | 'plaster' | 'stone' | 'marble' | 'tile' | 'pvc' | 'red' | 'ceramic' | 'asphalt' | 'pave' | 'shutter' | 'facade' | 'window' | 'spot';
+  | 'crossLit' | 'screen' | 'plaster' | 'stone' | 'marble' | 'tile' | 'pvc' | 'red' | 'ceramic' | 'asphalt' | 'pave' | 'shutter' | 'facade' | 'window' | 'spot' | 'leaf' | 'glow';
 export type Mats = Record<MatKey, THREE.Material>;
 
 const lcg = (seed: number) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
@@ -70,6 +70,9 @@ export function makeMaterials(oakTex: THREE.Texture, green: THREE.Color, low: bo
     facade: S({ color: 0xe6dccb, roughness: 0.95 }),
     window: S({ color: 0x33434d, roughness: 0.08, metalness: 0.4, envMapIntensity: 2 }),
     spot: S({ color: 0xffffff, emissive: 0xfff0cf, emissiveIntensity: 3 }),
+    leaf: S({ color: 0x4c9a4a, roughness: 0.8 }),
+    // a soft pool of light (feathered rectangle, added on top of what is behind it): fakes the glow of hidden LED strips without a bloom pass
+    glow: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.55, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }, false), color: 0xffd7a0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
   };
 }
 
@@ -87,7 +90,7 @@ function oakUV(g: THREE.BoxGeometry, w: number, h: number, d: number, horiz: boo
 interface Inst { m: THREE.Matrix4; c: number }
 /** Where a medicine stands and which way it faces: the camera zooms to `p` from `p + n`. */
 export interface MedInfo { p: THREE.Vector3; n: THREE.Vector3; size: THREE.Vector3; furn: string }
-export interface SignSpec { m: THREE.Matrix4; w: number; h: number; key: string; bg: 'green' | 'white'; size: number }
+export interface SignSpec { m: THREE.Matrix4; w: number; h: number; key: string; bg: 'green' | 'white' | 'plain'; size: number }
 
 export const MED_COLS = [0xffffff, 0xf2f0ea, 0x0f6b4f, 0xe8573f, 0x3f8fe8, 0xf2b632, 0x8e6fd1, 0x9fd0bd, 0xf6c7d0, 0x234a8c];
 
@@ -141,7 +144,7 @@ export class Builder {
     for (let i = 0; i < n; i++) this.box(sw, height, sd, 'oak', x - width / 2 + off + i * pitch, y0, z + sd / 2);
   }
   /** A text panel (texture drawn later by the scene, so the language and the brand colour can change). */
-  sign(key: string, w: number, h: number, x: number, y: number, z: number, bg: 'green' | 'white' = 'green', size = 0.62) {
+  sign(key: string, w: number, h: number, x: number, y: number, z: number, bg: 'green' | 'white' | 'plain' = 'green', size = 0.62) {
     this.signs.push({ m: this.m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)), w, h, key, bg, size });
   }
 
@@ -189,6 +192,7 @@ export class Builder {
       const [mat, cast] = key.split('|') as [MatKey, string]; const geo = mergeGeometries(list, false); list.forEach((g) => g.dispose()); if (!geo) continue;
       const mesh = new THREE.Mesh(geo, mats[mat]); mesh.castShadow = shadows && cast === 'c' && mat !== 'glass' && mat !== 'glassDark'; mesh.receiveShadow = shadows && mat !== 'glass';
       if (mat === 'glass' || mat === 'glassDark') mesh.renderOrder = 5;
+      if (mat === 'glow') { mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 4; }
       parent.add(mesh);
     }
     this.parts.clear();
@@ -221,8 +225,8 @@ function laptop(b: Builder, x: number, y: number, z: number) {
 }
 /** What stands on every counter: the sales laptop and the cash drawer (drawer towards the pharmacist). */
 function onTop(b: Builder, y: number, lx = -0.43, tx = 0.49) { laptop(b, lx, y, -0.05); b.box(0.42, 0.11, 0.36, 'dark', tx, y, -0.06, 0.006); b.box(0.36, 0.05, 0.006, 'steel', tx, y + 0.025, -0.243); }
-export type CounterStyle = 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13';
-export type ShelfStyle = 's1' | 's2' | 's3' | 's5' | 's6' | 's8' | 's9';
+export type CounterStyle = 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13' | 'k14';
+export type ShelfStyle = 's1' | 's2' | 's3' | 's5' | 's6' | 's8' | 's9' | 's10';
 /** The nine counters proposed to the carpenter (same numbers as the pictures sent to Basel). L long, d deep, front towards +z. */
 export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) => void> = {
   k1: (b, L, d) => { // oak slats, thick white stone top, the lit pharmacy symbol
@@ -319,7 +323,32 @@ export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) =
   // a raised white screen along the front that hides the work surface; 12 = 110 cm with a low screen, 13 = 125 cm with a tall one
   k12: (b, L, d) => vitrineCounter(b, L, d, 1.1, 0.2),
   k13: (b, L, d) => vitrineCounter(b, L, d, 1.25, 0.35),
+  // 14 (reference picture Basel sent 2026-12-16): long white body with the pharmacy name, an oak block with the LIT symbol at the customer's
+  // right, a glass top floating on steel studs with a light line under it, a glass screen, light under the plinth, a flower pot at the far end
+  k14: (b, L, d) => {
+    const ow = Math.min(0.78, L * 0.34), lw = L - ow, xw = -ow / 2, xo = L / 2 - ow / 2, z0 = d / 2;
+    b.box(L - 0.1, 0.09, d - 0.1, 'dark'); b.box(L - 0.12, 0.012, 0.012, 'led', 0, 0.006, z0 - 0.045); b.box(0.012, 0.012, d - 0.12, 'led', L / 2 - 0.045, 0.006, 0);
+    b.box(lw, 0.83, d, 'white', xw, 0.09, 0, 0.008); b.sign('name', Math.min(lw - 0.24, 1.5), 0.3, xw, 0.4, z0 + 0.003, 'plain', 0.7);
+    b.box(ow, 0.87, d + 0.03, 'oak', xo, 0.09, 0); b.hygieia(0.52, 0.014, 'led', xo, 0.53, z0 + 0.015);
+    b.box(lw - 0.02, 0.01, 0.01, 'led', xw, 0.905, z0 + 0.004);                                   // the light line under the top
+    b.box(L + 0.03, 0.014, d + 0.07, 'glassDark', 0, 0.975, 0.01);                                 // glass top on studs
+    for (const x of [-L / 2 + 0.1, xw + lw / 2 - 0.1, L / 2 - 0.1]) for (const z of [-z0 + 0.1, z0 - 0.08]) b.cyl(0.014, 0.055, 'steel', x, 0.92, z, 8);
+    const gw = Math.min(0.95, lw - 0.5); b.box(gw, 0.36, 0.01, 'glass', xw + 0.1, 1.0, z0 - 0.1); for (const k of [-1, 1]) b.box(0.04, 0.035, 0.05, 'steel', xw + 0.1 + k * (gw / 2 - 0.12), 0.989, z0 - 0.1);
+    laptop(b, xw + 0.1, 0.99, -0.06); plant(b, -L / 2 + 0.17, 0.989, 0.02, 0.9);
+    const G = { cast: false }; b.box(L + 0.5, 0.002, 0.7, 'glow', 0, 0.003, z0 + 0.22, 0, G);                 // light on the floor from under the plinth
+    b.box(0.74, 0.74, 0.002, 'glow', xo, 0.16, z0 + 0.017, 0, G); b.box(lw - 0.06, 0.2, 0.002, 'glow', xw, 0.74, z0 + 0.006, 0, G); // halo behind the symbol, wash under the top
+  },
 };
+/** A small plant in a white pot (k = size); with hang > 0 a few strands trail down the front. */
+function plant(b: Builder, x: number, y: number, z: number, k = 1, hang = 0) {
+  b.cyl(0.055 * k, 0.1 * k, 'ceramic', x, y, z, 12, { r2: 0.04 * k });
+  const rnd = lcg(Math.round((x + 9) * 977 + (y + 3) * 131));
+  for (let i = 0; i < 11; i++) { // a round bush of leaf blobs
+    const a = rnd() * 6.283, r = rnd() * 0.1 * k, rr = (0.05 + rnd() * 0.045) * k, g = new THREE.SphereGeometry(rr, 7, 5); g.scale(1, 0.78, 1);
+    g.translate(x + Math.cos(a) * r, y + (0.13 + rnd() * 0.12) * k, z + Math.sin(a) * r); b.add(g, 'leaf');
+  }
+  for (let i = 0; i < hang; i++) { const dx = (rnd() - 0.5) * 0.2 * k, len = (0.18 + rnd() * 0.3) * k; b.box(0.022 * k, len, 0.01, 'leaf', x + dx, y - len + 0.06, z + 0.09 * k + rnd() * 0.03); const g = new THREE.SphereGeometry(0.035 * k, 6, 4); g.translate(x + dx, y - len + 0.06, z + 0.095 * k); b.add(g, 'leaf'); }
+}
 function vitrineCounter(b: Builder, L: number, d: number, H: number, screen: number) {
   const ow = 0.72, sw = (L - ow) / 2, sx = ow / 2 + sw / 2, top = H - screen; plinth(b, L, d, 0.1);
   b.box(ow, H - 0.1, d + 0.04, 'oak', 0, 0.1, 0); b.hygieia(0.5, 0.02, 'white', 0, 0.56, d / 2 + 0.02);
@@ -337,7 +366,7 @@ function vitrineCounter(b: Builder, L: number, d: number, H: number, screen: num
   b.box(0.42, 0.11, 0.36, 'dark', sx, top, -0.12, 0.006);
 }
 /** [body, top] materials of each counter: its return leg (when the layout has one) is built from them. */
-const LEG_MATS: Record<CounterStyle, [MatKey, MatKey]> = { k1: ['oak', 'stone'], k2: ['oak', 'stone'], k3: ['white', 'oak'], k4: ['oak', 'stone'], k5: ['white', 'oak'], k6: ['greenDeep', 'oak'], k7: ['oak', 'stone'], k8: ['white', 'stone'], k9: ['oak', 'dark'], k10: ['white', 'stone'], k11: ['white', 'stone'], k12: ['white', 'stone'], k13: ['white', 'stone'] };
+const LEG_MATS: Record<CounterStyle, [MatKey, MatKey]> = { k1: ['oak', 'stone'], k2: ['oak', 'stone'], k3: ['white', 'oak'], k4: ['oak', 'stone'], k5: ['white', 'oak'], k6: ['greenDeep', 'oak'], k7: ['oak', 'stone'], k8: ['white', 'stone'], k9: ['oak', 'dark'], k10: ['white', 'stone'], k11: ['white', 'stone'], k12: ['white', 'stone'], k13: ['white', 'stone'], k14: ['white', 'stone'] };
 /** The return leg at one end of the counter, running back from it (towards the pharmacist's side), with a rounded outer corner. */
 export function counterLegModel(b: Builder, L: number, d: number, len: number, style: CounterStyle) {
   const [body, top] = LEG_MATS[style] || LEG_MATS.k1, w = 0.6, x = -L / 2 + w / 2, z = -d / 2 - len / 2;
@@ -419,7 +448,26 @@ function shelfS9(b: Builder, w: number, h: number, d: number, _k: string, seed: 
   for (let i = 0; i < rows; i++) { const y = 0.86 + i * ((top - 0.86) / rows); b.box(w - 0.02, 0.012, d - 0.1, 'dark', 0, y - 0.012, -0.03); if (i) b.box(w - 0.02, 0.004, d - 0.11, 'glassDark', 0, y, -0.03); b.meds(-w / 2 + 0.04, w / 2 - 0.04, y + 0.002, d / 2 - 0.09, Math.min(0.24, (top - 0.86) / rows - 0.03), 0.11, seed + i * 3); }
   for (let i = 0; i <= c.n; i++) b.box(0.012, top - 0.85, 0.012, 'dark', Math.max(-w / 2 + 0.006, Math.min(w / 2 - 0.006, c.x0 + i * c.bw)), 0.85, d / 2 - 0.086);
 }
-export const SHELVES: Record<ShelfStyle, (b: Builder, w: number, h: number, d: number, signKey: string, seed: number) => void> = { s1: shelfS1, s2: shelfS2, s3: shelfS3, s5: shelfS5, s6: shelfS6, s8: shelfS8, s9: shelfS9 };
+/** s10 (reference picture Basel sent 2026-12-16): all white, every shelf lit from below, oak pilasters at the ends, a white light box
+ *  with downlights along the top, a light line at the floor and a trailing plant on top. */
+function shelfS10(b: Builder, w: number, h: number, d: number, _k: string, seed: number) {
+  const pw = 0.1, iw = w - 2 * pw, top = h - 0.3;
+  b.box(w, h, 0.02, 'white', 0, 0, -d / 2 + 0.01); b.box(iw, 0.1, d - 0.05, 'white', 0, 0, -0.01); b.box(iw - 0.04, 0.012, 0.012, 'led', 0, 0.006, d / 2 - 0.04);
+  for (const k of [-1, 1]) b.box(pw, h, d + 0.03, 'oak', k * (w / 2 - pw / 2), 0, 0.015);
+  b.box(iw, 0.3, d + 0.05, 'white', 0, top, 0.025, 0.006);
+  const ns = Math.max(2, Math.round(iw / 0.42)); for (let i = 0; i < ns; i++) b.cyl(0.036, 0.008, 'spot', -iw / 2 + (i + 0.5) * (iw / ns), top - 0.008, d / 2 - 0.05, 12);
+  const m = bayOf(iw + 0.06, 0.95); for (let i = 1; i < m.n; i++) b.box(0.025, top - 0.1, d - 0.04, 'white', -iw / 2 + i * (iw / m.n), 0.1, 0);
+  const rows = Math.max(3, Math.floor((top - 0.2) / 0.31)), rh = (top - 0.14) / rows;
+  for (let i = 0; i < rows; i++) {
+    const y = 0.14 + i * rh; if (i) { b.box(iw, 0.03, d - 0.05, 'white', 0, y - 0.03, 0, 0.004); b.box(iw - 0.03, 0.008, 0.008, 'led', 0, y - 0.038, d / 2 - 0.045); }
+    for (let j = 0; j < m.n; j++) b.meds(-iw / 2 + j * (iw / m.n) + 0.04, -iw / 2 + (j + 1) * (iw / m.n) - 0.04, y, d / 2 - 0.05, Math.min(0.24, rh - 0.06), 0.11, seed + i * 5 + j);
+  }
+  plant(b, (seed % 2 ? -1 : 1) * (w / 2 - 0.22), h, 0.02, 1.25, 6);
+  const G = { cast: false }; b.box(w + 0.2, 0.002, 0.8, 'glow', 0, 0.003, d / 2 + 0.25, 0, G);              // floor wash in front
+  for (let i = 1; i < rows; i++) b.box(iw, rh * 0.8, 0.002, 'glow', 0, 0.14 + i * rh - 0.03 - rh * 0.8, -d / 2 + 0.022, 0, G); // each shelf lights the back panel under it
+  b.box(iw, 0.5, 0.002, 'glow', 0, top - 0.5, -d / 2 + 0.023, 0, G);
+}
+export const SHELVES: Record<ShelfStyle, (b: Builder, w: number, h: number, d: number, signKey: string, seed: number) => void> = { s1: shelfS1, s2: shelfS2, s3: shelfS3, s5: shelfS5, s6: shelfS6, s8: shelfS8, s9: shelfS9, s10: shelfS10 };
 /** A wall unit in one of the styles proposed to the carpenter (numbers as on the pictures; default s1: drawers below, open lit shelves above). */
 export function shelf(b: Builder, w: number, h: number, d: number, signKey: string, seed: number, style: ShelfStyle = 's1') { (SHELVES[style] || shelfS1)(b, w, h, d, signKey, seed); }
 /** Low two-sided middle stand s4 (medicines on both long sides). */

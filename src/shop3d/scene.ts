@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
-import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, doorSide, layoutFace, type Item, type LayoutName } from './layout';
+import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, type Item, type LayoutName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
 export interface Picked { kind: 'furn' | 'med'; id: string }
@@ -150,7 +150,7 @@ function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
   if (it.kind === 'shelf') shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf);
-  else if (it.kind === 'counter') { counter(b, w, d, st.counter); if (counterLeg()) counterLegModel(b, w, d, counterLeg() / 100, st.counter); }
+  else if (it.kind === 'counter') { counter(b, w, d, st.counter); if (counterLeg()) counterLegModel(b, w, d, counterLeg() / 100, st.counter, counterLegRight()); }
   else if (it.kind === 'gondola') gondola(b, w, h - 0.06, d, 50);
   else if (it.kind === 'poison') poisonCabinet(b, w, h, d);
   else if (it.kind === 'fridge') fridge(b, w, h, d, 90);
@@ -409,12 +409,13 @@ export class ShopScene {
     const keys: Key[] = this.style.layout === 'window' ? [
       { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },
       { p: V(4.45, 1.6, 2.3), t: V(4.45, 1.45, -2.0), dur: 3.4, stage: 1 },                             // to the door in the small front
-      { p: V(4.45, 1.58, -0.6), t: V(3.9, 1.38, -3.0), dur: 2.6, stage: 1 },
-      { p: V(3.3, 1.52, -2.3), t: V(1.6, 1.32, -0.6), stop: true, hold: 2.4, dur: 2.8, stage: 2 },      // the pharmacist behind the counter at the big window
-      { p: V(2.4, 1.5, -2.7), t: V(0.3, 1.3, -2.3), dur: 2.8, stage: 3 },                               // shelves A
-      { p: V(3.9, 1.5, -1.9), t: V(5.0, 1.3, -1.6), dur: 3.0, stage: 4 },                               // shelves C
-      { p: V(4.2, 1.55, -2.4), t: V(3.7, 0.9, -3.5), dur: 2.8, stage: 4 },                              // the offers stand
-      { p: V(2.3, 1.6, -2.9), t: V(1.4, 1.25, -4.4), dur: 2.8, stage: 5 },                              // shelves B at the back
+      { p: V(4.45, 1.58, -0.55), t: V(1.9, 1.34, -1.9), dur: 2.6, stage: 1 },                            // in, turning to the counter on the left
+      { p: V(1.9, 1.52, -0.72), t: V(1.75, 1.32, -2.5), stop: true, hold: 2.4, dur: 2.8, stage: 2 },    // in front of the counter: the pharmacist behind it
+      { p: V(3.3, 1.52, -1.9), t: V(0.3, 1.3, -3.2), dur: 3.0, stage: 3 },                              // round the counter's end: shelves A behind her
+      { p: V(3.15, 1.55, -3.0), t: V(0.4, 1.25, -3.3), dur: 2.8, stage: 3 },
+      { p: V(3.1, 1.55, -2.5), t: V(4.0, 0.9, -3.1), dur: 2.4, stage: 4 },                              // the offers stand
+      { p: V(3.3, 1.5, -1.4), t: V(5.0, 1.3, -1.7), dur: 2.8, stage: 4 },                               // shelves C
+      { p: V(3.05, 1.6, -3.2), t: V(1.4, 1.25, -4.4), dur: 3.0, stage: 5 },                             // shelves B at the back
       { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },
     ] : front ? [
       { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },

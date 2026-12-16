@@ -23,6 +23,7 @@ with sync_playwright() as p:
     for c in counters:  # the counter at the back-left, seen from the customer's side
         pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % (c, 's1'))); pg.evaluate(CAM % ('2.75,1.45,-1.35', '1.32,0.62,-3.5')); shot(c)
     pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k1', 's1')).replace("layout:'back'", "layout:'window'"))
+    pg.evaluate("(()=>{const s=window.__shop3d; if (s.person) s.person.visible=false;})()")  # she stands between the camera and shelves B in this layout
     for sh in shelves:  # shelves B on the back wall, nothing in front of them in the window layout
         pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k1', sh)).replace("layout:'back'", "layout:'window'")); pg.evaluate(CAM % ('2.2,1.3,-2.15', '1.38,1.12,-4.6')); shot(sh)
     br.close()

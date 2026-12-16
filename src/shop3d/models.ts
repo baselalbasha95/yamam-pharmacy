@@ -368,8 +368,8 @@ function vitrineCounter(b: Builder, L: number, d: number, H: number, screen: num
 /** [body, top] materials of each counter: its return leg (when the layout has one) is built from them. */
 const LEG_MATS: Record<CounterStyle, [MatKey, MatKey]> = { k1: ['oak', 'stone'], k2: ['oak', 'stone'], k3: ['white', 'oak'], k4: ['oak', 'stone'], k5: ['white', 'oak'], k6: ['greenDeep', 'oak'], k7: ['oak', 'stone'], k8: ['white', 'stone'], k9: ['oak', 'dark'], k10: ['white', 'stone'], k11: ['white', 'stone'], k12: ['white', 'stone'], k13: ['white', 'stone'], k14: ['white', 'stone'] };
 /** The return leg at one end of the counter, running back from it (towards the pharmacist's side), with a rounded outer corner. */
-export function counterLegModel(b: Builder, L: number, d: number, len: number, style: CounterStyle) {
-  const [body, top] = LEG_MATS[style] || LEG_MATS.k1, w = 0.6, x = -L / 2 + w / 2, z = -d / 2 - len / 2;
+export function counterLegModel(b: Builder, L: number, d: number, len: number, style: CounterStyle, right = false) {
+  const [body, top] = LEG_MATS[style] || LEG_MATS.k1, w = 0.6, x = (right ? -1 : 1) * (-L / 2 + w / 2), z = -d / 2 - len / 2;
   b.box(w - 0.08, 0.1, len, 'dark', x, 0, z); b.box(w, 0.8, len - w / 2, body, x, 0.1, z + w / 4); b.cyl(w / 2, 0.8, body, x, 0.1, -d / 2 - len + w / 2, 24);
   b.box(w + 0.04, 0.05, len - w / 2, top, x, 0.9, z + w / 4, 0, { horiz: true }); b.cyl(w / 2 + 0.02, 0.05, top, x, 0.9, -d / 2 - len + w / 2, 24);
 }

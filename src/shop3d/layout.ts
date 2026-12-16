@@ -35,12 +35,11 @@ export const ON_COUNTER: Item[] = [
 /** Where the counter stands.
  *  'back'   = back-left, facing the big front (v0.23.3); the door is in the big front.
  *  'front'  = 1.5 m inside the door of the big front and facing it; the way into the shop is on its right.
- *  'window' = as in the designer's render Basel sent (real measurements, he says): right behind the big glass front, facing INTO the
- *             shop, the pharmacist between the glass and the counter. That only works with the entrance in the SMALL front, so this
- *             layout moves the door there (the built shop has it in the big front: Basel has to confirm). */
+ *  'window' = 150 cm behind the big glass front (the place from the designer's render), entrance in the SMALL front. Since note #13
+ *             it faces the glass: customers in front, the pharmacist and the shelves behind it (see SPOTS.window). */
 export type LayoutName = 'back' | 'front' | 'window';
 type Box = Partial<Pick<Item, 'x' | 'y' | 'w' | 'd'>>;
-type Spot = { face: [number, number]; door: 'big' | 'small'; leg: number; put: Record<string, Box>; faces?: Record<string, [number, number]> };
+type Spot = { face: [number, number]; door: 'big' | 'small'; leg: number; legRight?: boolean; put: Record<string, Box>; faces?: Record<string, [number, number]> };
 /** the pieces a layout may move, as they stand in the 'back' layout */
 const BASE: Record<string, Box> = {
   A: { x: 8, y: 20, w: 40, d: 280 }, C: { x: 486, y: 40, w: 40, d: 230 }, G: { x: 300, y: 323, w: 146, d: 50 }, K: { x: 34, y: 318, w: 196, d: 60 },
@@ -57,9 +56,14 @@ const SPOTS: Record<LayoutName, Spot> = {
   //  leaf of the small front; the offers stand turns lengthwise in the middle of the hall (a 100 cm aisle to shelves C, the counter's
   //  customer side stays free); the poisons cabinet moves 16 cm towards the WC door to make room for the waiting bench, which stands
   //  against the stepped right wall at the back, out of the way of the entrance.
+  // 2026-12-16 (design note #13, Basel): the pharmacist must NOT stand at the glass. The counter keeps its place 150 cm behind the big
+  // front but now FACES it: customers come in through the small front and stand between the glass and the counter, she stands on the
+  // inner side with all the shelves behind her. The return leg is at the pillar end and runs INTO the shop (60 cm stay free at the
+  // left wall, and the whole right end is open: her way out). The offers stand moves away to the right so it does not close her in,
+  // and the waiting bench comes to the customers' side under the big window.
   window: {
-    face: [0, -1], door: 'small', leg: 80, faces: { G: [1, 0], S: [-1, 0] },
-    put: { K: { x: 52, y: 150, w: 220 }, L: { x: 200, y: 162 }, T: { x: 96, y: 160 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 315, y: 255, w: 46, d: 146 }, P: { x: 302, w: 118 }, S: { x: 430, y: 365, w: 40, d: 100 } },
+    face: [0, 1], door: 'small', leg: 80, legRight: true, faces: { G: [-1, 0], S: [0, -1] },
+    put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 230, w: 46, d: 146 }, P: { x: 302, w: 118 }, S: { x: 84, y: 14, w: 110, d: 40 } },
   },
 };
 let current: LayoutName = 'window';
@@ -74,6 +78,8 @@ export const layoutFace = (id: string): [number, number] | undefined => (id === 
 export const counterFace = (): [number, number] => SPOTS[current].face;
 /** Length (cm) of the counter's return leg towards the glass, 0 = a straight counter. */
 export const counterLeg = (): number => SPOTS[current].leg;
+/** The leg is at the counter's right end as the customer sees it (default: the left end). */
+export const counterLegRight = (): boolean => !!SPOTS[current].legRight;
 export const doorSide = (): 'big' | 'small' => SPOTS[current].door;
 // Basel confirmed (2026-12-15): people enter through the SMALL front, the big one is a display window, the counter stands behind it.
 setLayout('window');

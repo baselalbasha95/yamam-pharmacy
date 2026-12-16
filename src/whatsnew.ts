@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16i', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d"]', t: ['الصيدلانية ورا الطاولة مش عند القزاز', 'The pharmacist behind the counter, not at the glass'], b: ['بالترتيب الأساسي الطاولة ضلّت بمكانها بس انقلبت: وجهها للواجهة الكبيرة والزباين قدّامها، والصيدلانية من جوّا وكل الرفوف وراها. ضلع الـ L صار لجوّا المحل، الستاند بعّد عنها لليمين، ومقعد الانتظار صار عند الواجهة. (من ملاحظة انبعتت من صفحة المحل.)', 'In the default arrangement the counter kept its place but turned round: it faces the big window with the customers in front, the pharmacist on the inner side with all the shelves behind her. The L leg now runs into the shop, the stand moved away to the right and the waiting bench stands by the window. (From a note sent from the shop page.)'] },
+  ] },
   { id: '2026-12-16h', steps: [
     { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['الستايل الأبيض المضوّي', 'The lit white style'], b: ['زر جديد فوق أشكال الطاولة: بكبسة وحدة المحل بيصير أبيض بإضاءة دافية مخفية (طاولة 14 بالاسم وشعار مضوّي عالخشب وسطح قزاز، رفوف 9 كل رف مضوّي مع أعمدة خشب ونباتات، حيطان بيضا). وبعدها بتغيّري أي شي من القوائم. والإضاءة «أبيض دافي مضوّي» صارت خيار لحالها.', 'A new button above the counter designs: one tap turns the shop white with warm hidden lighting (counter 14 with the name, a lit symbol on oak and a glass top; shelves 9 with every shelf lit, oak pilasters and plants; white walls). Then change anything from the lists. "Warm white, hidden lights" is also a lighting option on its own.'] },
   ] },

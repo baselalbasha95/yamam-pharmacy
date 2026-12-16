@@ -67,8 +67,10 @@ const SPOTS: Record<LayoutName, Spot> = {
   // left wall, and the whole right end is open: her way out). The offers stand moves away to the right so it does not close her in,
   // and the waiting bench comes to the customers' side under the big window.
   window: {
-    face: [0, 1], door: 'small', leg: 80, legRight: true, faces: { G: [-1, 0], S: [0, -1] },
-    put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 200, w: 46, d: 146 }, S: { x: 84, y: 14, w: 110, d: 40 } },
+    // 2026-12-16 (design note #16 from Yamam, confirmed by Basel): the way in IS the big front (its door), the small front is display
+    // only. So nothing may stand inside the big front: the waiting bench moves under the small window.
+    face: [0, 1], door: 'big', leg: 80, legRight: true, faces: { G: [-1, 0], S: [0, -1] },
+    put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 200, w: 46, d: 146 }, S: { x: 392, y: 14, w: 110, d: 40 } },
   },
 };
 let current: LayoutName = 'window';

@@ -226,7 +226,7 @@ function laptop(b: Builder, x: number, y: number, z: number) {
 /** What stands on every counter: the sales laptop and the cash drawer (drawer towards the pharmacist). */
 function onTop(b: Builder, y: number, lx = -0.43, tx = 0.49) { laptop(b, lx, y, -0.05); b.box(0.42, 0.11, 0.36, 'dark', tx, y, -0.06, 0.006); b.box(0.36, 0.05, 0.006, 'steel', tx, y + 0.025, -0.243); }
 export type CounterStyle = 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13' | 'k14';
-export type ShelfStyle = 's1' | 's2' | 's3' | 's5' | 's6' | 's8' | 's9' | 's10';
+export type ShelfStyle = 's1' | 's2' | 's3' | 's5' | 's6' | 's8' | 's9' | 's10' | 's11';
 /** The nine counters proposed to the carpenter (same numbers as the pictures sent to Basel). L long, d deep, front towards +z. */
 export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) => void> = {
   k1: (b, L, d) => { // oak slats, thick white stone top, the lit pharmacy symbol
@@ -467,7 +467,24 @@ function shelfS10(b: Builder, w: number, h: number, d: number, _k: string, seed:
   for (let i = 1; i < rows; i++) b.box(iw, rh * 0.8, 0.002, 'glow', 0, 0.14 + i * rh - 0.03 - rh * 0.8, -d / 2 + 0.022, 0, G); // each shelf lights the back panel under it
   b.box(iw, 0.5, 0.002, 'glow', 0, top - 0.5, -d / 2 + 0.023, 0, G);
 }
-export const SHELVES: Record<ShelfStyle, (b: Builder, w: number, h: number, d: number, signKey: string, seed: number) => void> = { s1: shelfS1, s2: shelfS2, s3: shelfS3, s5: shelfS5, s6: shelfS6, s8: shelfS8, s9: shelfS9, s10: shelfS10 };
+/** s11 (the pharmacist's own wish, note #17): white above, closed light-wood cupboards below. White open shelves with a light under
+ *  each one on a white back, a white head band with the section's name; the lower 85 cm are oak doors with slim handles on a dark plinth. */
+function shelfS11(b: Builder, w: number, h: number, d: number, signKey: string, seed: number) {
+  const c = bayOf(w, 0.6), low = 0.86;
+  b.box(w, 0.08, d - 0.03, 'dark', 0, 0, -0.01); b.box(w, low - 0.08, d - 0.02, 'oak', 0, 0.08, -0.01);                       // plinth and the cupboard body
+  for (let i = 0; i < c.n; i++) for (const k of [-1, 1]) { const x = c.x0 + (i + 0.5) * c.bw + k * c.bw / 4; b.box(c.bw / 2 - 0.012, low - 0.11, 0.02, 'oak', x, 0.095, d / 2 - 0.012, 0.004); b.box(0.012, 0.16, 0.014, 'steel', x - k * (c.bw / 4 - 0.035), 0.56, d / 2 + 0.004); }
+  b.box(w, 0.03, d + 0.01, 'white', 0, low, 0.005, 0.004);                                                                  // a white worktop line between the two halves
+  b.box(0.03, h - low, d, 'white', -w / 2 + 0.015, low, 0); b.box(0.03, h - low, d, 'white', w / 2 - 0.015, low, 0); b.box(w, 0.03, d, 'white', 0, h - 0.03, 0);
+  b.box(w - 0.04, h - low - 0.03, 0.012, 'white', 0, low + 0.03, -d / 2 + 0.008);
+  b.box(w - 0.06, 0.2, 0.02, 'white', 0, h - 0.24, d / 2 - 0.012); b.sign(signKey, w - 0.06, 0.16, 0, h - 0.13, d / 2 - 0.0015, 'plain');
+  for (let i = 1; i < c.n; i++) b.box(0.02, h - low - 0.27, d - 0.04, 'white', c.x0 + i * c.bw, low + 0.03, -0.01);
+  const rows = Math.max(2, Math.floor((h - low - 0.3) / 0.3)), rh = (h - low - 0.3) / rows;
+  for (let i = 0; i < rows; i++) {
+    const y = low + 0.03 + i * rh; if (i) b.box(w - 0.06, 0.022, d - 0.04, 'white', 0, y - 0.022, -0.01); b.box(w - 0.1, 0.006, 0.006, 'led', 0, y + rh - 0.035, d / 2 - 0.06);
+    for (let k = 0; k < c.n; k++) b.meds(c.x0 + k * c.bw + 0.012, c.x0 + (k + 1) * c.bw - 0.012, y, d / 2 - 0.05, Math.min(0.25, rh - 0.05), 0.12, seed + i * 5 + k);
+  }
+}
+export const SHELVES: Record<ShelfStyle, (b: Builder, w: number, h: number, d: number, signKey: string, seed: number) => void> = { s1: shelfS1, s2: shelfS2, s3: shelfS3, s5: shelfS5, s6: shelfS6, s8: shelfS8, s9: shelfS9, s10: shelfS10, s11: shelfS11 };
 /** A wall unit in one of the styles proposed to the carpenter (numbers as on the pictures; default s1: drawers below, open lit shelves above). */
 /** A rounded end for a run of shelves (after the architect's model): open round tiers on a steel post, standing just past the end
  *  of the unit (x = the unit's end, towards dir). White, like the open shelves; the top tier carries a small plant. */

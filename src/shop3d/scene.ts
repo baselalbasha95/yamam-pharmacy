@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, shelfCap, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
+import { buildSign, signGlow, type SignShape } from './signs';
 import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, type Item, type LayoutName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
@@ -21,8 +22,8 @@ export interface SceneOpts {
 }
 
 /** What the page lets the user change (the numbers of the counters and shelves are those of the carpenter's pictures). */
-export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string }
-export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'window', wood: 'light', wall: 'wood', accent: 'theme', light: 'day' };
+export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string; sign: SignShape; signColor: string }
+export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'window', wood: 'light', wall: 'wood', accent: 'theme', light: 'day', sign: 'band', signColor: 'accent' };
 /** wood tone = [furniture tint, wall tint], multiplied with the oak sample */
 const WOODS: Record<string, [number, number]> = {
   light: [0xffffff, 0xf3e9dc], beige: [0xf3e6d2, 0xf1e6d6], honey: [0xf2c98f, 0xeccf9f], cherry: [0xc98566, 0xd9a388], walnut: [0x9c6c49, 0xb48d69], wenge: [0x5c463c, 0x7a6558], grey: [0xc4c2be, 0xd6d4cf], black: [0x4a4744, 0x6a6764],
@@ -128,8 +129,7 @@ function buildFront(b: Builder, door: 'big' | 'small' = 'big') {
   // the two roller-shutter boxes with their guide rails, and the sign band above them
   b.box(3.0, 0.4, 0.3, 'shutter', 1.5, GLASS_H, 0.18); b.box(1.7, 0.4, 0.3, 'shutter', 4.45, GLASS_H, 0.18);
   for (const x of [0.03, 2.97, 3.63, 5.27]) b.box(0.06, GLASS_H, 0.05, 'steel', x, 0, 0.06);
-  b.box(5.3, 0.6, 0.14, 'green', 2.65, H, 0.26); b.box(5.3, 0.02, 0.15, 'brass', 2.65, H - 0.02, 0.26);
-  b.sign('name', 5.3, 0.6, 2.65, H + 0.3, 0.3315, 'green', 0.56);
+  // the street sign itself is built apart (signs.ts): its shape and colour are options
 }
 /** The street: only shown while the camera stands outside at eye level (the tour's first shot, the "front" view). */
 function buildContext(b: Builder) {
@@ -171,7 +171,7 @@ export class ShopScene {
   private doors: THREE.Group[] = []; private person: THREE.Mesh | null = null; private hl!: THREE.LineSegments;
   private medBoxes!: THREE.InstancedMesh; private medBottles!: THREE.InstancedMesh; private proxies: THREE.Mesh[] = [];
   private fb = new Builder(); private signs: { spec: SignSpec; mesh: THREE.Mesh; canvas: HTMLCanvasElement; furn: boolean }[] = [];
-  private style: ShopStyle = { ...DEFAULT_STYLE }; private theme = new THREE.Color(0x0f6b4f); private gFront = new THREE.Group(); private frontDoor: 'big' | 'small' = 'big'; private wallMap: THREE.Texture | null = null; private key: THREE.DirectionalLight | null = null; private fill: THREE.DirectionalLight | null = null; private lamp: THREE.PointLight | null = null; private amb: THREE.HemisphereLight | null = null; private spots: THREE.SpotLight[] = [];
+  private style: ShopStyle = { ...DEFAULT_STYLE }; private theme = new THREE.Color(0x0f6b4f); private gFront = new THREE.Group(); private gSign: THREE.Group | null = null; private frontDoor: 'big' | 'small' = 'big'; private wallMap: THREE.Texture | null = null; private key: THREE.DirectionalLight | null = null; private fill: THREE.DirectionalLight | null = null; private lamp: THREE.PointLight | null = null; private amb: THREE.HemisphereLight | null = null; private spots: THREE.SpotLight[] = [];
   private low: boolean; private shadows: boolean;
   private raf = 0; private last = 0; private dirty = true; private alive = true; private onScreen = true; private ready = false;
   private look = V(2.65, 1, -2.6);
@@ -259,6 +259,12 @@ export class ShopScene {
     for (const c of [...this.gFront.children]) { this.gFront.remove(c); const m = c as THREE.Mesh; m.geometry?.dispose(); for (const mat of (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.MeshStandardMaterial[]) if (!shared.has(mat)) { mat.map?.dispose(); mat.dispose(); } }
     this.signs = this.signs.filter((x) => x.furn); this.frontDoor = doorSide();
     const b = new Builder(); buildFront(b, this.frontDoor); b.flush(this.gFront, this.mats, false); for (const sp of b.signs) this.addSign(sp, this.gFront, false);
+    this.gSign = new THREE.Group(); this.gFront.add(this.gSign); this.drawSign();
+  }
+  /** The street sign: shape and colour from the look options ('accent' = the shop's accent colour). */
+  private drawSign() {
+    if (!this.gSign || !this.mats) return; const st = this.style, c = ACCENTS[st.signColor];
+    buildSign(this.gSign, { shape: st.sign || 'band', color: c === undefined ? this.green.clone() : new THREE.Color(c), name: this.o.texts.name || '', W: 5.3, y: H, cx: 2.65, z: 0.19, oak: (this.mats.oak as THREE.MeshStandardMaterial).map, glow: (LIGHTS[st.light] || LIGHTS.day).sign });
   }
   private placeDoor() { const dx = doorSide() === 'big' ? 1.5 : 4.45; if (this.doors[0]) this.doors[0].position.x = dx - 0.45; if (this.doors[1]) this.doors[1].position.x = dx + 0.45; }
   private addSign(spec: SignSpec, g: THREE.Object3D, furn: boolean) {
@@ -289,6 +295,7 @@ export class ShopScene {
   setStyle(st: ShopStyle) {
     const old = this.style; this.style = { ...st }; if (!this.ready) return;
     if (old.counter !== st.counter || old.shelf !== st.shelf || old.layout !== st.layout) { if (this.tour?.playing) this.stop(false); setLayout(st.layout); if (this.frontDoor !== doorSide()) { this.setDoor(0); this.buildFrontNow(); this.placeDoor(); } this.rebuildFurn(); this.placePerson(); }
+    if (old.sign !== st.sign || old.signColor !== st.signColor) this.drawSign();
     this.applyLook(); this.invalidate();
   }
   private applyLook() {
@@ -304,6 +311,7 @@ export class ShopScene {
     for (const sp of this.spots) sp.intensity = l.spot;
     if (this.amb) this.amb.intensity = l.amb || 0; (this.mats.glow as THREE.MeshBasicMaterial).opacity = Math.max(0.1, Math.min(0.62, (l.led - 1.5) / 7));
     m.led.emissiveIntensity = l.led; m.ledG.emissiveIntensity = l.led * 0.9; m.crossLit.emissiveIntensity = l.glow; m.screen.emissiveIntensity = 0.55 + l.glow * 0.3; m.spot.emissiveIntensity = l.led;
+    if (this.gSign) signGlow(this.gSign, l.sign);
     for (const sg of this.signs) (sg.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = (sg.spec.bg === 'plain' ? 0 : sg.spec.key === 'name' ? 0.35 : 0.12) * l.sign;
   }
 
@@ -323,7 +331,7 @@ export class ShopScene {
       ((s.mesh.material as THREE.MeshStandardMaterial).map as THREE.CanvasTexture).needsUpdate = true;
     }
   }
-  setTexts(t: Record<string, string>) { this.o.texts = t; if (this.ready) { this.drawSigns(); this.invalidate(); } }
+  setTexts(t: Record<string, string>) { this.o.texts = t; if (this.ready) { this.drawSigns(); this.drawSign(); this.invalidate(); } }
   /** The brand colour changed (theme): recolour the green parts, the green medicine boxes and the signs. */
   setGreen(css: string) {
     const old = this.green.getHex(); this.setGreenColor(css); if (!this.ready || old === this.green.getHex()) return;
@@ -334,7 +342,7 @@ export class ShopScene {
     m.green.color.copy(this.green); m.greenDeep.color.copy(this.green).multiplyScalar(0.62); m.crossLit.color.copy(this.green).lerp(new THREE.Color(0x2fe0a0), 0.35); m.crossLit.emissive.copy(this.green); m.screen.emissive.copy(this.green);
     const set = (mesh: THREE.InstancedMesh, list: { c: number }[]) => { list.forEach((it, i) => { if (it.c === 2) mesh.setColorAt(i, this.green); }); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
     set(this.medBoxes, this.fb.boxes); set(this.medBottles, this.fb.bottles);
-    this.drawSigns(); this.invalidate();
+    this.drawSigns(); this.drawSign(); this.invalidate();
   }
   /** She stands behind the counter, wherever the layout puts it. */
   private placePerson() {
@@ -410,9 +418,8 @@ export class ShopScene {
     const front = this.style.layout === 'front';
     const keys: Key[] = this.style.layout === 'window' ? [
       { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },
-      { p: V(4.45, 1.6, 2.3), t: V(4.45, 1.45, -2.0), dur: 3.4, stage: 1 },                             // to the door in the small front
-      { p: V(4.45, 1.58, -0.55), t: V(1.9, 1.34, -1.9), dur: 2.6, stage: 1 },                            // in, turning to the counter on the left
-      { p: V(1.9, 1.52, -0.72), t: V(1.75, 1.32, -2.5), stop: true, hold: 2.4, dur: 2.8, stage: 2 },    // in front of the counter: the pharmacist behind it
+      { p: V(1.5, 1.6, 2.3), t: V(1.5, 1.45, -2.0), dur: 3.4, stage: 1 },                               // to the door in the big front (it opens)
+      { p: V(1.52, 1.54, -0.5), t: V(1.7, 1.32, -2.5), stop: true, hold: 2.4, dur: 2.8, stage: 2 },     // just inside: the pharmacist behind the counter
       { p: V(3.3, 1.52, -1.9), t: V(0.3, 1.3, -3.2), dur: 3.0, stage: 3 },                              // round the counter's end: shelves A behind her
       { p: V(3.15, 1.55, -3.0), t: V(0.4, 1.25, -3.3), dur: 2.8, stage: 3 },
       { p: V(3.1, 1.55, -2.5), t: V(4.0, 0.9, -3.1), dur: 2.4, stage: 4 },                              // the offers stand

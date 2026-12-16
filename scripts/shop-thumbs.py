@@ -26,4 +26,8 @@ with sync_playwright() as p:
     pg.evaluate("(()=>{const s=window.__shop3d; if (s.person) s.person.visible=false;})()")  # she stands between the camera and shelves B in this layout
     for sh in shelves:  # shelves B on the back wall, nothing in front of them in the window layout
         pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k1', sh)).replace("layout:'back'", "layout:'window'")); pg.evaluate(CAM % ('2.2,1.3,-2.15', '1.38,1.12,-4.6')); shot(sh)
+    # the street signs, seen from the pavement (sign-<shape>.jpg)
+    signs = re.search(r"export type SignShape = ([^;]+);", open(os.path.join(os.path.dirname(__file__), '..', 'src', 'shop3d', 'signs.ts')).read()).group(1).replace("'", '').replace(' ', '').split('|')
+    for sg in signs:
+        pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k1', 's1')).replace("layout:'back'", "layout:'window'").replace("light:'day'", "light:'day',sign:'%s',signColor:'accent'" % sg)); pg.evaluate(CAM % ('2.65,2.9,5.2', '2.65,3.0,0')); shot('sign-' + sg)
     br.close()

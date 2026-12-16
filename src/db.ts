@@ -37,7 +37,8 @@ export interface Insurer extends Synced { id: string; name: string; phone?: stri
 export interface CountLine { itemId: string; name: string; expected: number; counted: number }
 export interface StockCount extends Synced { id: string; at: number; userId?: string; status: 'open' | 'applied'; lines: CountLine[]; appliedAt?: number; }
 export interface Feedback extends Synced { id: string; at: number; userId?: string; device?: string; route: string; kind: 'problem' | 'idea' | 'question' | 'note'; text: string; image?: string; status: 'new' | 'sent' | 'deleted' /* deleted in the app, its issue still to be closed */;
-  issue?: number; remote?: 'sent' | 'failed'; remoteState?: 'open' | 'working' | 'review' | 'done'; reply?: string; seenDone?: boolean; }
+  issue?: number; remote?: 'sent' | 'failed'; remoteState?: 'open' | 'working' | 'review' | 'done' | 'ask' /* the developer asked something: answer under the note */; reply?: string; seenDone?: boolean;
+  /** the thread under the note: the developer's replies (from the server) and my own answers */ replies?: { at: number; text: string }[]; myReplies?: { at: number; text: string }[]; }
 export interface DrugRef extends Synced { id: string; name: string; nameAr?: string; strength?: string; form?: string; barcode?: string; company?: string; generic?: string; price: number; pharmacistPrice?: number; source: string; updatedOn: string;  docId?: string;}
 export interface Audit extends Synced { id: string; at: number; userId?: string; device: string; action: string; detail: string; }
 export interface Request extends Synced { id: string; at: number; name: string; itemId?: string; customerName?: string; phone?: string; qty?: number; status: 'open' | 'arrived' | 'done'; arrivedAt?: number; userId?: string; }

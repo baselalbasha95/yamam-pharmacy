@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16j', steps: [
+    { route: 'feedback', sel: '[data-tour="fb-thread"]', t: ['ردّي تحت ملاحظتك', 'Answer under your note'], b: ['تحت كل ملاحظة انبعتت صار في محادثة متل التعليقات تحت المنشور: إذا الملاحظة مش واضحة بيجيكي سؤال (الحالة «بدنا توضيح منك») وبتجاوبي بنفس المكان، وفيكي تردّي أو تزيدي شي عالملاحظة بأي وقت. نفس الشي بـ «ملاحظاتي» بصفحة المحل 3D.', 'Under each sent note there is now a conversation, like comments under a post: if a note is not clear you get a question (state "We need a clarification") and answer in the same place, and you can reply or add to the note at any time. The same in "My notes" on the 3D shop page.'] },
+    { route: 'shop', sel: '[data-tour="shop3d"]', t: ['الزاوية اليمين ورا صارت رفوف', 'The right back corner is shelves now'], b: ['على رسم المهندسة: مكان الخزانة صار رفوف عالحيط الخلفي وعلى الحيط الجانبي، بأطراف مدوّرة، وباب الغرفة الخلفية صار خشب.', 'After the architect\'s model: shelves on the back wall and on the side wall where the cabinet stood, with rounded ends, and the back-room door is wood.'] },
+  ] },
   { id: '2026-12-16i', steps: [
     { route: 'shop', sel: '[data-tour="shop3d"]', t: ['الصيدلانية ورا الطاولة مش عند القزاز', 'The pharmacist behind the counter, not at the glass'], b: ['بالترتيب الأساسي الطاولة ضلّت بمكانها بس انقلبت: وجهها للواجهة الكبيرة والزباين قدّامها، والصيدلانية من جوّا وكل الرفوف وراها. ضلع الـ L صار لجوّا المحل، الستاند بعّد عنها لليمين، ومقعد الانتظار صار عند الواجهة. (من ملاحظة انبعتت من صفحة المحل.)', 'In the default arrangement the counter kept its place but turned round: it faces the big window with the customers in front, the pharmacist on the inner side with all the shelves behind her. The L leg now runs into the shop, the stand moved away to the right and the waiting bench stands by the window. (From a note sent from the shop page.)'] },
   ] },

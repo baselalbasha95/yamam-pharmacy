@@ -6,7 +6,7 @@
 // with a mezzanine over it. Furniture, ceiling height (300) and the mezzanine height (220) are SUGGESTIONS, easy to move here.
 export type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till' | 'tank';
 export type Face = 'f' | 'b' | 'l' | 'r';
-export type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; ar: string; en: string };
+export type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; cap?: 'l' | 'r' /* a rounded end of open tiers at that end (as the customer sees the piece) */; ar: string; en: string };
 export const HALL: [number, number][] = [[0, 0], [530, 0], [530, 360], [470, 360], [470, 480], [0, 480]];
 export const BACK: [number, number][] = [[240, 480], [470, 480], [470, 715], [360, 690]];
 export const CEIL = 300, MEZZ = 220;
@@ -20,7 +20,11 @@ export const FURNITURE: Item[] = [
   { id: 'G', kind: 'gondola', x: 300, y: 323, w: 146, d: 50, h: 141, open: ['f', 'b'], ar: 'ستاند العروض', en: 'Offers stand' },
   // the counter faces the big front (with the door), where the ladder stood in Basel's video: back-left, shelves B behind it
   { id: 'K', kind: 'counter', x: 34, y: 318, w: 196, d: 60, h: 95, ar: 'طاولة البيع', en: 'Counter' },
-  { id: 'P', kind: 'poison', x: 318, y: 440, w: 132, d: 34, h: 200, ar: 'خزانة السموم', en: 'Poisons store' },
+  // 2026-12-16 (design notes #14, #15, Abeer, the architect designing the shop; Basel agreed): the right back corner is SHELVES, not a
+  // cabinet, as in her model: a run on the back wall from the WC door to the corner (P) and a short run on the stepped right wall (D),
+  // each ending in rounded open tiers. The model has no locked poisons cabinet any more: where it goes is still to be decided.
+  { id: 'P', kind: 'shelf', x: 322, y: 440, w: 148, d: 34, h: 220, open: ['f'], cap: 'l', ar: 'رفوف الزاوية', en: 'Corner shelves' },
+  { id: 'D', kind: 'shelf', x: 436, y: 372, w: 34, d: 68, h: 220, open: ['l'], cap: 'r', ar: 'رفوف الزاوية (جنب)', en: 'Corner shelves (side)' },
   // v0.24: the fridge stands against the step of the right wall (it was outside the wall, behind the step, before)
   { id: 'F', kind: 'fridge', x: 474, y: 302, w: 52, d: 56, h: 180, open: ['f'], ar: 'براد', en: 'Fridge' },
   { id: 'S', kind: 'seat', x: 376, y: 26, w: 100, d: 40, h: 45, ar: 'مقعد انتظار', en: 'Waiting bench' },
@@ -42,8 +46,8 @@ type Box = Partial<Pick<Item, 'x' | 'y' | 'w' | 'd'>>;
 type Spot = { face: [number, number]; door: 'big' | 'small'; leg: number; legRight?: boolean; put: Record<string, Box>; faces?: Record<string, [number, number]> };
 /** the pieces a layout may move, as they stand in the 'back' layout */
 const BASE: Record<string, Box> = {
-  A: { x: 8, y: 20, w: 40, d: 280 }, C: { x: 486, y: 40, w: 40, d: 230 }, G: { x: 300, y: 323, w: 146, d: 50 }, K: { x: 34, y: 318, w: 196, d: 60 },
-  P: { x: 318, y: 440, w: 132, d: 34 }, S: { x: 376, y: 26, w: 100, d: 40 }, L: { x: 70, y: 342 }, T: { x: 160, y: 334 },
+  A: { x: 8, y: 20, w: 40, d: 280 }, C: { x: 486, y: 40, w: 40, d: 230 }, G: { x: 290, y: 323, w: 136, d: 50 }, K: { x: 34, y: 318, w: 196, d: 60 },
+  P: { x: 322, y: 440, w: 148, d: 34 }, S: { x: 376, y: 26, w: 100, d: 40 }, L: { x: 70, y: 342 }, T: { x: 160, y: 334 },
 };
 const SPOTS: Record<LayoutName, Spot> = {
   back: { face: [0, 1], door: 'big', leg: 0, put: {} },
@@ -63,7 +67,7 @@ const SPOTS: Record<LayoutName, Spot> = {
   // and the waiting bench comes to the customers' side under the big window.
   window: {
     face: [0, 1], door: 'small', leg: 80, legRight: true, faces: { G: [-1, 0], S: [0, -1] },
-    put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 230, w: 46, d: 146 }, P: { x: 302, w: 118 }, S: { x: 84, y: 14, w: 110, d: 40 } },
+    put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 200, w: 46, d: 146 }, S: { x: 84, y: 14, w: 110, d: 40 } },
   },
 };
 let current: LayoutName = 'window';

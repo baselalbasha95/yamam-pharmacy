@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, poisonCabinet, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
+import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, shelfCap, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
 import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, type Item, type LayoutName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
@@ -48,7 +48,7 @@ const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], F: [0, 1], S: [0, -1], W: [0, 1] };
+const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], D: [-1, 0], F: [0, 1], S: [0, -1], W: [0, 1] };
 
 // ---------- the building ----------
 /** A wall quad from plan point a to c (cm), facing the side where `inside` is; `off` moves it towards the inside. UVs in wood size. */
@@ -95,6 +95,8 @@ function buildWalls(b: Builder) {
   clad(b, [300, 480], [470, 480], MZ, IN); wall(b, [230, 480], [300, 480], 2.05, MZ, 'oakWall', IN);
   clad(b, [530, 0], [530, 360], H, IN); clad(b, [530, 360], [470, 360], H, IN); clad(b, [470, 360], [470, 480], H, IN);
   wall(b, [0, 0], [530, 0], GLASS_H, H, 'oakWall', IN);
+  // the door to the back room (Abeer's model, note #15): an oak leaf in the 70 cm opening, with a frame and a brass handle
+  b.box(0.7, 2.05, 0.045, 'oak', 2.65, 0, -4.8); b.box(0.05, 2.09, 0.07, 'dark', 2.275, 0, -4.8); b.box(0.05, 2.09, 0.07, 'dark', 3.025, 0, -4.8); b.box(0.8, 0.05, 0.07, 'dark', 2.65, 2.05, -4.8); b.box(0.022, 0.16, 0.05, 'brass', 2.38, 0.98, -4.76);
   // the back room (WC): plain plaster, tiled to the mezzanine
   for (const [p, q] of [[[240, 480], [360, 690]], [[360, 690], [470, 715]], [[470, 715], [470, 480]]] as [[number, number], [number, number]][]) wall(b, p, q, 0, H, 'plaster', RM);
   wall(b, [300, 480], [470, 480], 0, MZ, 'plaster', RM); wall(b, [240, 480], [300, 480], 2.05, MZ, 'plaster', RM);
@@ -149,10 +151,9 @@ function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
   const f = layoutFace(it.id) || FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
-  if (it.kind === 'shelf') shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf);
+  if (it.kind === 'shelf') { shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf); if (it.cap) shelfCap(b, w, h, d, it.cap === 'r' ? 1 : -1); }
   else if (it.kind === 'counter') { counter(b, w, d, st.counter); if (counterLeg()) counterLegModel(b, w, d, counterLeg() / 100, st.counter, counterLegRight()); }
   else if (it.kind === 'gondola') gondola(b, w, h - 0.06, d, 50);
-  else if (it.kind === 'poison') poisonCabinet(b, w, h, d);
   else if (it.kind === 'fridge') fridge(b, w, h, d, 90);
   else if (it.kind === 'seat') bench(b, w, d);
   b.pop(); b.furn = '';
@@ -415,7 +416,8 @@ export class ShopScene {
       { p: V(3.15, 1.55, -3.0), t: V(0.4, 1.25, -3.3), dur: 2.8, stage: 3 },
       { p: V(3.1, 1.55, -2.5), t: V(4.0, 0.9, -3.1), dur: 2.4, stage: 4 },                              // the offers stand
       { p: V(3.3, 1.5, -1.4), t: V(5.0, 1.3, -1.7), dur: 2.8, stage: 4 },                               // shelves C
-      { p: V(3.05, 1.6, -3.2), t: V(1.4, 1.25, -4.4), dur: 3.0, stage: 5 },                             // shelves B at the back
+      { p: V(2.9, 1.55, -3.3), t: V(4.3, 1.2, -4.6), dur: 2.8, stage: 5 },                              // the rounded corner shelves and the oak door
+      { p: V(3.0, 1.6, -3.2), t: V(1.4, 1.25, -4.4), dur: 2.6, stage: 5 },                              // shelves B at the back
       { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },
     ] : front ? [
       { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },

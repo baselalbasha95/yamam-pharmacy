@@ -7,7 +7,9 @@ import { createPortal } from 'react-dom';
 
 type Lf = (ar: string, en: string) => string;
 type Att = { id: string; kind: 'image' | 'video'; blob: Blob; url: string; name: string; auto?: boolean };
-type Mine = { id: string; n: number; at: number; text: string; files: number; state?: 'open' | 'working' | 'review' | 'done'; reply?: string; seen?: boolean };
+/** A sent note with its thread: `replies` = the developer's side (from the server), `mine` = my own answers (kept on this device). */
+type Msg = { at: number; text: string };
+type Mine = { id: string; n: number; at: number; text: string; files: number; state?: 'open' | 'working' | 'review' | 'done' | 'ask'; reply?: string; replies?: Msg[]; mine?: Msg[]; read?: number; seen?: boolean };
 
 const MAX_IMG = 8, MAX_VID = 2, MAX_VIDEO_MB = 25;
 const BUILD = (import.meta.env.VITE_BUILD_ID as string) || '';
@@ -49,19 +51,19 @@ export function ReviewTimes({ L }: { L: Lf }) {
 export default function ShopNotes({ L, who, src, siteKey }: { L: Lf; who?: { name?: string; role?: string }; src: 'app' | 'public'; siteKey?: () => Promise<string> }) {
   const [open, setOpen] = useState(false);
   const [mine, setMine] = useState<Mine[]>(load);
-  const fresh = mine.filter((m) => m.state === 'done' && !m.seen).length;
+  const fresh = mine.filter((m) => (m.replies?.length || 0) > (m.read || 0) || (m.state === 'done' && !m.seen)).length;
 
   // how the sent notes are doing (the same public status endpoint the app uses)
   useEffect(() => {
     let on = true;
     const check = async () => {
-      const list = load(); const wait = list.filter((m) => m.n && m.state !== 'done');
+      const list = load(); const wait = list.filter((m) => m.n && (m.state !== 'done' || Date.now() - m.at < 30 * 864e5)).slice(0, 30);
       if (!wait.length || !navigator.onLine) return;
       try {
         const r = await fetch(`./api/feedback/status?n=${wait.map((m) => m.n).join(',')}`, { cache: 'no-store' }); if (!r.ok) return;
-        const { items } = await r.json() as { items: { n: number; state: Mine['state'] | 'missing'; reply?: string }[] };
+        const { items } = await r.json() as { items: { n: number; state: Mine['state'] | 'missing'; reply?: string; replies?: Msg[] }[] };
         let ch = false;
-        for (const it of items) { const m = list.find((x) => x.n === it.n); if (m && it.state !== 'missing' && (m.state !== it.state || (m.reply || '') !== (it.reply || ''))) { m.state = it.state; m.reply = it.reply || undefined; ch = true; } }
+        for (const it of items) { const m = list.find((x) => x.n === it.n); if (m && it.state !== 'missing' && (m.state !== it.state || (m.reply || '') !== (it.reply || '') || (m.replies?.length || 0) !== (it.replies?.length || 0))) { m.state = it.state; m.reply = it.reply || undefined; m.replies = it.replies || (it.reply ? [{ at: Date.now(), text: it.reply }] : []); ch = true; } }
         if (ch && on) { save(list); setMine(list); }
       } catch { /* offline */ }
     };
@@ -110,7 +112,7 @@ function NoteWindow({ L, who, src, siteKey, mine, setMine, onClose }: { L: Lf; w
     if (shot) void fetch(shot).then((r) => r.blob()).then((blob) => setAtts((a) => [{ id: rid(), kind: 'image', blob, url: URL.createObjectURL(blob), name: 'view.jpg', auto: true }, ...a]));
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k);
     // seen: the "done" badge on the button goes away once the window was opened
-    if (mine.some((m) => m.state === 'done' && !m.seen)) setMine(mine.map((m) => (m.state === 'done' ? { ...m, seen: true } : m)));
+    if (mine.some((m) => (m.state === 'done' && !m.seen) || (m.replies?.length || 0) > (m.read || 0))) setMine(mine.map((m) => ({ ...m, seen: m.state === 'done' ? true : m.seen, read: m.replies?.length || 0 })));
     return () => { removeEventListener('keydown', k); micOn.current = false; try { rec.current?.stop(); } catch { /* not started */ } attsRef.current.forEach((a) => URL.revokeObjectURL(a.url)); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -160,13 +162,29 @@ function NoteWindow({ L, who, src, siteKey, mine, setMine, onClose }: { L: Lf; w
       if (!r.ok) throw new Error(r.status === 403 ? badName : r.status === 429 ? L('في ملاحظات كتير هالساعة. جرّبي بعد شوي.', 'Too many notes this hour. Try again later.') : r.status === 404 || r.status === 405 || r.status === 503 ? L('إرسال الملاحظات مش شغّال على هالنسخة.', 'Sending notes is not available on this copy.') : L('ما انبعتت', 'Not sent') + ` (${r.status})`);
       const { issue } = await r.json() as { issue: number };
       try { if (src === 'public') localStorage.setItem('shopNoteName', name.trim()); } catch { /* private mode */ }
-      setMine([{ id, n: issue, at: Date.now(), text: text.trim().slice(0, 200), files: atts.length, state: 'open' }, ...mine]);
+      setMine([{ id, n: issue, at: Date.now(), text: text.trim().slice(0, 200), files: atts.length, state: 'open' }, ...load()]);
       atts.forEach((a) => URL.revokeObjectURL(a.url)); setAtts([]); setText(''); setOk(true);
     } catch (e) { setMsg('⚠ ' + ((e as Error).message || L('ما انبعتت. جرّبي مرة تانية.', 'Not sent. Try again.'))); }
     setBusy('');
   }
 
-  const stateText = (m: Mine) => (m.state === 'done' ? L('انعمل ✓ حدّثي الصفحة', 'Done ✓ refresh the page') : m.state === 'review' ? L('عند باسل للمراجعة', 'With Basel for review') : m.state === 'working' ? L('عم ينشغل عليها', 'Being worked on') : L('وصلت، ناطرة دورها', 'Delivered, waiting its turn'));
+  // answering under one of my notes, like a comment under a post
+  const [ans, setAns] = useState<Record<string, string>>({}); const [ansBusy, setAnsBusy] = useState('');
+  async function answer(m: Mine) {
+    const t = (ans[m.id] || '').trim(); if (!t || ansBusy) return;
+    if (src === 'public' && !name.trim()) { setMsg(L('اكتبي اسمك فوق أول.', 'Write your name above first.')); return; }
+    setAnsBusy(m.id); setMsg('');
+    try {
+      const sk = (await siteKey?.().catch(() => '')) || '';
+      const r = await fetch('./api/feedback/reply', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam', ...(sk ? { 'x-sync-key': sk } : {}) }, cache: 'no-store', body: JSON.stringify({ n: m.n, id: m.id, text: t, user: name.trim() || undefined }) });
+      if (!r.ok) throw new Error(r.status === 403 ? L('ما انقبل الرد: الاسم مش من الأسماء المسموحة، أو الملاحظة مش من هالجهاز.', 'The reply was not accepted: the name is not allowed, or the note is not from this device.') : r.status === 429 ? L('في ملاحظات كتير هالساعة. جرّبي بعد شوي.', 'Too many notes this hour. Try again later.') : L('ما انبعت الرد', 'The reply was not sent') + ` (${r.status})`);
+      setMine(load().map((x) => (x.id === m.id ? { ...x, mine: [...(x.mine || []), { at: Date.now(), text: t }], state: 'open' as const, read: x.replies?.length || 0 } : x)));
+      setAns((a) => ({ ...a, [m.id]: '' }));
+    } catch (e) { setMsg('⚠ ' + ((e as Error).message || L('ما انبعت الرد.', 'The reply was not sent.'))); }
+    setAnsBusy('');
+  }
+  const thread = (m: Mine) => [...(m.replies || (m.reply ? [{ at: 0, text: m.reply }] : [])).map((x) => ({ ...x, dev: true })), ...(m.mine || []).map((x) => ({ ...x, dev: false }))].sort((a, b) => a.at - b.at);
+  const stateText = (m: Mine) => (m.state === 'ask' ? L('بدنا توضيح منك ↓', 'We need a clarification ↓') : m.state === 'done' ? L('انعمل ✓ حدّثي الصفحة', 'Done ✓ refresh the page') : m.state === 'review' ? L('عند باسل للمراجعة', 'With Basel for review') : m.state === 'working' ? L('عم ينشغل عليها', 'Being worked on') : L('وصلت، ناطرة دورها', 'Delivered, waiting its turn'));
   const day = (t: number) => { const d = new Date(t); return `${d.getDate()}/${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const can = (!!text.trim() || atts.some((a) => !a.auto)) && (src !== 'public' || !!name.trim());
 
@@ -199,9 +217,13 @@ function NoteWindow({ L, who, src, siteKey, mine, setMine, onClose }: { L: Lf; w
         {mine.length > 0 && <div className="col" style={{ gap: 6 }}>
           <h3>{L('ملاحظاتي', 'My notes')}</h3>
           {mine.map((m) => <div key={m.id} className="card col" style={{ gap: 4 }}>
-            <div className="row small muted" style={{ gap: 6 }}><span className={'pill ' + (m.state === 'done' ? 'g' : m.state === 'review' ? 'a' : '')}>{stateText(m)}</span><span className="num">{day(m.at)}</span>{m.files > 0 && <span><span className="num">{m.files}</span> {L('ملف', 'files')}</span>}</div>
+            <div className="row small muted" style={{ gap: 6 }}><span className={'pill ' + (m.state === 'done' ? 'g' : m.state === 'review' || m.state === 'ask' ? 'a' : '')}>{stateText(m)}</span><span className="num">{day(m.at)}</span>{m.files > 0 && <span><span className="num">{m.files}</span> {L('ملف', 'files')}</span>}</div>
             {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
-            {m.reply && <div className="small" style={{ color: 'var(--green)', whiteSpace: 'pre-wrap' }}>{m.reply}</div>}
+            {thread(m).map((x, i) => <div key={i} className={'sn-msg' + (x.dev ? ' dev' : '')}><b>{x.dev ? L('الرد', 'Reply') : L('إنتي', 'You')}</b>{x.at > 0 && <span className="num small muted"> {day(x.at)}</span>}<div style={{ whiteSpace: 'pre-wrap' }}>{x.text}</div></div>)}
+            {m.n > 0 && <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
+              <textarea className="in" rows={1} placeholder={m.state === 'ask' ? L('اكتبي التوضيح هون…', 'Write the clarification here…') : L('ردّي أو زيدي شي عالملاحظة…', 'Reply or add something to this note…')} value={ans[m.id] || ''} maxLength={4000} onChange={(e) => setAns((a) => ({ ...a, [m.id]: e.target.value }))} />
+              <button className="btn sm" disabled={!(ans[m.id] || '').trim() || !!ansBusy} onClick={() => void answer(m)}>{ansBusy === m.id ? <span className="spin" /> : L('ابعتي', 'Send')}</button>
+            </div>}
           </div>)}
         </div>}
         <div className="row modal-foot" style={{ justifyContent: 'flex-end' }}>

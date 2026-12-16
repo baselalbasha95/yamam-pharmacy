@@ -46,7 +46,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   const cb = useRef({ onPick, onFail, onReady }); cb.current = { onPick, onFail, onReady };
   const texts = {
     name: name || L('صيدلية يمام الباشا', 'Yamam Al-Basha Pharmacy'), A: L('مسكّنات  ·  فيتامينات  ·  أطفال', 'Pain relief  ·  Vitamins  ·  Children'),
-    B: L('أدوية بوصفة', 'Prescription medicines'), C: L('عناية وتجميل  ·  أم وطفل', 'Care & beauty  ·  Mother & baby'), poison: L('خزانة السموم', 'Poisons'),
+    B: L('أدوية بوصفة', 'Prescription medicines'), C: L('عناية وتجميل  ·  أم وطفل', 'Care & beauty  ·  Mother & baby'), P: L('أدوية مزمنة  ·  سكري وضغط', 'Chronic care  ·  Diabetes & blood pressure'), D: L('مكمّلات', 'Supplements'),
   };
   const textKey = JSON.stringify(texts);
 

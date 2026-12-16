@@ -4,13 +4,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { db, uid, deviceId, getCurrentUser, type Feedback } from '../db';
 import { useSettings } from '../settings';
+import { useAuth } from '../auth';
 import { Empty, Field, Icon, Modal } from '../components/ui';
 import { MicButton } from '../components/Voice';
 import { Help } from '../components/Help';
 import { fmtDate, fmtTime, imageToDataURL } from '../util';
 import { aiChat } from '../ai';
 import { waNumber } from './Customers';
-import { sendNote, lastSendError, deleteNote } from '../feedbackRemote';
+import { sendNote, lastSendError, deleteNote, replyNote } from '../feedbackRemote';
 import { captureView } from '../screenshot';
 import { createPortal } from 'react-dom';
 
@@ -142,10 +143,10 @@ export default function FeedbackPage() {
           <div key={f.id} className="cart-line">
             <div className="col" style={{ gap: 4 }}>
               <div className="row" style={{ gap: 6 }}>{f.kind !== 'note' && <span className={'pill ' + (f.kind === 'problem' ? 'r' : f.kind === 'idea' ? 'g' : 'a')}>{kindLabel(f.kind, L)}</span>}<span className="pill">{pageName(f.route, L)}</span><span className="small muted">{who(f.userId)} · <span className="num">{fmtDate(f.at)} {fmtTime(f.at)}</span></span></div>
-              {f.issue && <div className="row" style={{ gap: 6 }}><span className={'pill ' + (f.remoteState === 'done' ? 'g' : f.remoteState === 'review' ? 'a' : '')}>{f.remoteState === 'done' ? L('انعمل ✓ حدّثي الصفحة', 'Done ✓ refresh the page') : f.remoteState === 'review' ? L('عند باسل للمراجعة', 'With Basel for review') : f.remoteState === 'working' ? L('عم ينشغل عليها', 'Being worked on') : L('وصلت للمطوّر', 'Delivered')}</span></div>}
-              {f.reply && <div className="small" style={{ color: 'var(--green)', whiteSpace: 'pre-wrap' }}>{f.reply}</div>}
+              {f.issue && <div className="row" style={{ gap: 6 }}><span className={'pill ' + (f.remoteState === 'done' ? 'g' : f.remoteState === 'review' || f.remoteState === 'ask' ? 'a' : '')}>{f.remoteState === 'ask' ? L('بدنا توضيح منك ↓', 'We need a clarification ↓') : f.remoteState === 'done' ? L('انعمل ✓ حدّثي الصفحة', 'Done ✓ refresh the page') : f.remoteState === 'review' ? L('عند باسل للمراجعة', 'With Basel for review') : f.remoteState === 'working' ? L('عم ينشغل عليها', 'Being worked on') : L('وصلت للمطوّر', 'Delivered')}</span></div>}
               {f.text && <div style={{ whiteSpace: 'pre-wrap' }}>{f.text}</div>}
               {f.image && <ZoomImg src={f.image} style={{ maxHeight: 160, maxWidth: '100%', borderRadius: 8, alignSelf: 'flex-start' }} />}
+              <NoteThread f={f} />
             </div>
             <button className="btn sm ghost danger" onClick={() => { if (!f.issue || confirm(L('حذف الملاحظة؟ إذا كانت وصلت للمطوّر، بتتسكّر عندو كمان.', 'Delete the note? If it reached the developer, it is closed there too.'))) void deleteNote(f); }}>{L('حذف', 'Delete')}</button>
           </div>))}
@@ -165,6 +166,27 @@ export default function FeedbackPage() {
       {report && <NotesReport notes={sentAll} who={who} stateOf={stateOf} onClose={() => setReport(false)} />}
     </>
   );
+}
+
+/** The thread under a sent note, like comments under a post: the developer's replies, my answers, and a box to answer. */
+function NoteThread({ f }: { f: Feedback }) {
+  const { L } = useSettings(); const { user } = useAuth();
+  const [t, setT] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const msgs = [...(f.replies || (f.reply ? [{ at: 0, text: f.reply }] : [])).map((x) => ({ ...x, dev: true })), ...(f.myReplies || []).map((x) => ({ ...x, dev: false }))].sort((a, b) => a.at - b.at);
+  if (!f.issue) return null;
+  async function send() {
+    if (!t.trim() || busy) return; setBusy(true); setErr('');
+    if (await replyNote(f, t, { name: user?.name })) setT(''); else setErr(L('ما انبعت الرد. جرّبي مرة تانية.', 'The reply was not sent. Try again.') + (lastSendError ? ` (${lastSendError.slice(0, 60)})` : ''));
+    setBusy(false);
+  }
+  return <div className="col" style={{ gap: 6 }} data-tour="fb-thread">
+    {msgs.map((x, i) => <div key={i} className={'sn-msg' + (x.dev ? ' dev' : '')}><b>{x.dev ? L('الرد', 'Reply') : L('إنتي', 'You')}</b>{x.at > 0 && <span className="num small muted"> {fmtDate(x.at)} {fmtTime(x.at)}</span>}<div style={{ whiteSpace: 'pre-wrap' }}>{x.text}</div></div>)}
+    <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
+      <textarea className="in" rows={1} value={t} maxLength={4000} placeholder={f.remoteState === 'ask' ? L('اكتبي التوضيح هون…', 'Write the clarification here…') : L('ردّي أو زيدي شي عالملاحظة…', 'Reply or add something to this note…')} onChange={(e) => setT(e.target.value)} />
+      <button className="btn sm" disabled={!t.trim() || busy} onClick={() => void send()}>{busy ? <span className="spin" /> : L('ابعتي', 'Send')}</button>
+    </div>
+    {err && <div className="small" style={{ color: 'var(--red, #c0392b)' }}>{err}</div>}
+  </div>;
 }
 
 /** Report of the sent notes: what was done (with the reply that says where to find it), what is with Basel, what is waiting. */

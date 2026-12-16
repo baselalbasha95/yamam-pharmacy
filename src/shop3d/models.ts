@@ -469,6 +469,15 @@ function shelfS10(b: Builder, w: number, h: number, d: number, _k: string, seed:
 }
 export const SHELVES: Record<ShelfStyle, (b: Builder, w: number, h: number, d: number, signKey: string, seed: number) => void> = { s1: shelfS1, s2: shelfS2, s3: shelfS3, s5: shelfS5, s6: shelfS6, s8: shelfS8, s9: shelfS9, s10: shelfS10 };
 /** A wall unit in one of the styles proposed to the carpenter (numbers as on the pictures; default s1: drawers below, open lit shelves above). */
+/** A rounded end for a run of shelves (after the architect's model): open round tiers on a steel post, standing just past the end
+ *  of the unit (x = the unit's end, towards dir). White, like the open shelves; the top tier carries a small plant. */
+export function shelfCap(b: Builder, w: number, h: number, d: number, dir: 1 | -1) {
+  const r = d / 2, x = dir * (w / 2 + r * 0.55), top = Math.min(h - 0.5, 1.75);
+  b.cyl(r, 0.1, 'white', x, 0, 0, 28); b.cyl(0.02, top, 'steel', x, 0.1, 0, 10);
+  for (let y = 0.48; y <= top + 0.01; y += 0.42) b.cyl(r, 0.03, 'white', x, y, 0, 28);
+  b.box(r * 1.1, top + 0.1, 0.02, 'white', x - dir * r * 0.45, 0, -d / 2 + 0.01); // a back panel joining it to the unit
+  plant(b, x, top + 0.03, 0, 0.8);
+}
 export function shelf(b: Builder, w: number, h: number, d: number, signKey: string, seed: number, style: ShelfStyle = 's1') { (SHELVES[style] || shelfS1)(b, w, h, d, signKey, seed); }
 /** Low two-sided middle stand s4 (medicines on both long sides). */
 export function gondola(b: Builder, w: number, h: number, d: number, seed: number) {

@@ -1226,3 +1226,5 @@ html[data-scheme=dark] .sgl-play,.store.dark .sgl-play{color:#06231a}
 .sn-mic.on{background:var(--green);color:#fff;border-color:var(--green);animation:snpulse 1.2s ease-in-out infinite}
 .sn-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#d33;animation:snpulse 1.2s ease-in-out infinite}
 @keyframes snpulse{50%{opacity:.45}}
+.sn-msg{border-inline-start:3px solid var(--line);padding:4px 10px;border-radius:6px;font-size:.94em}
+.sn-msg.dev{border-inline-start-color:var(--green);background:var(--green-2)}

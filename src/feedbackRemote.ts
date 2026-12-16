@@ -88,22 +88,36 @@ export async function syncFeedback() {
   try {
     const r = await fetch(`./api/feedback/status?n=${open.map((x) => x.issue).join(',')}`, { cache: 'no-store' });
     if (!r.ok) return;
-    const { items } = await r.json() as { items: { n: number; state: Feedback['remoteState'] | 'missing'; reply?: string }[] };
+    const { items } = await r.json() as { items: { n: number; state: Feedback['remoteState'] | 'missing'; reply?: string; replies?: { at: number; text: string }[] }[] };
     for (const it of items) {
       const f = open.find((x) => x.issue === it.n);
-      if (f && it.state !== 'missing' && (it.state !== f.remoteState || (it.reply || '') !== (f.reply || ''))) {
-        await db.feedback.update(f.id, { remoteState: it.state, reply: it.reply || undefined });
-        if (it.state === 'done') void notifyDone(it.reply);
+      if (f && it.state !== 'missing' && (it.state !== f.remoteState || (it.reply || '') !== (f.reply || '') || (it.replies?.length || 0) !== (f.replies?.length || 0))) {
+        const asked = it.state === 'ask' && ((it.replies?.length || 0) > (f.replies?.length || 0) || f.remoteState !== 'ask');
+        await db.feedback.update(f.id, { remoteState: it.state, reply: it.reply || undefined, replies: it.replies });
+        if (it.state === 'done') void notifyDone(it.reply); else if (asked) void notifyDone(it.reply, true);
       }
     }
   } catch { /* offline */ }
 }
 
+/** The sender answers under their own note (a clarification the developer asked for, or something to add). Stored encrypted as a
+ *  comment on the issue; the note goes back to the reviewer's queue. */
+export async function replyNote(f: Feedback, text: string, who: { name?: string }) {
+  if (!f.issue || !text.trim() || !navigator.onLine) return false;
+  try {
+    const sk = await siteKey().catch(() => '');
+    const r = await fetch('./api/feedback/reply', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam', ...(sk ? { 'x-sync-key': sk } : {}) }, cache: 'no-store', body: JSON.stringify({ n: f.issue, id: f.id, text: text.trim(), user: who.name }) });
+    if (!r.ok) { lastSendError = `${r.status} ${(await r.text().catch(() => '')).slice(0, 160)}`; return false; }
+    await db.feedback.update(f.id, { myReplies: [...(f.myReplies || []), { at: Date.now(), text: text.trim() }], remoteState: 'open', seenDone: true });
+    return true;
+  } catch (e) { lastSendError = (e as Error).message; return false; }
+}
+
 /** Phone notification "your note was applied" (works while the app is open or running in the background; needs permission). */
-async function notifyDone(reply?: string) {
+async function notifyDone(reply?: string, ask = false) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   const ar = ((await db.settings.get('lang'))?.value ?? 'ar') === 'ar';
-  const title = ar ? 'انعمل التعديل ✓' : 'Your note was applied ✓';
+  const title = ask ? (ar ? 'بدنا توضيح عن ملاحظتك' : 'A question about your note') : ar ? 'انعمل التعديل ✓' : 'Your note was applied ✓';
   const body = (reply || '').split('\n').map((x) => x.trim()).find(Boolean) || (ar ? 'حدّثي الصفحة لتشوفي الجديد.' : 'Refresh to see it.');
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

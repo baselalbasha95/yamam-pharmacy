@@ -2,6 +2,8 @@
 // /api/feedback        POST  a tester's note → GitHub issue (text and screenshot ENCRYPTED, because the repo is public)
 // /api/feedback/media  PUT   ?note=<id>&i=<n>  one picture or video of a note, ENCRYPTED IN THE BROWSER with a random key that travels inside
 //                            the note's own encrypted block; the body (base64 text) is streamed to feedback/<id>-<n>.bin, never read here.
+// /api/feedback/reply  POST  {n, id, text, user}  the note's sender answers the developer's question: an ENCRYPTED comment on the issue
+//                            (only with the note's own id, which only the sender's device knows); the issue is re-opened for the reviewer.
 // /api/feedback/status GET   ?n=1,2  → state of those issues + the developer's reply, so the app can say "done, refresh"
 // /api/feedback/list   GET   all notes of the site, decrypted (x-sync-key must be the site's key); "deleted" ones left out
 // /api/feedback/close  POST  {n} a note deleted in the app → its issue is closed with the label "deleted" (site key only)
@@ -116,7 +118,7 @@ async function createNote(req: Request, env: Env) {
     const enc = await encrypt(env, unb64(f.image.split(',')[1]));
     await gh(env, `/contents/${imagePath}`, { method: 'PUT', body: JSON.stringify({ message: `feedback image ${f.id} [skip ci]`, content: btoa(enc), branch: 'feedback-assets' }) });
   }
-  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ text: f.text, user: f.user, role: pub ? 'public page (name not verified)' : f.role, device: f.device, imagePath, media, style: f.style || undefined, src: pub ? 'public' : undefined })));
+  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ id: f.id, text: f.text, user: f.user, role: pub ? 'public page (name not verified)' : f.role, device: f.device, imagePath, media, style: f.style || undefined, src: pub ? 'public' : undefined })));
   const body = [
     `**${KIND[f.kind] || f.kind}** · الصفحة: \`${f.page}\` · النسخة: \`${f.build || '?'}\``,
     '',
@@ -383,6 +385,33 @@ async function closeNote(req: Request, env: Env) {
   return json({ ok: true });
 }
 
+/** The sender answers on their own note (like a comment under a post). Proof that it is the sender: the note's id, which is random,
+ *  was made on their device and is not readable in the public issue (new notes keep it inside the encrypted block, older ones only
+ *  in the path of an attached file). The answer is stored encrypted; labels that parked the note are taken off so the reviewer reads it. */
+async function replyToNote(req: Request, env: Env) {
+  if (!env.GITHUB_TOKEN || !env.FEEDBACK_KEY || !env.REPO) return json({ error: 'not configured' }, 503);
+  if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
+  const f = await req.json() as { n: number; id: string; text: string; user?: string };
+  const n = Number(f?.n), text = String(f?.text || '').trim();
+  if (!(n > 0) || !/^[\w-]{4,40}$/.test(f.id || '') || !text || text.length > 4000 || (f.user || '').length > 80) return json({ error: 'bad reply' }, 400);
+  const r = await gh(env, `/issues/${n}`); if (!r.ok) return json({ error: 'missing' }, 404);
+  const is = await r.json() as { state: string; body: string; labels: { name: string }[] };
+  const labels = is.labels.map((l) => l.name); if (!labels.includes('feedback') || labels.includes('deleted')) return json({ error: 'missing' }, 404);
+  let note: { id?: string; imagePath?: string; media?: { path: string }[]; src?: string } = {};
+  try { note = JSON.parse(new TextDecoder().decode(await decrypt(env, (is.body.match(/```fb\n([\s\S]+?)\n```/) || [])[1] || ''))); } catch { return json({ error: 'missing' }, 404); }
+  const mine = note.id === f.id || note.imagePath === `feedback/${f.id}.bin` || (note.media || []).some((m) => m.path.startsWith(`feedback/${f.id}-`));
+  if (!mine) return json({ error: 'not yours' }, 403);
+  if (note.src === 'public' && !(await maySend(env, req, f.user || ''))) return json({ error: 'name' }, 403);
+  if (!(await allow(env, 'fbnote', 40))) return json({ error: 'too many' }, 429);
+  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ text, user: f.user, at: Date.now() })));
+  const c = await gh(env, `/issues/${n}/comments`, { method: 'POST', body: JSON.stringify({ body: ['<!-- user -->', 'رد من صاحب الملاحظة (مشفّر).', '', '```fb', secret, '```'].join('\n') }) });
+  if (!c.ok) return json({ error: 'store ' + c.status }, 502);
+  // back into the reviewer's queue: open, and without the labels that make the reviewer skip it
+  const keep = labels.filter((l) => !['question', 'needs-review', 'done', 'in-progress'].includes(l)); if (!keep.includes('answered')) keep.push('answered');
+  await gh(env, `/issues/${n}`, { method: 'PATCH', body: JSON.stringify({ state: 'open', labels: keep }) });
+  return json({ ok: true });
+}
+
 async function status(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const ns = (url.searchParams.get('n') || '').split(',').map(Number).filter((n) => n > 0).slice(0, 30);
@@ -390,14 +419,15 @@ async function status(url: URL, env: Env) {
     const r = await gh(env, `/issues/${n}`); if (!r.ok) return { n, state: 'missing' };
     const is = await r.json() as { state: string; labels: { name: string }[]; comments: number };
     const labels = is.labels.map((l) => l.name);
-    let reply = '';
+    let reply = ''; const replies: { at: number; text: string }[] = [];
     if (is.comments) {
-      const cs = await (await gh(env, `/issues/${n}/comments?per_page=30`)).json() as { body: string }[];
-      const last = cs.reverse().find((c) => c.body.includes('<!-- reply -->'));
-      if (last) reply = last.body.replace('<!-- reply -->', '').replace(/\n---\n_Generated by[\s\S]*$/, '').trim().slice(0, 600);
+      const cs = await (await gh(env, `/issues/${n}/comments?per_page=60`)).json() as { body: string; created_at: string }[];
+      // the developer's side of the thread (public, generic by rule); the sender's own answers are encrypted and stay on their device
+      for (const c of cs) if (c.body.includes('<!-- reply -->')) replies.push({ at: Date.parse(c.created_at), text: c.body.replace('<!-- reply -->', '').replace(/\n---\n_Generated by[\s\S]*$/, '').trim().slice(0, 600) });
+      reply = replies.length ? replies[replies.length - 1].text : '';
     }
-    const state = labels.includes('done') || is.state === 'closed' ? 'done' : labels.includes('needs-review') ? 'review' : labels.includes('in-progress') ? 'working' : 'open';
-    return { n, state, reply };
+    const state = labels.includes('done') || is.state === 'closed' ? 'done' : labels.includes('question') ? 'ask' : labels.includes('needs-review') ? 'review' : labels.includes('in-progress') ? 'working' : 'open';
+    return { n, state, reply, replies };
   }));
   return json({ items: out });
 }
@@ -409,6 +439,7 @@ export default {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
       if (url.pathname === '/api/feedback/name' && req.method === 'POST') { const b = await req.json() as { name?: string }; return (await maySend(env, req, String(b?.name || ''))) ? json({ ok: true }) : json({ error: 'name' }, 403); }
       if (url.pathname === '/api/feedback/media' && req.method === 'PUT') return await putNoteMedia(req, url, env);
+      if (url.pathname === '/api/feedback/reply' && req.method === 'POST') return await replyToNote(req, env);
       if (url.pathname === '/api/feedback/status' && req.method === 'GET') return await status(url, env);
       if (url.pathname === '/api/feedback/list' && req.method === 'GET') return await listNotes(req, env);
       if (url.pathname === '/api/feedback/close' && req.method === 'POST') return await closeNote(req, env);

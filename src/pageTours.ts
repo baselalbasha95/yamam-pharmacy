@@ -206,6 +206,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     s('.tabs', ['التبويبات', 'بتطلع بس إذا في ملاحظة ما انبعتت لسا (مثلاً ما كان في نت): «ما انبعتت لسا» و«انبعتت» مع العدد.'], ['Tabs', 'Shown only when a note is not sent yet (e.g. no internet): not sent yet and sent, with counts.']),
     s('[data-tour="fb-report"]', ['تقرير الملاحظات', 'كل الملاحظات اللي انبعتت وشو صار فيها: اللي انعملت مع الرد اللي بيقول وين تلاقي التعديل، واللي عند باسل، واللي ناطرة. فيكي تنسخيه أو تبعتيه واتساب.'], ['Notes report', 'Every sent note and what happened: done (with where to find it), with Basel, waiting. Copy it or send it on WhatsApp.'], tab('انبعتت')),
     s('[data-tour="fb-states"]', ['حالة الملاحظات', 'فلتر حسب الحالة مع العدد: وصلت، عم ينشغل عليها، عند باسل، انعملت.'], ['Note states', 'Filter by state, with counts: delivered, in progress, with Basel, done.'], tab('انبعتت')),
+    s('[data-tour="fb-thread"]', ['الرد والتوضيح', 'تحت كل ملاحظة انبعتت: الرد عليها، وخانة لتردّي إنتي. إذا الملاحظة مش واضحة بيجيكي سؤال هون (الحالة «بدنا توضيح منك») وبتجاوبي بنفس المكان، متل التعليقات تحت المنشور. وفيكي تزيدي شي عالملاحظة بأي وقت.'], ['Reply and clarification', 'Under each sent note: the reply to it, and a box for your own answer. If a note is not clear a question arrives here (state "We need a clarification") and you answer in the same place, like comments under a post. You can also add something to the note at any time.']),
     s('.main img', ['الصورة', 'اكبسي على الصورة لتكبر.'], ['Picture', 'Tap a picture to enlarge it.']),
   ],
   guide: [

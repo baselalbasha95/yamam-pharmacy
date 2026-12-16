@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16p', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d-save"]', t: ['بتعرفي لما الشكل يتغيّر', 'You see when the look changes'], b: ['إذا حدا حفظ شكل جديد للكل والصفحة مفتوحة عندك، بيطلع شريط عايم «شكل المحل تحدّث، حفظتو فلان» مع زر «شوفي الشكل الجديد»، وين ما كنتي بالصفحة. وتحت زر الحفظ سطر بيقول مين آخر حدا حفظ وإيمتى. وشريط «في نسخة جديدة، حدّث هلق» صار عايم كمان.', 'If someone saves a new look for everyone while your page is open, a floating bar says so, with who saved it and a button to show it, wherever you are on the page. Under the save button a line says who saved last and when. The "new version, update now" bar floats too.'] },
+  ] },
   { id: '2026-12-16o', steps: [
     { route: 'shop', sel: '[data-tour="shop3d-save"]', t: ['احفظي الشكل للكل', 'Save the look for everyone'], b: ['بعد ما تختاري الطاولة والرفوف والألوان والآرمة، اكبسي «احفظي هالشكل للكل»: بيصير هو الشكل اللي بيشوفو كل مين بيفتح صفحة المحل (جوّا التطبيق والصفحة العامة) وكمان الصيدلية اللي بأول صفحة الزبائن. بالصفحة العامة لازم تكتبي اسمك (من الأسماء المسموحة).', 'After choosing the counter, shelves, colours and sign, tap Save this look for everyone: it becomes what everyone sees on the shop page (in the app and the public page) and on the pharmacy at the top of the customer page. On the public page you write your name (one of the allowed names).'] },
   ] },

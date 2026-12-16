@@ -18,5 +18,5 @@ function Page() {
     </div>
   );
 }
-import('./update').then((u) => u.startAutoUpdate()); // always the latest version as soon as it opens
+import('./update').then((u) => u.startAutoUpdate({ bar: true })); // always the latest version as soon as it opens
 createRoot(document.getElementById('root')!).render(<StrictMode><Page /></StrictMode>);

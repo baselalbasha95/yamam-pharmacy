@@ -9,7 +9,7 @@ import { applyFx, startTilt, startRipple } from './fx';
 applyFx('auto'); startTilt(); startRipple();
 import('./install');
 // the customer page updates by itself too (same as the app): checks version.json, reloads when nobody is typing or ordering
-import('./update').then((u) => u.startAutoUpdate()); // catches the browser's install offer early (the button shows it)
+import('./update').then((u) => u.startAutoUpdate({ bar: true })); // catches the browser's install offer early (the button shows it)
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('./sw.js').catch(() => { /* not allowed here */ });
 const root = createRoot(document.getElementById('root')!);
 (async () => {

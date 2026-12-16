@@ -460,7 +460,7 @@ export default {
         const st = b?.style; if (!st || typeof st !== 'object' || Object.keys(st).length > 20 || Object.entries(st).some(([k, v]) => !/^\w{1,20}$/.test(k) || typeof v !== 'string' || !/^[\w-]{1,24}$/.test(v))) return json({ error: 'bad style' }, 400);
         if (!(await maySend(env, req, String(b.user || '')))) return json({ error: 'name' }, 403);
         if (!(await allow(env, 'shopstyle', 30))) return json({ error: 'too many' }, 429);
-        const at = Date.now(); await env.SYNC.get(env.SYNC.idFromName('site')).setShopStyle(JSON.stringify({ style: st, at }));
+        const at = Date.now(); await env.SYNC.get(env.SYNC.idFromName('site')).setShopStyle(JSON.stringify({ style: st, at, by: String(b.user || '').trim().slice(0, 40) || undefined }));
         return json({ ok: true, at });
       }
       if (url.pathname === '/api/feedback/name' && req.method === 'POST') { const b = await req.json() as { name?: string }; return (await maySend(env, req, String(b?.name || ''))) ? json({ ok: true }) : json({ error: 'name' }, 403); }

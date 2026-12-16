@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 // The WebGL shop's React shell (v0.24): toolbar, play / pause / stop of the cinematic tour, zoom, back, labels.
 // This file and scene.ts (with three.js) are one lazy chunk: only components/Shop3D.tsx imports it, dynamically.
 import { useEffect, useRef, useState } from 'react';
@@ -51,15 +52,27 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   // ---- the look saved "for everybody" (Basel, 2026-12-16): read once on opening; newer than what this device last took = it wins
   const [saveMsg, setSaveMsg] = useState(''); const [saving, setSaving] = useState(false);
   const [who, setWho] = useState(() => { try { return localStorage.getItem('shopNoteName') || ''; } catch { return ''; } });
-  useEffect(() => { let on = true; (async () => {
-    try {
-      const r = await fetch('./api/shop/style', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json() as { style?: Partial<ShopStyle>; at?: number }; if (!j.style || !j.at || !on) return;
-      let seen = 0; try { seen = Number(localStorage.getItem('shop3dSharedAt') || 0); } catch { /* private mode */ }
-      if (!showcase && j.at <= seen) return;
-      const n = { ...DEFAULT_STYLE, ...j.style } as ShopStyle; setStyle(n); scene.current?.setStyle(n);
-      if (!showcase) try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); localStorage.setItem('shop3dSharedAt', String(j.at)); } catch { /* private mode */ }
-    } catch { /* offline: the device's own choice stays */ }
-  })(); return () => { on = false; }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  const [shared, setShared] = useState<{ style: Partial<ShopStyle>; at: number; by?: string } | null>(null); // the look saved for everybody, as last read
+  const [offer, setOffer] = useState(0);                                                                       // its `at` when it is newer than what this page shows: the floating notice
+  const applyShared = (j: { style: Partial<ShopStyle>; at: number }) => {
+    const n = { ...DEFAULT_STYLE, ...j.style } as ShopStyle; setStyle(n); scene.current?.setStyle(n); setOffer(0);
+    if (!showcase) try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); localStorage.setItem('shop3dSharedAt', String(j.at)); } catch { /* private mode */ }
+  };
+  useEffect(() => { let on = true, first = true;
+    const read = async () => {
+      try {
+        const r = await fetch('./api/shop/style', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json() as { style?: Partial<ShopStyle>; at?: number; by?: string }; if (!j.style || !j.at || !on) return;
+        const sh = { style: j.style, at: j.at, by: j.by }; setShared(sh);
+        let seen = 0; try { seen = Number(localStorage.getItem('shop3dSharedAt') || 0); } catch { /* private mode */ }
+        if (showcase) { if (first) applyShared(sh); return; }
+        if (j.at <= seen) return;
+        if (first) applyShared(sh); else setOffer(j.at); // on opening it is simply applied; later, while she may be trying things, it is offered
+      } catch { /* offline: the device's own choice stays */ } finally { first = false; }
+    };
+    void read(); if (showcase) return () => { on = false; };
+    const t = setInterval(read, 60_000); const vis = () => { if (!document.hidden) void read(); }; document.addEventListener('visibilitychange', vis);
+    return () => { on = false; clearInterval(t); document.removeEventListener('visibilitychange', vis); }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  const hhmm = (t: number) => { const d = new Date(t); return `${d.getDate()}/${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   async function saveForAll() {
     setSaveMsg(''); setSaving(true);
     try {
@@ -68,7 +81,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
       const r = await fetch('./api/shop/style', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-app': 'yamam', ...(sk ? { 'x-sync-key': sk } : {}) }, cache: 'no-store', body: JSON.stringify({ style, user: who.trim() }) });
       if (r.status === 403) { setSaveMsg(L('هالاسم مش من الأسماء المسموحة بالحفظ.', 'This name is not allowed to save.')); return; }
       if (!r.ok) { setSaveMsg(L('ما انحفظ. جرّبي مرة تانية.', 'Not saved. Try again.')); return; }
-      const j = await r.json() as { at: number }; try { localStorage.setItem('shop3dSharedAt', String(j.at)); if (who.trim()) localStorage.setItem('shopNoteName', who.trim()); } catch { /* private mode */ }
+      const j = await r.json() as { at: number }; setShared({ style, at: j.at, by: who.trim() || undefined }); setOffer(0); try { localStorage.setItem('shop3dSharedAt', String(j.at)); if (who.trim()) localStorage.setItem('shopNoteName', who.trim()); } catch { /* private mode */ }
       setSaveMsg(L('انحفظ ✓ كل مين بيفتح الصفحة رح يشوف هالشكل.', 'Saved ✓ everyone who opens the page will see this look.'));
     } catch { setSaveMsg(L('ما في اتصال. جرّبي مرة تانية.', 'No connection. Try again.')); } finally { setSaving(false); }
   }
@@ -143,6 +156,11 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
           <button className="btn pri" disabled={!ready || saving || tour.playing} onClick={saveForAll}>{L('احفظي هالشكل للكل', 'Save this look for everyone')}</button>
           <span className="small muted">{saveMsg || L('بيصير هو الشكل اللي بيشوفو كل مين بيفتح الصفحة، لحد ما حدا يحفظ غيرو.', 'It becomes the look everyone sees when they open the page, until someone saves another.')}</span>
         </div>
+        {shared && <div className="small muted" data-tour="shop3d-saved">{L('آخر شكل محفوظ للكل: ', 'Last look saved for everyone: ')}{shared.by ? <b>{shared.by}</b> : null}{shared.by ? '، ' : ''}<span className="num">{hhmm(shared.at)}</span></div>}
+        {offer > 0 && shared && createPortal(<div className="upd-float" role="status" data-tour="shop3d-newlook">
+          <span>{L('شكل المحل تحدّث', 'The shop look was updated')}{shared.by ? L('، حفظتو ', ', saved by ') : ''}{shared.by ? <b>{shared.by}</b> : null}{' '}<span className="num">{hhmm(shared.at)}</span></span>
+          <button className="btn sm pri" onClick={() => applyShared(shared)}>{L('شوفي الشكل الجديد', 'Show the new look')}</button>
+          <button className="btn ghost sm" onClick={() => { setOffer(0); try { localStorage.setItem('shop3dSharedAt', String(shared.at)); } catch { /* private mode */ } }} aria-label={L('إغلاق', 'Close')}>✕</button></div>, document.body)}
       </div>
       <div className={'s3-stage sgl-stage' + (tour.playing ? ' touring' : '')} ref={host}>
         <canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} />

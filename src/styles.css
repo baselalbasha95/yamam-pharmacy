@@ -1233,3 +1233,10 @@ html[data-scheme=dark] .sgl-play,.store.dark .sgl-play{color:#06231a}
 .sn-ask{position:fixed;inset-inline:12px;top:12px;z-index:60;margin-inline:auto;max-width:560px;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:var(--card,#fff);color:inherit;border:1.5px solid var(--green);box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:.92rem}
 .sn-ask>span{flex:1}
 .sgl-save{align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+
+/* floating notices: a new version, a newly saved shop look, a question waiting. They stay on screen wherever the page is scrolled */
+.upd-float{position:fixed;inset-inline:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:70;margin:0 auto;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:14px;background:var(--card,#fff);color:inherit;border:1.5px solid var(--green);box-shadow:0 10px 30px rgba(0,0,0,.22);font-size:.92rem}
+.upd-float.in-app{bottom:auto;top:calc(72px + env(safe-area-inset-top))}
+.upd-float.in-app + .upd-float.in-app{top:calc(132px + env(safe-area-inset-top))}
+.upd-float>span{flex:1;min-width:0}
+body.kb .upd-float{display:none}

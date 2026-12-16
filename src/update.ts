@@ -38,7 +38,18 @@ function nothingInHand() {
 }
 const safe = () => nothingInHand() && Date.now() - lastTouch > 60_000;
 export function updateNow() { location.reload(); }
-export function startAutoUpdate() {
+/** A floating "new version" pill for the stand-alone pages (/store, /shop): plain DOM, so it needs no React. It shows wherever
+ *  the reader has scrolled to (Basel, 2026-12-16: "the update button must float, not only sit at the top"). */
+function floatBar() {
+  if (document.querySelector('.upd-float')) return;
+  const ar = document.documentElement.lang !== 'en';
+  const d = document.createElement('div'); d.className = 'upd-float'; d.setAttribute('role', 'status');
+  const s = document.createElement('span'); s.textContent = ar ? 'في نسخة جديدة من الصفحة.' : 'A new version of this page is ready.';
+  const b = document.createElement('button'); b.className = 'btn sm pri'; b.textContent = ar ? 'حدّث هلق' : 'Update now'; b.onclick = updateNow;
+  d.append(s, b); document.body.appendChild(d);
+}
+export function startAutoUpdate(o?: { bar?: boolean }) {
+  if (o?.bar) onUpdate(floatBar);
   ['pointerdown', 'keydown', 'touchstart'].forEach((e) => addEventListener(e, () => { lastTouch = Date.now(); }, { passive: true }));
   void check(); setTimeout(check, 30_000);
   setInterval(check, 5 * 60_000);

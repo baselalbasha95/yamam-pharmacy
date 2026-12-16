@@ -8,6 +8,8 @@ export interface GLProps {
   L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; name?: string;
   /** WebGL could not start (or the context was lost): the caller shows the CSS model */
   onFail: () => void; onReady?: () => void;
+  /** the app passes the site pharmacy's key (so its people need no name to save the look for everybody) */
+  siteKey?: () => Promise<string>;
 }
 const STAGES: [string, string][] = [
   ['الواجهة من الشارع', 'The front, from the street'], ['تفضّلوا، الباب مفتوح', 'Come in, the door is open'], ['الصيدلانية ورا طاولة البيع', 'The pharmacist behind the counter'],
@@ -36,7 +38,7 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
 const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 7 4.5z', PAUSE = 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z', STOP = 'M6 6h12v12H6z';
 
-export default function Shop3DGL({ L, counts, onPick, showcase, person, name, onFail, onReady }: GLProps) {
+export default function Shop3DGL({ L, counts, onPick, showcase, person, name, onFail, onReady, siteKey }: GLProps) {
   const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), prog = useRef<HTMLElement>(null), labels = useRef(new Map<string, HTMLElement>());
   const scene = useRef<ShopScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -46,6 +48,30 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   const [picked, setPicked] = useState<Picked | null>(null);
   const [style, setStyle] = useState<ShopStyle>(() => (showcase ? { ...DEFAULT_STYLE } : loadStyle()));
   const look = (k: keyof ShopStyle, v: string) => { const n = { ...style, [k]: v } as ShopStyle; setStyle(n); scene.current?.setStyle(n); if (k === 'sign' || k === 'signColor' || k === 'signMark') scene.current?.setView('front'); try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); } catch { /* private mode */ } };
+  // ---- the look saved "for everybody" (Basel, 2026-12-16): read once on opening; newer than what this device last took = it wins
+  const [saveMsg, setSaveMsg] = useState(''); const [saving, setSaving] = useState(false);
+  const [who, setWho] = useState(() => { try { return localStorage.getItem('shopNoteName') || ''; } catch { return ''; } });
+  useEffect(() => { let on = true; (async () => {
+    try {
+      const r = await fetch('./api/shop/style', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json() as { style?: Partial<ShopStyle>; at?: number }; if (!j.style || !j.at || !on) return;
+      let seen = 0; try { seen = Number(localStorage.getItem('shop3dSharedAt') || 0); } catch { /* private mode */ }
+      if (!showcase && j.at <= seen) return;
+      const n = { ...DEFAULT_STYLE, ...j.style } as ShopStyle; setStyle(n); scene.current?.setStyle(n);
+      if (!showcase) try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); localStorage.setItem('shop3dSharedAt', String(j.at)); } catch { /* private mode */ }
+    } catch { /* offline: the device's own choice stays */ }
+  })(); return () => { on = false; }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  async function saveForAll() {
+    setSaveMsg(''); setSaving(true);
+    try {
+      const sk = (await siteKey?.().catch(() => '')) || '';
+      if (!sk && !who.trim()) { setSaveMsg(L('اكتبي اسمك أول.', 'Write your name first.')); return; }
+      const r = await fetch('./api/shop/style', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-app': 'yamam', ...(sk ? { 'x-sync-key': sk } : {}) }, cache: 'no-store', body: JSON.stringify({ style, user: who.trim() }) });
+      if (r.status === 403) { setSaveMsg(L('هالاسم مش من الأسماء المسموحة بالحفظ.', 'This name is not allowed to save.')); return; }
+      if (!r.ok) { setSaveMsg(L('ما انحفظ. جرّبي مرة تانية.', 'Not saved. Try again.')); return; }
+      const j = await r.json() as { at: number }; try { localStorage.setItem('shop3dSharedAt', String(j.at)); if (who.trim()) localStorage.setItem('shopNoteName', who.trim()); } catch { /* private mode */ }
+      setSaveMsg(L('انحفظ ✓ كل مين بيفتح الصفحة رح يشوف هالشكل.', 'Saved ✓ everyone who opens the page will see this look.'));
+    } catch { setSaveMsg(L('ما في اتصال. جرّبي مرة تانية.', 'No connection. Try again.')); } finally { setSaving(false); }
+  }
   const cb = useRef({ onPick, onFail, onReady }); cb.current = { onPick, onFail, onReady };
   const nm = name || L('صيدلية يمام الباشا', 'Yamam Al-Basha Pharmacy');
   const texts = {
@@ -111,6 +137,11 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
           {([['layout', L('مكان الطاولة', 'Counter place'), LAYOUT_OPTS], ['wood', L('لون الخشب', 'Wood'), WOOD_OPTS], ['wall', L('الحيطان', 'Walls'), WALL_OPTS], ['accent', L('اللون الأساسي', 'Accent colour'), ACCENT_OPTS], ['signColor', L('لون الآرمة', 'Sign colour'), SIGNCOLOR_OPTS], ['signMark', L('شعار الآرمة', 'Sign emblem'), MARK_OPTS], ['light', L('الإضاءة', 'Lighting'), LIGHT_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
             <label key={k}><span>{label}</span><select className="in" value={style[k]} disabled={!ready || tour.playing} onChange={(e) => look(k, e.target.value)}>{opts.map(([v, ar, en]) => <option key={v} value={v}>{L(ar, en)}</option>)}</select></label>
           ))}
+        </div>
+        <div className="row sgl-save" data-tour="shop3d-save">
+          {!siteKey && <input className="in" style={{ maxWidth: 150 }} placeholder={L('اسمك', 'Your name')} value={who} maxLength={40} onChange={(e) => setWho(e.target.value)} />}
+          <button className="btn pri" disabled={!ready || saving || tour.playing} onClick={saveForAll}>{L('احفظي هالشكل للكل', 'Save this look for everyone')}</button>
+          <span className="small muted">{saveMsg || L('بيصير هو الشكل اللي بيشوفو كل مين بيفتح الصفحة، لحد ما حدا يحفظ غيرو.', 'It becomes the look everyone sees when they open the page, until someone saves another.')}</span>
         </div>
       </div>
       <div className={'s3-stage sgl-stage' + (tour.playing ? ' touring' : '')} ref={host}>

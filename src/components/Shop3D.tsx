@@ -5,7 +5,7 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import Shop3DCss from './Shop3DCss';
 
-export interface Shop3DProps { L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; /** the name on the shop sign */ name?: string }
+export interface Shop3DProps { L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; /** the name on the shop sign */ name?: string; /** the app's site key, so its people can save the look for everybody without a name */ siteKey?: () => Promise<string> }
 const GL = lazy(() => import('../shop3d/Shop3DGL'));
 
 let glOK: boolean | null = null;

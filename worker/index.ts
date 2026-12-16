@@ -451,6 +451,18 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname === '/api/feedback' && req.method === 'POST') return await createNote(req, env);
+      // the look of the 3D shop saved "for everybody": anyone reads it, saving needs the site pharmacy's key or an allowed name
+      if (url.pathname === '/api/shop/style' && req.method === 'GET') { const v = await env.SYNC.get(env.SYNC.idFromName('site')).shopStyle(); return new Response(v || '{}', { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
+      if (url.pathname === '/api/shop/style' && req.method === 'PUT') {
+        if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
+        const raw = await req.text(); if (raw.length > 1500) return json({ error: 'too big' }, 413);
+        const b = JSON.parse(raw) as { style?: Record<string, unknown>; user?: string };
+        const st = b?.style; if (!st || typeof st !== 'object' || Object.keys(st).length > 20 || Object.entries(st).some(([k, v]) => !/^\w{1,20}$/.test(k) || typeof v !== 'string' || !/^[\w-]{1,24}$/.test(v))) return json({ error: 'bad style' }, 400);
+        if (!(await maySend(env, req, String(b.user || '')))) return json({ error: 'name' }, 403);
+        if (!(await allow(env, 'shopstyle', 30))) return json({ error: 'too many' }, 429);
+        const at = Date.now(); await env.SYNC.get(env.SYNC.idFromName('site')).setShopStyle(JSON.stringify({ style: st, at }));
+        return json({ ok: true, at });
+      }
       if (url.pathname === '/api/feedback/name' && req.method === 'POST') { const b = await req.json() as { name?: string }; return (await maySend(env, req, String(b?.name || ''))) ? json({ ok: true }) : json({ error: 'name' }, 403); }
       if (url.pathname === '/api/feedback/media' && req.method === 'PUT') return await putNoteMedia(req, url, env);
       if (url.pathname === '/api/feedback/reply' && req.method === 'POST') return await replyToNote(req, env);

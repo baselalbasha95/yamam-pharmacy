@@ -80,6 +80,9 @@ export class SyncDB extends DurableObject {
     this.setMeta('siteKey', key); return key;
   }
   /** Is this the site's sync key? (files and other per-pharmacy storage) */
+  /** The look of the 3D shop that somebody saved for everybody (JSON text), or '' */
+  async shopStyle() { return this.meta('shopStyle') || ''; }
+  async setShopStyle(v: string) { this.setMeta('shopStyle', v); }
   async isKey(key: string) { const k = this.meta('siteKey'); return !!k && k === key; }
   /** A small budget for things an open page may do (notes and their files): at most `max` in `ms`. */
   async allow(name: string, max: number, ms: number) { const now = Date.now(); const t = (JSON.parse(this.meta('rate:' + name) || '[]') as number[]).filter((x) => now - x < ms); if (t.length >= max) return false; this.setMeta('rate:' + name, JSON.stringify([...t, now])); return true; }

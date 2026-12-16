@@ -18,7 +18,7 @@ export default function ShopView() {
       <div className="head"><h1>{L('المحل 3D', 'The shop in 3D')}<Help id="shop" /></h1>
         <div className="row"><ShopNotes L={L} src="app" siteKey={siteKey} who={{ name: user?.name, role: user?.role }} /><span className="row" data-tour="shop3d-share"><a className="btn" href={url} target="_blank" rel="noreferrer"><Icon n="upload" />{L('افتحي الصفحة العامة', 'Open the public page')}</a><button className="btn pri" onClick={share}><Icon n="send" />{L('ابعتيه واتساب', 'Send on WhatsApp')}</button></span></div>
       </div>
-      <div className="card col"><Shop3D L={L} name={s.pharmacyName} person={s.store?.ownerCut || './owner-cut.webp'} />
+      <div className="card col"><Shop3D L={L} siteKey={siteKey} name={s.pharmacyName} person={s.store?.ownerCut || './owner-cut.webp'} />
         <div className="small muted">{L('بدك تغيّري شي بالتصميم؟ اكبسي «ملاحظة أو تعديل» فوق. ', 'Want to change something in the design? Tap "Note or change" above. ')}<ReviewTimes L={L} /></div></div>
     </>
   );

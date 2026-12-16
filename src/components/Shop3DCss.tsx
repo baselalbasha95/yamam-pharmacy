@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
-import { FURNITURE, ON_COUNTER, HALL, BACK, type Face, type Item } from '../shop3d/layout';
+import { FURNITURE, ON_COUNTER, HALL, BACK, CEIL, MEZZ, type Face, type Item } from '../shop3d/layout';
 
 // The shop in 3D with CSS only (no library), 1 unit = 1 cm: the FALLBACK of the WebGL scene (components/Shop3D.tsx picks),
 // for devices without (hardware) WebGL, and the instant placeholder of the customer page hero while three.js loads.
 // Floor coordinates: x as in the plan, fy = DEPTH − planY (the front of the shop is nearest the viewer).
-const DEPTH = 720, W = 560, H = 300;
+const DEPTH = 720, W = 560, H = CEIL;
 const fy = (planY: number) => DEPTH - planY;
 
 /** A vertical panel standing on the floor from (x1,y1) to (x2,y2) in plan coordinates. */
@@ -72,7 +72,7 @@ export default function Shop3DCss({ L, counts, onPick, showcase, person }: { L: 
           <div className="s3-floor back" style={floor(BACK)} />
           {/* walls from the plan */}
           <Wall a={[0, 480]} b={[0, 0]} /><Wall a={[0, 480]} b={[230, 480]} /><Wall a={[300, 480]} b={[470, 480]} />
-          <Wall a={[230, 480]} b={[300, 480]} h={80} z={220} cls="lintel" />
+          <Wall a={[230, 480]} b={[300, 480]} h={H - (MEZZ - 10)} z={MEZZ - 10} cls="lintel" />
           <Wall a={[530, 0]} b={[530, 360]} /><Wall a={[530, 360]} b={[470, 360]} /><Wall a={[470, 360]} b={[470, 715]} />
           <Wall a={[240, 480]} b={[360, 690]} /><Wall a={[360, 690]} b={[470, 715]} />
           {/* front: shutter bay with the door, pillar, window */}
@@ -81,7 +81,7 @@ export default function Shop3DCss({ L, counts, onPick, showcase, person }: { L: 
           <Wall a={[0, 0]} b={[530, 0]} h={46} z={H} cls="sign" />
           {/* mezzanine over the back room, open to the hall, with the red water tank on it (seen in Basel's video of the shop) */}
           <Box it={{ id: 'TK', kind: 'tank', x: 385, y: 560, w: 62, d: 62, h: 58, z: 226, ar: 'خزان المي', en: 'Water tank' }} on={false} onPick={() => {}} />
-          <div className="s3-mezz" style={{ ...floor(BACK), transform: 'translateZ(225px)' }}>{labels && <span style={{ left: 330, top: fy(640) }}>{L('سقيفة', 'Mezzanine')}</span>}</div>
+          <div className="s3-mezz" style={{ ...floor(BACK), transform: `translateZ(${MEZZ}px)` }}>{labels && <span style={{ left: 330, top: fy(640) }}>{L('سقيفة', 'Mezzanine')}</span>}</div>
           {(furn || !labels) && [...FURNITURE, ...ON_COUNTER].map((it) => <Box key={it.id} it={it} on={sel === it.id} onPick={() => { setSel(it.id); onPick?.(it.id); }}>{labels && !it.z && <span className="s3-label">{L(it.ar, it.en)}{counts?.[it.id] ? <b className="num">{counts[it.id]}</b> : null}</span>}</Box>)}
           {(furn || !labels) && <>
             {/* laptop screen, tilted back a little, showing the app */}

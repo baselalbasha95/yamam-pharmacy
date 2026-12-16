@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-16k', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d"]', t: ['الارتفاعات صارت بالقياس الحقيقي', 'The heights are the measured ones now'], b: ['من قياسات المهندسة: السقف 320 سم، وأرض السقيفة على ارتفاع مترين، والسقيفة نفسها 120 سم. باب الغرفة الخلفية ورفوف الزاوية تحتها تعدّلوا على هالارتفاع.', 'From the architect\'s measurements: the ceiling is 320 cm, the mezzanine floor is 2 m up and the mezzanine itself is 120 cm high. The back-room door and the corner shelves under it were fitted to that.'] },
+  ] },
   { id: '2026-12-16j', steps: [
     { route: 'feedback', sel: '[data-tour="fb-thread"]', t: ['ردّي تحت ملاحظتك', 'Answer under your note'], b: ['تحت كل ملاحظة انبعتت صار في محادثة متل التعليقات تحت المنشور: إذا الملاحظة مش واضحة بيجيكي سؤال (الحالة «بدنا توضيح منك») وبتجاوبي بنفس المكان، وفيكي تردّي أو تزيدي شي عالملاحظة بأي وقت. نفس الشي بـ «ملاحظاتي» بصفحة المحل 3D.', 'Under each sent note there is now a conversation, like comments under a post: if a note is not clear you get a question (state "We need a clarification") and answer in the same place, and you can reply or add to the note at any time. The same in "My notes" on the 3D shop page.'] },
     { route: 'shop', sel: '[data-tour="shop3d"]', t: ['الزاوية اليمين ورا صارت رفوف', 'The right back corner is shelves now'], b: ['على رسم المهندسة: مكان الخزانة صار رفوف عالحيط الخلفي وعلى الحيط الجانبي، بأطراف مدوّرة، وباب الغرفة الخلفية صار خشب.', 'After the architect\'s model: shelves on the back wall and on the side wall where the cabinet stood, with rounded ends, and the back-room door is wood.'] },

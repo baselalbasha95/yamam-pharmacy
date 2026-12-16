@@ -3,13 +3,14 @@
 // (components/Shop3DCss.tsx). No three.js here, so it stays in the small bundles.
 // Plan: hall 530 wide × 480 deep; front (y=0): big front 0–300 with the door (105–195), a pillar (300–360), small front 360–530;
 // the right wall steps in 60 at y=360; the back wall is 230 solid, a 70 door, then solid to 470; behind it a slanted back room (WC)
-// with a mezzanine over it. Furniture, ceiling height (300) and the mezzanine height (220) are SUGGESTIONS, easy to move here.
+// with a mezzanine over it. Furniture is a SUGGESTION, easy to move here; the ceiling (320) and the mezzanine floor (200) are measured.
 export type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till' | 'tank';
 export type Face = 'f' | 'b' | 'l' | 'r';
 export type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; cap?: 'l' | 'r' /* a rounded end of open tiers at that end (as the customer sees the piece) */; ar: string; en: string };
 export const HALL: [number, number][] = [[0, 0], [530, 0], [530, 360], [470, 360], [470, 480], [0, 480]];
 export const BACK: [number, number][] = [[240, 480], [470, 480], [470, 715], [360, 690]];
-export const CEIL = 300, MEZZ = 220;
+// Measured by Abeer, the architect (2026-12-16): ceiling 320; the mezzanine floor is 200 above the ground and the mezzanine itself is 120 high.
+export const CEIL = 320, MEZZ = 200;
 // x, y = plan coordinates of the corner nearest the origin (front-left), w along x, d along y (depth)
 export const FURNITURE: Item[] = [
   // v0.24: shelves A stop at y=300 (they ran through the counter's left end before)
@@ -23,7 +24,7 @@ export const FURNITURE: Item[] = [
   // 2026-12-16 (design notes #14, #15, Abeer, the architect designing the shop; Basel agreed): the right back corner is SHELVES, not a
   // cabinet, as in her model: a run on the back wall from the WC door to the corner (P) and a short run on the stepped right wall (D),
   // each ending in rounded open tiers. The model has no locked poisons cabinet any more: where it goes is still to be decided.
-  { id: 'P', kind: 'shelf', x: 322, y: 440, w: 148, d: 34, h: 220, open: ['f'], cap: 'l', ar: 'رفوف الزاوية', en: 'Corner shelves' },
+  { id: 'P', kind: 'shelf', x: 322, y: 440, w: 148, d: 34, h: 195 /* under the mezzanine edge (200) */, open: ['f'], cap: 'l', ar: 'رفوف الزاوية', en: 'Corner shelves' },
   { id: 'D', kind: 'shelf', x: 436, y: 372, w: 34, d: 68, h: 220, open: ['l'], cap: 'r', ar: 'رفوف الزاوية (جنب)', en: 'Corner shelves (side)' },
   // v0.24: the fridge stands against the step of the right wall (it was outside the wall, behind the step, before)
   { id: 'F', kind: 'fridge', x: 474, y: 302, w: 52, d: 56, h: 180, open: ['f'], ar: 'براد', en: 'Fridge' },

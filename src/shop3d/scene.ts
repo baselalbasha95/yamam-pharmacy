@@ -44,7 +44,7 @@ const LIGHTS: Record<string, Light> = {
   night: { env: 0.05, exp: 0.95, key: 0.06, keyCol: 0x9fb4ff, fill: 0.03, lamp: 2.2, lampCol: 0xffdcae, spot: 10, led: 6, glow: 3, sign: 3.2 },
   neon: { env: 0.04, exp: 1.0, key: 0.04, keyCol: 0x9fb4ff, fill: 0.02, lamp: 1.0, lampCol: 0xbfe6ff, spot: 4, led: 8, glow: 5, sign: 5 },
 };
-const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6;
+const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6, DOOR_H = Math.min(2.05, MZ - 0.1); // the back-room door fits under the mezzanine
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -92,14 +92,14 @@ function ground(b: Builder, x0: number, x1: number, z0: number, z1: number, y: n
 function buildWalls(b: Builder) {
   const IN: [number, number] = [250, 200], RM: [number, number] = [390, 600];
   clad(b, [0, 0], [0, 480], H, IN); clad(b, [0, 480], [230, 480], H, IN);
-  clad(b, [300, 480], [470, 480], MZ, IN); wall(b, [230, 480], [300, 480], 2.05, MZ, 'oakWall', IN);
+  clad(b, [300, 480], [470, 480], MZ, IN); wall(b, [230, 480], [300, 480], DOOR_H, MZ, 'oakWall', IN);
   clad(b, [530, 0], [530, 360], H, IN); clad(b, [530, 360], [470, 360], H, IN); clad(b, [470, 360], [470, 480], H, IN);
   wall(b, [0, 0], [530, 0], GLASS_H, H, 'oakWall', IN);
   // the door to the back room (Abeer's model, note #15): an oak leaf in the 70 cm opening, with a frame and a brass handle
-  b.box(0.7, 2.05, 0.045, 'oak', 2.65, 0, -4.8); b.box(0.05, 2.09, 0.07, 'dark', 2.275, 0, -4.8); b.box(0.05, 2.09, 0.07, 'dark', 3.025, 0, -4.8); b.box(0.8, 0.05, 0.07, 'dark', 2.65, 2.05, -4.8); b.box(0.022, 0.16, 0.05, 'brass', 2.38, 0.98, -4.76);
+  b.box(0.7, DOOR_H, 0.045, 'oak', 2.65, 0, -4.8); b.box(0.05, DOOR_H + 0.04, 0.07, 'dark', 2.275, 0, -4.8); b.box(0.05, DOOR_H + 0.04, 0.07, 'dark', 3.025, 0, -4.8); b.box(0.8, 0.05, 0.07, 'dark', 2.65, DOOR_H, -4.8); b.box(0.022, 0.16, 0.05, 'brass', 2.38, 0.98, -4.76);
   // the back room (WC): plain plaster, tiled to the mezzanine
   for (const [p, q] of [[[240, 480], [360, 690]], [[360, 690], [470, 715]], [[470, 715], [470, 480]]] as [[number, number], [number, number]][]) wall(b, p, q, 0, H, 'plaster', RM);
-  wall(b, [300, 480], [470, 480], 0, MZ, 'plaster', RM); wall(b, [240, 480], [300, 480], 2.05, MZ, 'plaster', RM);
+  wall(b, [300, 480], [470, 480], 0, MZ, 'plaster', RM); wall(b, [240, 480], [300, 480], DOOR_H, MZ, 'plaster', RM);
   // ceilings (PVC panels, seen from below only) and the spotlights
   for (const poly of [HALL, BACK]) { const g = new THREE.ShapeGeometry(polyShape(poly)); g.rotateX(-Math.PI / 2); g.translate(0, H, 0); b.add(g, 'pvc', false); }
   for (const x of [1.0, 2.65, 4.3]) for (const z of [-0.9, -2.4, -3.9]) { const g = new THREE.CircleGeometry(0.07, 16); g.rotateX(Math.PI / 2); g.translate(x, H - 0.004, z); b.add(g, 'spot', false); }
@@ -107,9 +107,10 @@ function buildWalls(b: Builder) {
 function buildFloor(b: Builder) {
   slab(b, HALL, 0, 'marble'); slab(b, BACK, 0, 'tile');
   // the mezzanine over the back room, open to the hall: slab, oak edge beam, brass rail, the red water tank
-  slab(b, BACK, MZ, 'plaster', 0.1); b.box(2.4, 0.14, 0.05, 'oak', 3.5, MZ - 0.02, -4.8, 0, { horiz: true });
-  b.cyl(0.016, 2.34, 'brass', 3.53, MZ + 0.96 - 1.17, -4.82, 10, { rz: Math.PI / 2 }); for (const x of [2.42, 3.0, 3.58, 4.16, 4.66]) b.cyl(0.012, 0.86, 'steel', x, MZ + 0.1, -4.82, 8);
-  b.cyl(0.31, 0.58, 'red', 4.16, MZ + 0.1, -5.91, 24); b.cyl(0.09, 0.05, 'dark', 4.16, MZ + 0.68, -5.91, 12);
+  const MS = MZ - 0.1; // the mezzanine FLOOR (top of the 10 cm slab) is at the measured height
+  slab(b, BACK, MS, 'plaster', 0.1); b.box(2.4, 0.14, 0.05, 'oak', 3.5, MS - 0.02, -4.8, 0, { horiz: true });
+  b.cyl(0.016, 2.34, 'brass', 3.53, MS + 0.96 - 1.17, -4.82, 10, { rz: Math.PI / 2 }); for (const x of [2.42, 3.0, 3.58, 4.16, 4.66]) b.cyl(0.012, 0.86, 'steel', x, MS + 0.1, -4.82, 8);
+  b.cyl(0.31, 0.58, 'red', 4.16, MS + 0.1, -5.91, 24); b.cyl(0.09, 0.05, 'dark', 4.16, MS + 0.68, -5.91, 12);
   // WC fixtures
   b.push(4.25, 0, -6.6, 0); toilet(b); b.pop(); b.push(3.6, 0, -4.86, Math.PI); sink(b); b.pop();
 }

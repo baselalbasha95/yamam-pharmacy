@@ -308,16 +308,20 @@ export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) =
     for (const x of [-0.6, -0.2, 0.2, 0.6]) { b.cyl(0.004, 1.15, 'dark', x * L / 2, 1.85, 0.1, 5); b.cyl(0.055, 0.05, 'brass', x * L / 2, 1.8, 0.1, 14, { r2: 0.03 }); b.cyl(0.05, 0.03, 'led', x * L / 2, 1.772, 0.1, 14, { r2: 0.055 }); }
     onTop(b, 0.98);
   },
-  k11: (b, L, d) => { // the family's wish (2026-12-15, after the picture Basel sent back): like 8 but white on BOTH sides, the taller oak block with the symbol in the middle, a glass screen on each side, the till screen on the oak block; 110 cm high
-    const ow = 0.72, sw = (L - ow) / 2, sx = ow / 2 + sw / 2; plinth(b, L, d, 0.1);
-    b.box(ow, 1.0, d + 0.04, 'oak', 0, 0.1, 0); b.hygieia(0.5, 0.02, 'white', 0, 0.6, d / 2 + 0.02);
+  k11: (b, L, d) => { // the family's wish (2026-12-15, after the picture Basel sent back): like 8 but white on BOTH sides, the taller oak block with the symbol in the middle, a glass screen on each side
+    // 2026-12-17 (design note #21): the customer's edge is raised (122 cm) with a ledge running inwards over the work surface, so the till screen behind it is hidden
+    const ow = 0.72, sw = (L - ow) / 2, sx = ow / 2 + sw / 2, z0 = d / 2, H = 1.22, lip = 0.34; plinth(b, L, d, 0.1);
+    b.box(ow, H - 0.1, 0.24, 'oak', 0, 0.1, z0 - 0.1); b.hygieia(0.5, 0.02, 'white', 0, 0.6, z0 + 0.02);           // the oak front with the symbol, up to the edge
+    b.box(ow, 0.865, d - 0.22, 'white', 0, 0.1, -0.11); b.box(ow, 0.035, d - 0.2, 'stone', 0, 0.965, -0.1, 0.006);   // her work surface behind it
     for (const x of [-sx, sx]) {
-      b.box(sw, 0.86, d - 0.04, 'white', x, 0.1, 0, 0.01); b.box(sw + 0.02, 0.035, d + 0.02, 'stone', x, 0.965, 0, 0.006); b.box(sw - 0.03, 0.008, 0.008, 'ledG', x, 0.952, d / 2 - 0.016);
-      b.box(sw - 0.22, 0.46, 0.01, 'glass', x, 1.02, d / 2 - 0.08); for (const k of [-1, 1]) b.box(0.04, 0.03, 0.05, 'steel', x + k * (sw / 2 - 0.2), 1.0, d / 2 - 0.08);
+      b.box(sw, 0.86, d - 0.04, 'white', x, 0.1, 0, 0.01); b.box(sw + 0.02, 0.035, d + 0.02, 'stone', x, 0.965, 0, 0.006); b.box(sw - 0.03, 0.008, 0.008, 'ledG', x, 0.952, z0 - 0.016);
+      b.box(sw, H - 1.0, 0.05, 'white', x, 1.0, z0 - 0.035);                                                        // the raised front
+      b.box(sw - 0.22, 0.3, 0.01, 'glass', x, H + 0.035, z0 - 0.07); for (const k of [-1, 1]) b.box(0.04, 0.03, 0.05, 'steel', x + k * (sw / 2 - 0.2), H + 0.035, z0 - 0.07);
     }
-    // the till on the oak block: a screen on a foot facing the pharmacist, the receipt printer beside it
-    b.box(0.16, 0.012, 0.14, 'dark', 0, 1.1, -0.05); b.box(0.03, 0.14, 0.03, 'dark', 0, 1.11, -0.04); b.box(0.3, 0.2, 0.02, 'dark', 0, 1.2, -0.06, 0.004, { rx: 0.2 });
-    b.box(0.13, 0.09, 0.16, 'dark', -0.24, 1.1, -0.05, 0.006); b.box(0.42, 0.11, 0.36, 'dark', sx, 1.0, -0.08, 0.006);
+    b.box(L + 0.02, 0.035, lip, 'stone', 0, H, z0 + 0.02 - lip / 2, 0.006); b.box(L - 0.06, 0.008, 0.008, 'led', 0, H - 0.01, z0 + 0.03 - lip); // the ledge, a light line under its inner edge
+    // the till on her work surface, under the ledge: a screen on a foot facing the pharmacist, the receipt printer beside it
+    b.box(0.16, 0.012, 0.14, 'dark', 0, 1.0, -0.14); b.box(0.03, 0.06, 0.03, 'dark', 0, 1.01, -0.13); b.box(0.3, 0.16, 0.02, 'dark', 0, 1.03, -0.15, 0.004, { rx: 0.2 });
+    b.box(0.13, 0.09, 0.16, 'dark', -0.24, 1.0, -0.14, 0.006); b.box(0.42, 0.11, 0.36, 'dark', sx, 1.0, -0.12, 0.006);
   },
   // 12 and 13 (pictures the family sent, 2026-12-15): the oak block with the symbol in the middle, a lit glass showcase on each side,
   // a raised white screen along the front that hides the work surface; 12 = 110 cm with a low screen, 13 = 125 cm with a tall one

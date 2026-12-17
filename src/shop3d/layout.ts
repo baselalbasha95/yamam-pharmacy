@@ -27,7 +27,8 @@ export const FURNITURE: Item[] = [
   { id: 'P', kind: 'shelf', x: 322, y: 440, w: 148, d: 34, h: 195 /* under the mezzanine edge (200) */, open: ['f'], cap: 'l', ar: 'رفوف الزاوية', en: 'Corner shelves' },
   { id: 'D', kind: 'shelf', x: 436, y: 372, w: 34, d: 68, h: 220, open: ['l'], cap: 'r', ar: 'رفوف الزاوية (جنب)', en: 'Corner shelves (side)' },
   // v0.24: the fridge stands against the step of the right wall (it was outside the wall, behind the step, before)
-  { id: 'F', kind: 'fridge', x: 474, y: 302, w: 52, d: 56, h: 180, open: ['f'], ar: 'براد', en: 'Fridge' },
+  // 2026-12-17 (design note #20): its glass door faces the hall (it faced the end of shelves C before), back against the right wall
+  { id: 'F', kind: 'fridge', x: 474, y: 302, w: 52, d: 56, h: 180, open: ['l'], ar: 'براد', en: 'Fridge' },
   { id: 'S', kind: 'seat', x: 376, y: 26, w: 100, d: 40, h: 45, ar: 'مقعد انتظار', en: 'Waiting bench' },
   { id: 'W', kind: 'wc', x: 400, y: 600, w: 60, d: 70, h: 45, ar: 'حمّام', en: 'WC' },
 ];

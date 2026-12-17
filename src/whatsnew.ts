@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-17a', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['طاولة 11: الحرف صار أعلى', 'Counter 11: a higher edge'], b: ['بطاولة رقم 11 حرف الطاولة من جهة الزباين صار أعلى، وفوقو رف بيدخل لجوّا فوق سطح الشغل، فالشاشة واللابتوب ما عادوا يبينوا للزبون.', 'On counter 11 the customer\'s edge is higher, with a ledge running inwards over the work surface, so the screen is hidden from customers.'] },
+    { route: 'shop', sel: '[data-tour="shop3d"]', t: ['البراد انلفّ', 'The fridge is turned'], b: ['البراد صار وجهو القزاز لجوّا الصالة، وضهرو عالحيط اليمين.', 'The fridge\'s glass door now faces the hall, its back against the right wall.'] },
+  ] },
   { id: '2026-12-16p', steps: [
     { route: 'shop', sel: '[data-tour="shop3d-save"]', t: ['بتعرفي لما الشكل يتغيّر', 'You see when the look changes'], b: ['إذا حدا حفظ شكل جديد للكل والصفحة مفتوحة عندك، بيطلع شريط عايم «شكل المحل تحدّث، حفظتو فلان» مع زر «شوفي الشكل الجديد»، وين ما كنتي بالصفحة. وتحت زر الحفظ سطر بيقول مين آخر حدا حفظ وإيمتى. وشريط «في نسخة جديدة، حدّث هلق» صار عايم كمان.', 'If someone saves a new look for everyone while your page is open, a floating bar says so, with who saved it and a button to show it, wherever you are on the page. Under the save button a line says who saved last and when. The "new version, update now" bar floats too.'] },
   ] },

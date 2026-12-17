@@ -49,7 +49,7 @@ const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6, DOOR_H = Math.min(2.05, MZ
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], D: [-1, 0], F: [0, 1], S: [0, -1], W: [0, 1] };
+const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], D: [-1, 0], F: [-1, 0] /* glass door towards the hall (design note #20) */, S: [0, -1], W: [0, 1] };
 
 // ---------- the building ----------
 /** A wall quad from plan point a to c (cm), facing the side where `inside` is; `off` moves it towards the inside. UVs in wood size. */

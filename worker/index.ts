@@ -446,6 +446,30 @@ async function status(url: URL, env: Env) {
   return json({ items: out });
 }
 
+// A Google Maps share link (maps.app.goo.gl/…) hides the coordinates behind a redirect, and a browser cannot read it (CORS).
+// The customer page asks here for the point, so its map shows the exact place the pharmacy saved, not a name search.
+// Only Google Maps hosts are followed (this must not become an open fetcher), at most 4 hops, and only "lat,lng" is returned.
+const MAP_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|maps\.google\.[a-z.]+|(www\.)?google\.[a-z.]+)$/;
+export function llFromUrl(u: string): string {
+  let s = u; try { s = decodeURIComponent(u); } catch { /* keep raw */ }
+  const m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || s.match(/[?&](?:q|query|ll|center|destination)=(?:loc:)?(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || s.match(/\/(?:place|search)\/(-?\d+\.\d+),\+?(-?\d+\.\d+)/) || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (!m) return '';
+  const la = +m[1]; const lo = +m[2];
+  return Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? la.toFixed(6) + ',' + lo.toFixed(6) : '';
+}
+async function mapLink(url: URL): Promise<Response> {
+  let u = (url.searchParams.get('u') || '').slice(0, 600);
+  for (let i = 0; i < 4; i++) {
+    let p: URL; try { p = new URL(u); } catch { return json({ ll: '' }); }
+    if (p.protocol !== 'https:' || !MAP_HOSTS.test(p.hostname)) return json({ ll: '' });
+    const ll = llFromUrl(u); if (ll) return new Response(JSON.stringify({ ll }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400' } });
+    const r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0' } });
+    const next = r.headers.get('location'); if (!next) break;
+    u = new URL(next, u).toString();
+  }
+  return json({ ll: '' });
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -492,6 +516,7 @@ export default {
       if (url.pathname === '/api/files' && req.method === 'PUT') return await putFile(req, url, env);
       if (url.pathname === '/api/files' && req.method === 'GET') return await getFile(req, url, env);
       if (url.pathname === '/api/store/ask' && req.method === 'POST') return await storeAsk(req, env);
+      if (url.pathname === '/api/maplink' && req.method === 'GET') return await mapLink(url);
       if (url.pathname === '/api/orders/state' && req.method === 'POST') return await setOrderState(req, env);
       if (url.pathname === '/api/orders/state' && req.method === 'GET') return await orderStates(url, env);
       if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);

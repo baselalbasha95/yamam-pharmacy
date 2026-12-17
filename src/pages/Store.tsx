@@ -80,6 +80,7 @@ const STORE_TOUR: TStep[] = [
   { sel: '[data-tour="store-rx-warn"]', t: ['أدوية بوصفة', 'Prescription-only'], b: ['إذا بالسلة دوا ما بينصرف إلا بوصفة، ابعت صورة الوصفة كمان، وإلا ممكن ما ينقبل.', 'Send the prescription photo for prescription-only items.'] },
   { sel: '[data-tour="store-myorders"]', t: ['طلباتي', 'My orders'], b: ['هون بتشوف شو صار بطلبك: وصل، جاهز، أو مش متوفر. ولما يجهز بيجيك إشعار إذا سمحتلنا.', 'See what happened to your order: received, ready or not available. You get a notification when it is ready if you allow it.'] },
   { sel: '[data-tour="store-reason"]', t: ['رد الصيدلية', 'The pharmacy\'s answer'], b: ['إذا في دوا ما انعطى، هون بتلاقي السبب من الصيدلية (بس إنت بتشوفو).', 'If something was refused, the reason shows here (only you can read it).'] },
+  { sel: '[data-tour="store-map"]', t: ['وين الصيدلية', 'Where we are'], b: ['الخريطة بتفرجيك مكان الصيدلية بالزبط، وزر "الموقع" بيفتحو بخرائط Google لتوصل.', 'The map shows exactly where the pharmacy is; "Directions" opens it in Google Maps.'] },
   { sel: '[data-tour="store-help"]', t: ['شرح الصفحة', 'Help'], b: ['زر "؟" بيعيدلك هالشرح أي وقت.', 'The "?" button replays this guide any time.'] },
   { sel: '.store-actions', t: ['تواصل معنا', 'Contact us'], b: ['من هون بتتصل أو بتحكي واتساب أو بتشوف الموقع عالخريطة (إذا الصيدلية حاطتهن)، وبتشارك الصفحة مع غيرك.', 'Call, WhatsApp or directions (if the pharmacy added them), and share this page.'] },
 ];
@@ -431,6 +432,14 @@ function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { ca
 }
 
 /** Public page for patients: name, open now, call / WhatsApp / directions, hours, services. */
+// "lat,lng" out of a full Google Maps link (short links are resolved by the Worker: /api/maplink).
+function llOf(u: string): string {
+  let s = u; try { s = decodeURIComponent(u); } catch { /* keep raw */ }
+  const m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || s.match(/[?&](?:q|query|ll|center|destination)=(?:loc:)?(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || s.match(/\/(?:place|search)\/(-?\d+\.\d+),\+?(-?\d+\.\d+)/) || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  return m ? m[1] + ',' + m[2] : '';
+}
+function cachedLL(u: string): string { try { const c = JSON.parse(localStorage.getItem('mapLL') || 'null'); return c && c.u === u ? String(c.ll) : ''; } catch { return ''; } }
+
 export default function Store({ card }: { card: StoreCard }) {
   const ar = card.lang !== 'en';
   const L = (a: string, e: string) => (ar ? a : e);
@@ -448,6 +457,19 @@ export default function Store({ card }: { card: StoreCard }) {
   const tel = (card.phone || '').replace(/[^\d+]/g, '');
   const wa = (card.whatsapp || card.phone || '').replace(/[^\d]/g, '');
   const map = card.mapUrl || (card.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(card.name + ' ' + card.address)}` : '');
+  // The embedded map must show the point the pharmacy saved. A name search can land on another pharmacy with a similar name.
+  const [mapLL, setMapLL] = useState(() => llOf(card.mapUrl || '') || (card.mapUrl ? cachedLL(card.mapUrl) : ''));
+  const [mapWait, setMapWait] = useState(() => !!card.mapUrl && !mapLL);
+  useEffect(() => {
+    const u = card.mapUrl || ''; const now = llOf(u) || (u ? cachedLL(u) : '');
+    setMapLL(now); if (!u || now) { setMapWait(false); return; }
+    let off = false; setMapWait(true);
+    fetch('./api/maplink?u=' + encodeURIComponent(u)).then((r) => r.json()).then((j: { ll?: string }) => {
+      if (off) return; if (j.ll) { setMapLL(j.ll); try { localStorage.setItem('mapLL', JSON.stringify({ u, ll: j.ll })); } catch { /* private mode */ } }
+    }).catch(() => { /* no Worker (pharmacy server): fall back to the address */ }).finally(() => { if (!off) setMapWait(false); });
+    return () => { off = true; };
+  }, [card.mapUrl]);
+  const mapQ = mapLL || card.address || card.name;
   const services = (card.services || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const is24 = mins(card.opens) === mins(card.closes);
   const [search, setSearch] = useState(''); const [cartOpen, setCartOpen] = useState(false); const [rxOpen, setRxOpen] = useState(false);
@@ -519,7 +541,7 @@ export default function Store({ card }: { card: StoreCard }) {
             <button className="store-act" onClick={share} style={{ font: 'inherit', cursor: 'pointer' }}><I d={ico.share} />{L('شارك', 'Share')}</button>
           </nav>
         </div>
-        {(card.address || card.mapUrl) && <iframe className="sc-map" title={L('الخريطة', 'Map')} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://maps.google.com/maps?q=${encodeURIComponent(card.name + ' ' + (card.address || ''))}&z=15&output=embed`} />}
+        {(card.address || card.mapUrl) && !mapWait && <iframe className="sc-map" data-tour="store-map" title={L('الخريطة', 'Map')} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQ)}&z=${mapLL ? 16 : 14}&output=embed`} />}
       </section>
 
       <footer className="sf"><b>{card.name}</b><span>{L('للحالات الطارئة اتصل بالإسعاف أو راجع أقرب مستشفى.', 'In an emergency call an ambulance or go to the nearest hospital.')}</span><span className="num">© {new Date().getFullYear()}</span></footer>

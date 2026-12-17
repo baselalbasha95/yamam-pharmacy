@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-17c', steps: [
+    { t: ['خريطة صفحة الزبائن', 'Customer page map'], b: ['الخريطة بصفحة الزبائن صارت تطلع عند الموقع اللي حفظتيه بالإعدادات بالزبط (رابط خرائط Google)، مش بحث بالاسم؛ كانت تطلع صيدلية تانية باسم قريب.', 'The map on the customer page now shows the exact place saved in Settings (the Google Maps link) instead of a name search, which could land on another pharmacy.'] },
+  ] },
   { id: '2026-12-17b', steps: [
     { route: 'shop', sel: '[data-tour="shop3d"]', t: ['الطاولة لعند الحيط، وبلا قزاز', 'The counter reaches the wall, no glass'], b: ['طاولة البيع صارت واصلة لعند الحيط اليسار (انسكّرت الفتحة هنيك، والطلعة من جهة الضلع)، وانشال القزاز اللي كان فوق طاولة 11.', 'The counter now runs to the left wall (the gap there is closed; the way out is round the return leg), and the glass on top of counter 11 is gone.'] },
     { route: 'shop', sel: '[data-tour="shop3d"]', t: ['خزانة الزاوية الجديدة', 'The new corner unit'], b: ['رفوف الزاوية ورا يمين (مزمنة وضغط، ومكمّلات) صارت خزانة زاوية متل الصورة: خزن بيضا تحت ورف خشب فوقها، رفوف بيضا مضوّاية، صندوق أبيض فوق بسبوتات، وعمود أبيض مضلّع عالطرف.', 'The back-right corner shelves (chronic care and supplements) are now one corner unit like the picture: white cupboards with an oak ledge, lit white shelves, a white head box with downlights and a fluted white pilaster at the end.'] },

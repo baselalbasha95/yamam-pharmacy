@@ -94,6 +94,9 @@ function fixModel(ai: AppSettings['ai']): AppSettings['ai'] {
 // Shared by every device through sync (db.shared 'app'); the rest stays on this device (db.settings 'app').
 const SHARED_KEYS = ['pharmacyName', 'address', 'phone', 'currency', 'expiryWarnDays', 'receiptFooter', 'ai', 'refillMsg', 'refillDaysBefore', 'loyalty', 'feedbackPhone', 'feedbackButton', 'store', 'theme', 'walletQR'] as const; // ai: the owner sets the key once for every device
 
+/** The app's accent colours (shared by every device and the customer page): key, [Arabic, English] name, swatch. */
+export const THEME_COLORS: [AppSettings['theme'], [string, string], string][] = [['green', ['أخضر', 'Green'], '#0f6b4f'], ['rose', ['زهري', 'Rose'], '#d63a74'], ['blue', ['أزرق', 'Blue'], '#1f6fd1'], ['violet', ['بنفسجي', 'Violet'], '#6d4bd8'], ['amber', ['عسلي', 'Amber'], '#b26a00'], ['teal', ['فيروزي', 'Teal'], '#0e7c7b'], ['navy', ['كحلي', 'Navy'], '#1e3a6e'], ['olive', ['زيتي', 'Olive'], '#4d6b2f'], ['burgundy', ['خمري', 'Burgundy'], '#8e2a3b'], ['plum', ['برقوقي', 'Plum'], '#6a2c70'], ['charcoal', ['فحمي', 'Charcoal'], '#37474f']];
+
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [local, setLocal] = useState<Partial<AppSettings> | null>(null);
   const shared = useLiveQuery(async () => ((await db.shared.get('app'))?.value as Partial<AppSettings> | undefined) ?? {}, []);

@@ -118,9 +118,17 @@ export function watchTopbar() {
 
 /** Run a look change (light/dark, colour) so the new look spreads as a circle from the point that was pressed.
  *  Uses the View Transitions API where the browser has it; otherwise, or with motion off, the change is instant. */
+let fadeT = 0;
+/** The light way: colours glide to the new look for a moment (no page snapshot, so nothing freezes). */
+function softChange(change: () => void) {
+  const h = document.documentElement; h.classList.add('theme-fade'); change();
+  clearTimeout(fadeT); fadeT = window.setTimeout(() => h.classList.remove('theme-fade'), 420);
+}
 export function revealChange(change: () => void, x: number, y: number) {
   const doc = document as Document & { startViewTransition?: (f: () => void) => { ready: Promise<void> } };
-  if (!doc.startViewTransition || document.documentElement.dataset.motion !== 'on') { change(); return; }
+  if (document.documentElement.dataset.motion !== 'on') { change(); return; }
+  // the circle needs a snapshot of the whole page, which stutters on tablets and phones (Basel's tablet): computers only
+  if (!doc.startViewTransition || !matchMedia('(hover: hover) and (pointer: fine)').matches) { softChange(change); return; }
   const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   document.documentElement.classList.add('vt-reveal');
   const t = doc.startViewTransition(change);

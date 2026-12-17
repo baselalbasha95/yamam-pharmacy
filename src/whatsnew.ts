@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-17f', steps: [
+    { route: 'reports', sel: '[data-tour="rep-time"]', t: ['شريط الأيام بالتقارير', 'Days timeline in Reports'], b: ['متل الرئيسية: «لورا» و«لقدّام» بينقلوا الفترة كلها، وكبسة عالشريط بتختار يوم، والأرقام بتعدّ.', 'Like Home: Back and Forward move the whole period, a tap on the bar picks a day, and the numbers roll.'] },
+  ] },
   { id: '2026-12-17e', steps: [
     { route: 'home', sel: '[data-tour="topbar-menu"]', t: ['الشريط العلوي صار أخف', 'A lighter top bar'], b: ['ضل فوق زر «بيع» والدائرة باسمك. اكبسي عالدائرة: جولة الصفحة، ملاحظة، فاتح / غامق، المزامنة، والقفل.', 'Only Sell and your circle stay on top. Tap the circle for: page tour, note, light / dark, sync and lock.'] },
     { route: 'home', sel: '[data-tour="nav-mini"]', t: ['صغّري القائمة', 'Collapse the menu'], b: ['على الشاشات الكبيرة: القائمة الجانبية بتصير أيقونات بس، وبترجع بكبسة.', 'On large screens the side menu can shrink to icons and come back with one tap.'] },

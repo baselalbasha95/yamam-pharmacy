@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { db } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
@@ -13,6 +13,7 @@ import { InstallButton } from '../components/InstallButton';
 import { AutoToday } from '../components/AutoToday';
 import { dailyBriefing } from '../auto';
 import { ONLINE_MS, myPresenceId, useOnline } from '../presence';
+import { Count, Timeline } from '../components/Timeline';
 import { roleLabel } from '../auth';
 
 type Smart = { runOut: { name: string; days: number }[]; oldDebts: { id: string; name: string; balance: number; days: number }[]; oldEx: { id: string; name: string; days: number }[] };
@@ -40,20 +41,6 @@ async function smartAlerts(items: { id: string; name: string; strength?: string;
   return { runOut, oldDebts, oldEx };
 }
 
-/** A number that rolls from the value it showed before to the new one (only when motion is on). */
-function Count({ v, money }: { v: number; money?: boolean }) {
-  const [shown, setShown] = useState(v); const from = useRef(0); const first = useRef(true);
-  useEffect(() => {
-    const a = first.current ? 0 : from.current; first.current = false;
-    if (document.documentElement.dataset.motion !== 'on' || a === v) { from.current = v; setShown(v); return; }
-    let raf = 0; const t0 = performance.now(), D = 650;
-    const tick = (t: number) => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); const x = a + (v - a) * e; from.current = x; setShown(k === 1 ? v : Math.round(x)); if (k < 1) raf = requestAnimationFrame(tick); };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [v]);
-  return money ? <Money v={shown} /> : <Num v={shown} />;
-}
-
 function Kpi({ k, v, d, vs }: { k: string; v: ReactNode; d: number | null; vs: string }) {
   return <div className="dash-kpi"><span className="k">{k}</span><span className="v">{v}</span>{d !== null && <span className={'dash-delta ' + (d >= 0 ? 'up' : 'down')}><span className="num">{d >= 0 ? '▲' : '▼'} {Math.abs(d) > 999 ? '+999' : Math.abs(d)}%</span> <span className="muted">{vs}</span></span>}</div>;
 }
@@ -78,28 +65,6 @@ function SalesChart({ cur, prev, label, money, drawKey }: { cur: number[]; prev:
       </svg>
       {hover !== null && <div className="dash-tip" style={{ left: `clamp(70px, ${(x(hover) / W) * 100}%, calc(100% - 70px))` }}><b>{label(hover)}</b><span>{money(cur[hover])}</span><span className="muted">{money(prev[hover])}</span></div>}
       <div className="spread small muted"><span>{label(0)}</span><span>{label(Math.floor((n - 1) / 2))}</span><span>{label(n - 1)}</span></div>
-    </div>
-  );
-}
-
-/** Timeline under the dashboard: one bar per day (last 60 days). Tap or drag to a day and the whole page shows that day. */
-function Timeline({ days, first, picked, onPick, L }: { days: number[]; first: string; picked: string | null; onPick: (d: string | null) => void; L: (a: string, e: string) => string }) {
-  const max = Math.max(1, ...days), n = days.length, sel = picked ? Math.round((startOfDay(picked) - startOfDay(first)) / 864e5) : n - 1;
-  const at = (e: React.PointerEvent<HTMLDivElement>) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n))); onPick(i === n - 1 ? null : addDays(first, i)); };
-  return (
-    <div className={'card dash-time' + (picked ? ' past' : '')} data-tour="home-time">
-      <div className="spread" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <span className="row" style={{ gap: 8 }}>{picked ? <span className="dash-past">{L('عم تشوفي يوم', 'Viewing')} <span className="num">{picked}</span></span> : <span className="dash-live"><i />{L('مباشر · اليوم', 'Live · today')}</span>}<span className="small muted hide-sm">{L('اسحبي عالشريط لترجعي ليوم قديم', 'Drag the bar to go back to an earlier day')}</span></span>
-        <span className="row" style={{ gap: 6 }}>
-          <button className="btn sm ghost" aria-label={L('اليوم اللي قبل', 'Previous day')} disabled={sel <= 0} onClick={() => onPick(addDays(first, sel - 1))}>‹</button>
-          <button className="btn sm ghost" aria-label={L('اليوم اللي بعد', 'Next day')} disabled={sel >= n - 1} onClick={() => onPick(sel + 1 >= n - 1 ? null : addDays(first, sel + 1))}>›</button>
-          {picked && <button className="btn sm pri" onClick={() => onPick(null)}>{L('رجوع لليوم', 'Back to today')}</button>}
-        </span>
-      </div>
-      <div className="dash-strip" dir="ltr" role="slider" aria-label={L('شريط الأيام', 'Days')} aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={sel} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); at(e); }} onPointerMove={(e) => { if (e.buttons || e.pointerType === 'touch') { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e); } }}>
-        {days.map((v, i) => <i key={i} className={i === sel ? 'on' : ''} style={{ height: Math.max(6, (v / max) * 100) + '%' }} />)}
-      </div>
-      <div className="spread small muted" dir="ltr"><span className="num">{first.slice(5)}</span><span className="num">{addDays(first, Math.floor(n / 2)).slice(5)}</span><span>{L('اليوم', 'Today')}</span></div>
     </div>
   );
 }
@@ -202,7 +167,7 @@ export default function Dashboard() {
           <SalesChart cur={data.series} prev={data.prevSeries} label={(i) => data.span === 1 ? String(i).padStart(2, '0') + ':00' : fmtDate(data.from + i * 864e5).slice(5)} money={money} drawKey={period + (day || '')} />
           {can('reports') && <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => go('reports')}><Icon n="chart" />{L('كل التقارير: الأكثر مبيعاً، الموظفين، التصدير…', 'All reports: top sellers, staff, export…')}</button>}
         </section>
-        <Timeline days={data.days} first={data.first} picked={day} onPick={setDay} L={L} />
+        <Timeline days={data.days} first={data.first} from={day || today()} to={day || today()} onPick={(d) => setDay(d === today() ? null : d)} onShift={(n) => { const d = addDays(day || today(), n); setDay(d >= today() ? null : d); }} onLive={() => setDay(null)} L={L} />
         {day && <div className="small muted">{L('المبيعات والمخطط وطرق الدفع لليوم المختار. المخزون والديون والتنبيهات هي وضع هلق.', 'Sales, chart and payment methods are for the chosen day. Stock, debts and alerts show the current state.')}</div>}
         </div>
         <aside className={'dash-side' + (day ? ' past' : '')}>

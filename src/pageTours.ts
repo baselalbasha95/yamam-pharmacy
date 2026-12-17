@@ -11,7 +11,8 @@ const tab = (text: string) => ({ click: text });
 
 const topbar: S[] = [
   s('[data-tour="topbar"]', ['الشريط العلوي', 'فوق بيضل بس الضروري: زر "بيع" السريع، ودائرة فيها أول حرف من اسمك (النقطة الصغيرة عليها هي المزامنة: أخضر = متزامن). إذا في مشكلة بالمزامنة أو ما في نت بيطلع جنبها تنبيه.'], ['Top bar', 'Only the essentials stay on top: quick Sell and a circle with your initial (its small dot is sync: green = synced). A notice appears beside it when sync has a problem or you are offline.']),
-  s('[data-tour="topbar-menu"]', ['قائمتك', 'اكبسي عالدائرة بتفتح قائمة صغيرة: جولة على هالصفحة (متل هلق)، ملاحظة عن هالصفحة للمطوّر، فاتح / غامق، زامني هلق، وقفل.'], ['Your menu', 'Tap the circle for a small menu: tour of this page, a note about this page for the developer, light / dark, sync now, and lock.']),
+  s('[data-tour="topbar-menu"]', ['قائمتك', 'اكبسي عالدائرة بتفتح قائمة صغيرة: جولة على هالصفحة (متل هلق)، ملاحظة عن هالصفحة للمطوّر، فاتح / غامق وألوان الصيدلية، زامني هلق، وقفل.'], ['Your menu', 'Tap the circle for a small menu: tour of this page, a note about this page for the developer, light / dark and the pharmacy colours, sync now, and lock.']),
+  s('[data-tour="topbar-look"]', ['الشكل والألوان', 'فاتح أو غامق لهالجهاز (الكتابة بتفتح لحالها عالغامق). وللمالك: دوائر ألوان الصيدلية، وكبسة عاللون بتغيّرو لكل الأجهزة ولصفحة الزبائن فوراً.'], ['Look and colours', 'Light or dark for this device (text turns light on dark by itself). For the owner: the pharmacy colours; tapping one changes it for every device and the customer page at once.']),
 ];
 const fabs: S[] = [
   s('.ai-fab', ['المساعد الذكي', 'الزر الملوّن العايم: مكالمة صوتية، أو اكتبي للمساعد بدون ما تتركي الصفحة.'], ['AI assistant', 'The floating button: voice call, or write to the assistant without leaving the page.']),
@@ -160,6 +161,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     ...fabs,
   ],
   reports: [
+    s('[data-tour="rep-time"]', ['شريط الأيام', 'نفس شريط الرئيسية: كل عمود يوم، والأعمدة المضوّاية هي الفترة اللي عم تشوفيها. «لورا» و«لقدّام» بينقلوا الفترة كلها (أسبوع بأسبوع، شهر بشهر…)، وكبسة عالشريط بتختار يوم واحد، و«رجوع لليوم» بيرجّعك.'], ['Days timeline', 'Same bar as on Home: each bar is a day and the lit ones are the period on show. Back and Forward move the whole period (week by week, month by month…), a tap picks one day, and "Back to today" returns.']),
     s('[data-tour="rep-period"]', ['الفترة', 'قائمة وحدة: اليوم، أمس، آخر 7 أيام، آخر 30 يوم، هالشهر، الشهر الماضي، آخر 3 أشهر، هالسنة. وإذا بدك تاريخين محدّدين اختاري «فترة محدّدة».'], ['Period', 'One list: today, yesterday, last 7 or 30 days, this month, last month, last 3 months, this year. Choose "Custom range" for two exact dates.']),
     s('h1', ['التقارير', 'المبيعات والأرباح والأكثر مبيعاً والصلاحية، وسجل النشاط.'], ['Reports', 'Sales, profit, best sellers, expiry and activity log.']),
     { sel: '.tabs button', text: 'المبيعات', click: 'المبيعات', t: ['المبيعات', 'Sales'], b: ['تقرير المبيعات للفترة اللي بتختاريها.', 'Sales report for the chosen period.'] },

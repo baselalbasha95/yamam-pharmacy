@@ -7,7 +7,7 @@ import { morningCheck } from './notify';
 import { morningAuto } from './auto';
 import { Tour } from './components/Help';
 import { db } from './db';
-import { useSettings } from './settings';
+import { THEME_COLORS, useSettings } from './settings';
 import { Icon, Modal } from './components/ui';
 import { StartPage } from './components/GettingStarted';
 import Dashboard from './pages/Dashboard';
@@ -148,7 +148,11 @@ export default function App() {
                 <div className="top-menu-me"><b>{user.name}</b><span className="small muted">{roleLabel(user.role, L)}</span></div>
                 {PAGE_TOURS[route] && <button role="menuitem" onClick={() => setPageTour(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>{L('جولة على هالصفحة', 'Tour of this page')}</button>}
                 {s.feedbackButton && route !== 'feedback' && <button role="menuitem" onClick={() => setNote(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg>{L('ملاحظة عن هالصفحة', 'Note about this page')}</button>}
-                <button role="menuitem" onClick={(e) => { const dark = s.scheme === 'dark' || (s.scheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const v = dark ? 'light' : 'dark'; revealChange(() => { document.documentElement.dataset.scheme = v; void save({ scheme: v }); }, e.clientX, e.clientY); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>{L('فاتح / غامق', 'Light / dark')}</button>
+                <div className="top-menu-look" data-tour="topbar-look" onClick={(e) => e.stopPropagation()}>
+                  {(() => { const dark = s.scheme === 'dark' || (s.scheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const setScheme = (v: 'light' | 'dark', e: React.MouseEvent) => { if ((v === 'dark') === dark) return; revealChange(() => { document.documentElement.dataset.scheme = v; void save({ scheme: v }); }, e.clientX, e.clientY); }; return <div className="seg"><button className={!dark ? 'on' : ''} onClick={(e) => setScheme('light', e)}>{L('فاتح', 'Light')}</button><button className={dark ? 'on' : ''} onClick={(e) => setScheme('dark', e)}>{L('غامق', 'Dark')}</button></div>; })()}
+                  {can('settings') && <><span className="small muted">{L('لون الصيدلية (لكل الأجهزة وصفحة الزبائن)', 'Pharmacy colour (every device and the customer page)')}</span>
+                    <div className="top-menu-colors" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>{THEME_COLORS.map(([k, n, c]) => <button key={k} role="radio" aria-checked={s.theme === k} title={L(n[0], n[1])} aria-label={L(n[0], n[1])} className={s.theme === k ? 'on' : ''} style={{ background: c }} onClick={(e) => revealChange(() => { document.documentElement.dataset.theme = k; void save({ theme: k }); }, e.clientX, e.clientY)} />)}</div></>}
+                </div>
                 {sync.status !== 'off' && <button role="menuitem" onClick={() => syncNow()}><span className="top-menu-dot" style={{ background: syncDot }} />{syncText}{L(' · زامني هلق', ' · sync now')}</button>}
                 <button role="menuitem" onClick={lock}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>{L('قفل', 'Lock')}</button>
               </div></>}

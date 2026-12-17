@@ -4,6 +4,7 @@ import { db } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { Empty, Icon, Money, payLabel, Skeleton } from '../components/ui';
+import { Count, Timeline } from '../components/Timeline';
 import { useAuth } from '../auth';
 import AuditLog from './AuditLog';
 import MonthlyReport from './MonthlyReport';
@@ -23,6 +24,11 @@ export default function Reports() {
     else if (k === 'lastmonth') { const end = addDays(t.slice(0, 8) + '01', -1); setFrom(end.slice(0, 8) + '01'); setTo(end); }
   };
   const { can } = useAuth();
+  // the days timeline (same as Home): 120 days of daily sales, the bars of the chosen period lit
+  const N = 120, tlFirst = addDays(today(), -(N - 1));
+  const strip = useLiveQuery(async () => { const f0 = startOfDay(tlFirst), v = Array(N).fill(0) as number[]; for (const x of await db.sales.where('at').aboveOrEqual(f0).toArray()) if (!x.returned) { const k = Math.floor((x.at - f0) / 864e5); if (k >= 0 && k < N) v[k] += x.total; } return v; }, [tlFirst]);
+  const span = Math.round((startOfDay(to) - startOfDay(from)) / 864e5) + 1;
+  const shift = (n: number) => { let f = addDays(from, n * span), t = addDays(to, n * span); if (t > today()) { t = today(); f = addDays(t, -(span - 1)); } setPreset('custom'); setFrom(f); setTo(t); };
   const [tab, setTab] = useState<'reports' | 'audit'>('reports');
   const users = useLiveQuery(() => db.users.toArray(), []) || [];
   const r = useLiveQuery(async () => {
@@ -57,9 +63,10 @@ export default function Reports() {
         <ReportTabs tab={tab} setTab={setTab} owner={can('users')} />
         <div className="row rep-period" data-tour="rep-period"><select className="in" aria-label={L('الفترة', 'Period')} value={preset} onChange={(e) => pick(e.target.value)}>{PRESETS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
           {preset === 'custom' ? <><input type="date" className="in" aria-label={L('من', 'From')} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /><span className="muted">←</span><input type="date" className="in" aria-label={L('إلى', 'To')} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></> : <span className="small muted"><span className="num">{from}</span>{from !== to && <> ← <span className="num">{to}</span></>}</span>}</div></div>
+      {strip && <div data-tour="rep-time"><Timeline days={strip} first={tlFirst} from={from < tlFirst ? tlFirst : from} to={to} hint={L('الأسهم بتنقّل الفترة كلها لورا ولقدّام، وكبسة عالشريط بتختار يوم واحد', 'The arrows move the whole period back and forward; tap the bar to pick one day')} onPick={(d) => { setPreset('custom'); setFrom(d); setTo(d); }} onShift={shift} onLive={() => pick(preset === 'custom' ? (span === 1 ? 'today' : span <= 7 ? 'd7' : 'd30') : preset)} L={L} /></div>}
       <div className="grid">
-        <div className="card stat"><span className="k">{L('المبيعات', 'Revenue')}</span><span className="v"><Money v={r.revenue} /></span><span className="small muted"><span className="num">{r.live.length}</span> {L('فاتورة', 'invoices')} · <span className="num">{r.returned}</span> {L('مرتجع', 'returned')}</span></div>
-        {can('profit') && <div className="card stat"><span className="k">{L('الربح الإجمالي', 'Gross profit')}</span><span className="v"><Money v={r.revenue - r.cost} /></span><span className="small muted">{L('هامش', 'Margin')} <span className="num">{r.revenue ? Math.round(((r.revenue - r.cost) / r.revenue) * 100) : 0}%</span></span></div>}
+        <div className="card stat"><span className="k">{L('المبيعات', 'Revenue')}</span><span className="v"><Count money v={r.revenue} /></span><span className="small muted"><span className="num">{r.live.length}</span> {L('فاتورة', 'invoices')} · <span className="num">{r.returned}</span> {L('مرتجع', 'returned')}</span></div>
+        {can('profit') && <div className="card stat"><span className="k">{L('الربح الإجمالي', 'Gross profit')}</span><span className="v"><Count money v={r.revenue - r.cost} /></span><span className="small muted">{L('هامش', 'Margin')} <span className="num">{r.revenue ? Math.round(((r.revenue - r.cost) / r.revenue) * 100) : 0}%</span></span></div>}
         {can('profit') && <div className="card stat"><span className="k">{L('قيمة المخزون (كلفة)', 'Stock value (cost)')}</span><span className="v"><Money v={r.stockValue} /></span><span className="small muted">{L('بسعر المبيع', 'At retail')} {money(r.retailValue)}</span></div>}
         <div className="card stat"><span className="k">{L('مشتريات الفترة', 'Purchases in period')}</span><span className="v"><Money v={r.bought} /></span><span className="small muted">{L('ديون محصّلة', 'Debts collected')} {money(r.collected)}</span></div>
       </div>

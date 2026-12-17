@@ -183,7 +183,7 @@ export default function POS() {
             <div className="results">
               {results.map((i) => { const st = stock.get(i.id) || 0; return (
                 <button key={i.id} className="prod" onClick={(e) => { flyToCart(e.currentTarget); add(i); }}>
-                  <ItemPic item={i} size={40} />
+                  <ItemPic item={i} size={32} />
                   <b>{i.name}</b>
                   <span className="small muted">{[i.generic, i.strength].filter(Boolean).join(' · ')}</span>
                   <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{st}</span></span></span>

@@ -45,8 +45,9 @@ export default function Reports() {
     live.forEach((x) => { const k = x.userId || '-'; const o = byUser.get(k) || { n: 0, v: 0 }; o.n++; o.v += x.total; byUser.set(k, o); });
     const byItem = new Map<string, { name: string; qty: number; rev: number; profit: number }>();
     live.forEach((x) => x.lines.forEach((l) => { const o = byItem.get(l.itemId) || { name: l.name, qty: 0, rev: 0, profit: 0 }; o.qty += l.qty; o.rev += l.qty * l.price; o.profit += l.qty * (l.price - l.cost); byItem.set(l.itemId, o); }));
+    const perDay = new Map<string, number>(); for (const x of live) { const k = fmtDate(x.at); perDay.set(k, (perDay.get(k) || 0) + x.total); }
     const days: { d: string; v: number }[] = [];
-    for (let d = from; d <= to; d = addDays(d, 1)) days.push({ d, v: live.filter((x) => fmtDate(x.at) === d).reduce((a, x) => a + x.total, 0) });
+    for (let d = from; d <= to; d = addDays(d, 1)) days.push({ d, v: perDay.get(d) || 0 });
     const stockValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * b.cost, 0);
     const retailValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * (items.find((i) => i.id === b.itemId)?.price || 0), 0);
     const expiring = batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= s.expiryWarnDays).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => ({ ...b, name: items.find((i) => i.id === b.itemId)?.name || '?' }));
@@ -54,7 +55,11 @@ export default function Reports() {
   }, [from, to, s.expiryWarnDays]);
   if (tab === 'audit') return <><div className="head"><h1>{L('التقارير', 'Reports')}</h1></div><ReportTabs tab={tab} setTab={setTab} owner={can('users')} /><AuditLog /></>;
   if (!r) return <Skeleton kind="dash" />;
-  const max = Math.max(1, ...r.days.map((d) => d.v));
+  // a long period cannot show one bar per day (a year = 365 bars with no room): group by week, then by month
+  const by = r.days.length <= 62 ? 'day' : r.days.length <= 200 ? 'week' : 'month';
+  const bars: { d: string; v: number }[] = [];
+  r.days.forEach((d, i) => { const k = by === 'day' ? d.d : by === 'month' ? d.d.slice(0, 7) : r.days[i - (i % 7)].d; const last = bars[bars.length - 1]; if (last && last.d === k) last.v += d.v; else bars.push({ d: k, v: d.v }); });
+  const max = Math.max(1, ...bars.map((d) => d.v));
   const topMax = Math.max(1, ...r.top.slice(0, 10).map((t) => t.rev));
 
   return (
@@ -63,16 +68,16 @@ export default function Reports() {
         <ReportTabs tab={tab} setTab={setTab} owner={can('users')} />
         <div className="row rep-period" data-tour="rep-period"><select className="in" aria-label={L('الفترة', 'Period')} value={preset} onChange={(e) => pick(e.target.value)}>{PRESETS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
           {preset === 'custom' ? <><input type="date" className="in" aria-label={L('من', 'From')} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /><span className="muted">←</span><input type="date" className="in" aria-label={L('إلى', 'To')} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></> : <span className="small muted"><span className="num">{from}</span>{from !== to && <> ← <span className="num">{to}</span></>}</span>}</div></div>
-      {strip && <div data-tour="rep-time"><Timeline days={strip} first={tlFirst} from={from < tlFirst ? tlFirst : from} to={to} hint={L('الأسهم بتنقّل الفترة كلها لورا ولقدّام، وكبسة عالشريط بتختار يوم واحد', 'The arrows move the whole period back and forward; tap the bar to pick one day')} onPick={(d) => { setPreset('custom'); setFrom(d); setTo(d); }} onShift={shift} onLive={() => pick(preset === 'custom' ? (span === 1 ? 'today' : span <= 7 ? 'd7' : 'd30') : preset)} L={L} /></div>}
       <div className="grid">
         <div className="card stat"><span className="k">{L('المبيعات', 'Revenue')}</span><span className="v"><Count money v={r.revenue} /></span><span className="small muted"><span className="num">{r.live.length}</span> {L('فاتورة', 'invoices')} · <span className="num">{r.returned}</span> {L('مرتجع', 'returned')}</span></div>
         {can('profit') && <div className="card stat"><span className="k">{L('الربح الإجمالي', 'Gross profit')}</span><span className="v"><Count money v={r.revenue - r.cost} /></span><span className="small muted">{L('هامش', 'Margin')} <span className="num">{r.revenue ? Math.round(((r.revenue - r.cost) / r.revenue) * 100) : 0}%</span></span></div>}
         {can('profit') && <div className="card stat"><span className="k">{L('قيمة المخزون (كلفة)', 'Stock value (cost)')}</span><span className="v"><Money v={r.stockValue} /></span><span className="small muted">{L('بسعر المبيع', 'At retail')} {money(r.retailValue)}</span></div>}
         <div className="card stat"><span className="k">{L('مشتريات الفترة', 'Purchases in period')}</span><span className="v"><Money v={r.bought} /></span><span className="small muted">{L('ديون محصّلة', 'Debts collected')} {money(r.collected)}</span></div>
       </div>
-      <div className="card col"><h2>{L('المبيعات اليومية', 'Daily sales')}</h2>
-        <div className="bars" role="img" aria-label={L('مخطط المبيعات اليومية', 'Daily sales chart')}>{r.days.map((d) => <div key={d.d} className="b" style={{ height: `${(d.v / max) * 100}%` }} title={`${d.d}: ${money(d.v)}`} />)}</div>
-        <div className="spread small muted"><span className="num">{from}</span><span className="num">{to}</span></div></div>
+      <div className="card col"><h2>{by === 'day' ? L('المبيعات اليومية', 'Daily sales') : by === 'week' ? L('المبيعات كل أسبوع', 'Weekly sales') : L('المبيعات كل شهر', 'Monthly sales')}</h2>
+        <div className="bars" key={from + to} style={{ gap: bars.length > 40 ? 2 : 4 }} role="img" aria-label={L('مخطط المبيعات', 'Sales chart')}>{bars.map((d) => <div key={d.d} className="b" style={{ height: `${(d.v / max) * 100}%` }} title={`${d.d}: ${money(d.v)}`} />)}</div>
+        <div className="spread small muted"><span className="num">{from}</span><span className="num">{to}</span></div>
+        {strip && <div data-tour="rep-time" className="dash-time-in"><Timeline days={strip} first={tlFirst} from={from < tlFirst ? tlFirst : from} to={to} hint={L('اسحبي عالشريط من يوم ليوم لتختاري فترة، أو اكبسي ليوم واحد', 'Drag along the bar from one day to another to pick a period, or tap for one day')} onRange={(f, t) => { setPreset('custom'); setFrom(f); setTo(t); }} onPick={(d) => { setPreset('custom'); setFrom(d); setTo(d); }} onShift={shift} onLive={() => pick(preset === 'custom' ? (span === 1 ? 'today' : span <= 7 ? 'd7' : 'd30') : preset)} L={L} bare /></div>}</div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))' }}>
         <div className="card col"><h2>{L('الأكثر مبيعاً', 'Top sellers')}</h2>
           {r.top.slice(0, 10).map((t) => <div key={t.name} className="col" style={{ gap: 4 }}><div className="spread small"><span>{t.name} · <span className="num">{t.qty}</span></span><Money v={t.rev} /></div><div className="hbar"><i style={{ width: `${(t.rev / topMax) * 100}%` }} /></div></div>)}

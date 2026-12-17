@@ -165,9 +165,9 @@ export default function Dashboard() {
             <div className="seg">{PERIODS.map(([k, label]) => <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{label}</button>)}</div>
           </div>
           <SalesChart cur={data.series} prev={data.prevSeries} label={(i) => data.span === 1 ? String(i).padStart(2, '0') + ':00' : fmtDate(data.from + i * 864e5).slice(5)} money={money} drawKey={period + (day || '')} />
+          <Timeline days={data.days} first={data.first} from={day || today()} to={day || today()} onPick={(d) => setDay(d === today() ? null : d)} onShift={(n) => { const d = addDays(day || today(), n); setDay(d >= today() ? null : d); }} onLive={() => setDay(null)} L={L} bare />
           {can('reports') && <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => go('reports')}><Icon n="chart" />{L('كل التقارير: الأكثر مبيعاً، الموظفين، التصدير…', 'All reports: top sellers, staff, export…')}</button>}
         </section>
-        <Timeline days={data.days} first={data.first} from={day || today()} to={day || today()} onPick={(d) => setDay(d === today() ? null : d)} onShift={(n) => { const d = addDays(day || today(), n); setDay(d >= today() ? null : d); }} onLive={() => setDay(null)} L={L} />
         {day && <div className="small muted">{L('المبيعات والمخطط وطرق الدفع لليوم المختار. المخزون والديون والتنبيهات هي وضع هلق.', 'Sales, chart and payment methods are for the chosen day. Stock, debts and alerts show the current state.')}</div>}
         </div>
         <aside className={'dash-side' + (day ? ' past' : '')}>

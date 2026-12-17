@@ -126,7 +126,7 @@ export default function App() {
   return (
     <NavCtx.Provider value={{ go, param, label: (r) => items.find((i) => i.r === r)?.label || r }}>
       <CallProvider>
-      <div className="app">
+      <div className={'app' + (mini ? ' nav-is-mini' : '')}>
         <nav className={'side' + (mini ? ' mini' : '')} aria-label={L('القائمة', 'Menu')}>
           <div className="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg><span className="brand-name">{s.pharmacyName}</span></div>
           <button className="nav small nav-mini" data-tour="nav-mini" onClick={toggleMini} title={mini ? L('وسّعي القائمة', 'Expand the menu') : L('صغّري القائمة', 'Collapse the menu')} aria-pressed={mini}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M15 4v16" /></svg>{mini ? L('وسّعي القائمة', 'Expand the menu') : L('صغّري القائمة', 'Collapse the menu')}</button>

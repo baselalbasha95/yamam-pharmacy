@@ -1324,3 +1324,4 @@ body.kb .save-float{bottom:10px}
 .top-menu .top-menu-colors button{min-height:0;aspect-ratio:1;width:100%;padding:0;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)}
 .top-menu .top-menu-colors button.on{box-shadow:0 0 0 2px var(--ink)}
 html.theme-fade,html.theme-fade *,html.theme-fade *::before,html.theme-fade *::after{transition:background-color .35s ease,color .35s ease,border-color .35s ease,fill .35s ease,stroke .35s ease!important}
+@media (min-width:861px){.fab{transition:inset-inline-start .22s var(--ease,ease)}.app.nav-is-mini .fab{inset-inline-start:calc(68px + 16px)}}

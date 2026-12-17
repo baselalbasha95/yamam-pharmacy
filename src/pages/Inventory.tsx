@@ -132,7 +132,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   }
 
   return (
-    <Modal title={item ? it.name : L('صنف جديد', 'New item')} onClose={onClose} footer={<>{item && can('delete') && <button className="btn danger" onClick={del}><Icon n="trash" />{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
+    <Modal side title={item ? it.name : L('صنف جديد', 'New item')} onClose={onClose} footer={<>{item && can('delete') && <button className="btn danger" onClick={del}><Icon n="trash" />{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الاسم التجاري', 'Trade name')}><input className="in" list="drugref-names" value={it.name} onChange={(e) => {
           const v = e.target.value; const r = !item ? refs.find((x) => (x.nameAr || x.name) === v) : undefined;

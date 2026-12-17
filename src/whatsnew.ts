@@ -16,6 +16,11 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-17d', steps: [
+    { route: 'home', sel: '[data-tour="home-time"]', t: ['شريط الأيام', 'Days timeline'], b: ['جديد بالرئيسية: اسحبي على يوم قديم وكل أرقام المبيعات والمخطط بتصير لهداك اليوم. "رجوع لليوم" بيرجّعك.', 'New on Home: drag to an earlier day and the sales numbers and chart show that day. "Back to today" returns.'] },
+    { route: 'home', sel: '[data-tour="home-online"]', t: ['مين أونلاين هلق', 'Who is online now'], b: ['للمالك: مين فاتح التطبيق هلق وبأي صفحة، ومين سكّر من شوي.', 'For the owner: who has the app open now and on which page, and who left recently.'] },
+    { route: 'home', sel: '[data-tour="topbar-scheme"]', t: ['فاتح / غامق بكبسة', 'Light / dark in one tap'], b: ['زر القمر فوق بيقلب اللون، والجديد بينفرش من مكان الزر. والأرقام صارت تعدّ، والمخطط بينرسم، ونافذة الزبون والصنف بتفتح عالجنب عالشاشات العريضة.', 'The moon button switches the look, spreading from the button. Numbers now roll, the chart draws itself, and the customer and item windows open at the side on wide screens.'] },
+  ] },
   { id: '2026-12-17c', steps: [
     { t: ['خريطة صفحة الزبائن', 'Customer page map'], b: ['الخريطة بصفحة الزبائن صارت تطلع عند الموقع اللي حفظتيه بالإعدادات بالزبط (رابط خرائط Google)، مش بحث بالاسم؛ كانت تطلع صيدلية تانية باسم قريب.', 'The map on the customer page now shows the exact place saved in Settings (the Google Maps link) instead of a name search, which could land on another pharmacy.'] },
   ] },

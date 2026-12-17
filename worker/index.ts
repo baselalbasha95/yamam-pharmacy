@@ -498,6 +498,12 @@ export default {
         if (url.pathname === '/api/site' && req.method === 'GET') return json(await site.siteInfo());
         if (url.pathname === '/api/site/claim' && req.method === 'POST') { const key = await site.claim(req.headers.get('x-sync-key') || undefined); return key ? json({ key }) : json({ error: 'taken' }, 409); }
         if (url.pathname === '/api/site/login' && req.method === 'POST') { const b = await req.json() as { userId: string; pin: string }; const r = await site.login(String(b.userId || ''), String(b.pin || '')); return json(r, r.key ? 200 : r.error === 'locked' ? 429 : 403); }
+        if (url.pathname === '/api/site/presence' && req.method === 'POST') {
+          const b = await req.json().catch(() => ({})) as { id?: string; name?: string; role?: string; page?: string; away?: boolean };
+          const cut = (v: unknown, n: number) => String(v || '').slice(0, n);
+          const list = await site.presence(req.headers.get('x-sync-key') || '', b.id ? { id: cut(b.id, 24), name: cut(b.name, 40), role: cut(b.role, 16), page: cut(b.page, 24), away: !!b.away } : null);
+          return list ? json({ list }) : json({ error: 'not the site pharmacy' }, 403);
+        }
         if (url.pathname === '/api/site/mine' && req.method === 'POST') return json({ mine: await site.isKey(req.headers.get('x-sync-key') || '') });
         if (url.pathname === '/api/site/release' && req.method === 'POST') return json({ ok: await site.release(req.headers.get('x-sync-key') || '') });
         return json({ error: 'not found' }, 404);

@@ -2,7 +2,8 @@ import { createPortal } from 'react-dom';
 import { useEffect, type ReactNode } from 'react';
 import { useSettings } from '../settings';
 
-export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+/** `side`: on wide screens the window slides in from the side as a detail panel (the list stays visible beside it). */
+export function Modal({ title, onClose, children, footer, side }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; side?: boolean }) {
   const { L } = useSettings();
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -12,7 +13,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
   // portal to <body>: a card with a transform (reveal/tilt effects) would trap position:fixed inside it
   // (Basel's tablet: "new employee" opened at the bottom of the staff card, under the sync section)
   return createPortal(
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={'modal-bg' + (side ? ' panel-side' : '')} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <div className="spread"><h2>{title}</h2><button className="btn ghost sm" onClick={onClose} aria-label={L('إغلاق', 'Close')}><Icon n="x" /></button></div>
         {children}
@@ -38,6 +39,14 @@ export function Num({ v }: { v: number }) {
   return <span className="num">{num(v)}</span>;
 }
 export function D({ v }: { v: string }) { return <span className="num">{v}</span>; }
+
+/** Grey placeholder blocks while a page reads its data, instead of an empty screen. */
+export function Skeleton({ kind = 'list' }: { kind?: 'dash' | 'list' }) {
+  return <div className={'skel skel-' + kind} aria-busy="true" aria-hidden="true">
+    <i className="sk h" />
+    {kind === 'dash' ? <div className="skel-grid"><i className="sk big" /><div className="col" style={{ gap: 14 }}><i className="sk box" /><i className="sk box" /><i className="sk box" /></div></div> : <>{[0, 1, 2, 3, 4, 5].map((k) => <i key={k} className="sk row" />)}</>}
+  </div>;
+}
 
 export function Empty({ children }: { children: ReactNode }) { return <div className="empty">{children}</div>; }
 

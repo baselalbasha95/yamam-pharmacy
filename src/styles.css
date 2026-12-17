@@ -1240,3 +1240,43 @@ html[data-scheme=dark] .sgl-play,.store.dark .sgl-play{color:#06231a}
 .upd-float.in-app + .upd-float.in-app{top:calc(132px + env(safe-area-inset-top))}
 .upd-float>span{flex:1;min-width:0}
 body.kb .upd-float{display:none}
+
+/* v0.32: dashboard motion (after a reference video Basel sent): theme change spreads as a circle, numbers roll,
+   the chart draws itself, a day timeline, loading placeholders, side detail panel, who is online. */
+html.vt-reveal::view-transition-old(root),html.vt-reveal::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.vt-reveal::view-transition-new(root){z-index:2}
+html[data-motion=on] .dash-draw{animation:dash-draw .9s var(--ease,ease) both}
+@keyframes dash-draw{from{clip-path:inset(0 100% 0 0);opacity:.4}to{clip-path:inset(0 0 0 0);opacity:1}}
+.dash-time{display:flex;flex-direction:column;gap:10px;padding:14px 18px}
+.dash-time.past{border-color:var(--amber);box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 18%,transparent)}
+.dash-strip{display:flex;align-items:flex-end;gap:2px;height:54px;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.dash-strip i{flex:1;min-width:0;border-radius:3px 3px 1px 1px;background:color-mix(in srgb,var(--green) 34%,transparent);transition:background .15s}
+.dash-strip i.on{background:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 30%,transparent)}
+.dash-time.past .dash-strip i.on{background:var(--amber);box-shadow:0 0 0 2px color-mix(in srgb,var(--amber) 35%,transparent)}
+.dash-live{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:13px;color:var(--green)}
+.dash-live i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 22%,transparent)}
+html[data-motion=on] .dash-live i{animation:dash-pulse 1.8s ease-in-out infinite}
+@keyframes dash-pulse{50%{opacity:.35}}
+.dash-past{font-weight:800;font-size:13px;color:var(--amber);background:var(--amber-2);padding:4px 10px;border-radius:999px}
+.dash-side.past>.dash-tile,.dash-side.past>.dash-debt,.dash-side.past>.card:has(.dash-low),.dash-side.past>.card:has(.dash-on){opacity:.55}
+.dash-on{display:flex;align-items:center;gap:10px;min-width:0}
+.dash-on.off{opacity:.6}
+.dash-av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--seg);color:var(--ink);position:relative}
+.dash-av.on{background:var(--green-2);color:var(--green)}
+.dash-av.on::after{content:"";position:absolute;inset-inline-end:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:var(--green);border:2px solid var(--card)}
+.skel{display:flex;flex-direction:column;gap:16px}
+.sk{display:block;border-radius:14px;background:var(--seg);position:relative;overflow:hidden}
+.sk.h{height:34px;width:min(320px,60%)}.sk.row{height:58px}.sk.box{height:110px}.sk.big{height:380px}
+.skel-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+@media (max-width:1100px){.skel-grid{grid-template-columns:1fr}}
+html[data-motion=on] .sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--card) 70%,transparent),transparent);transform:translateX(-100%);animation:sk-shine 1.3s ease-in-out infinite}
+@keyframes sk-shine{to{transform:translateX(100%)}}
+@media (min-width:900px){
+  .modal-bg.panel-side{padding:0}
+  .modal-bg.panel-side .modal{position:fixed;top:0;inset-inline-end:0;width:min(560px,92vw);max-height:none;height:var(--vvh,100dvh);border-radius:0;border-start-start-radius:22px;border-end-start-radius:22px;box-shadow:var(--lift)}
+  html[data-motion=on] .modal-bg.panel-side .modal{animation:side-in .32s var(--ease,ease) both}
+  html[dir=rtl] .modal-bg.panel-side .modal{--side-from:-40px}
+}
+@keyframes side-in{from{transform:translateX(var(--side-from,40px));opacity:0}to{transform:none;opacity:1}}
+.dash-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (min-width:900px){.modal-bg.panel-side{background:rgba(10,20,15,.16);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}

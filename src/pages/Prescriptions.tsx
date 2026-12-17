@@ -6,7 +6,7 @@ import { db, uid, stockMap, type Prescription, type RxLine } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, Skeleton } from '../components/ui';
 import { useAuth } from '../auth';
 import { fmtDate, imageToDataURL, norm } from '../util';
 import { aiChat, parseJSON } from '../ai';
@@ -187,7 +187,7 @@ function Doctors() {
     }
     return [...by.values()].sort((a, b) => b.n - a.n);
   }, []);
-  if (!rows) return null;
+  if (!rows) return <Skeleton />;
   return (
     <div className="card col" data-tour="rx-doctors">
       <div className="small muted">{L('من اسم الطبيب بكل وصفة (اكتبيه أو بيقراه الذكاء الاصطناعي من الصورة). الأسماء المكتوبة قبل بتطلع اقتراحات لما تكتبي، مشان ينكتب نفس الاسم كل مرة.', 'From the doctor on each prescription (typed or read by the AI). Names used before are suggested as you type, so each doctor is written the same way.')}<Help id="rx.doctors" /></div>

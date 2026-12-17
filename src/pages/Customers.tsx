@@ -56,7 +56,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
   async function pay() { const a = Number(amt); if (!a || !c) return; await recordPayment({ customerId: c.id, amount: a, method: m === 'debt' ? 'cash' : m }); setAmt(''); }
   const reminder = encodeURIComponent(L(`مرحباً ${x.name}، تذكير لطيف من ${s.pharmacyName}: الرصيد المتبقي ${money(balance)}. شكراً لك.`, `Hello ${x.name}, a friendly reminder from ${s.pharmacyName}: your balance is ${money(balance)}. Thank you.`));
   return (
-    <Modal title={c ? x.name : L('زبون جديد', 'New customer')} onClose={onClose} footer={<>{c && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف الزبون؟', 'Delete customer?'))) { await db.customers.delete(x.id); audit('delete-customer', x.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
+    <Modal side title={c ? x.name : L('زبون جديد', 'New customer')} onClose={onClose} footer={<>{c && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف الزبون؟', 'Delete customer?'))) { await db.customers.delete(x.id); audit('delete-customer', x.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الاسم', 'Name')}><input className="in" value={x.name} onChange={(e) => set({ name: e.target.value })} autoFocus={!c && !isTouch} /></Field>
         <Field label={L('الهاتف', 'Phone')}><input className="in" dir="ltr" inputMode="tel" value={x.phone || ''} onChange={(e) => set({ phone: e.target.value })} /></Field>

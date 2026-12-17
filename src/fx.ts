@@ -115,3 +115,17 @@ export function watchTopbar() {
     });
   }, { passive: true, capture: true });
 }
+
+/** Run a look change (light/dark, colour) so the new look spreads as a circle from the point that was pressed.
+ *  Uses the View Transitions API where the browser has it; otherwise, or with motion off, the change is instant. */
+export function revealChange(change: () => void, x: number, y: number) {
+  const doc = document as Document & { startViewTransition?: (f: () => void) => { ready: Promise<void> } };
+  if (!doc.startViewTransition || document.documentElement.dataset.motion !== 'on') { change(); return; }
+  const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.documentElement.classList.add('vt-reveal');
+  const t = doc.startViewTransition(change);
+  t.ready.then(() => {
+    const a = document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' });
+    a.finished.finally(() => document.documentElement.classList.remove('vt-reveal'));
+  }).catch(() => document.documentElement.classList.remove('vt-reveal'));
+}

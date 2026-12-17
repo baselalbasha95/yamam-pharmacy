@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { db } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Money, payLabel } from '../components/ui';
+import { Empty, Field, Icon, Money, payLabel, Skeleton } from '../components/ui';
 import { useAuth } from '../auth';
 import AuditLog from './AuditLog';
 import MonthlyReport from './MonthlyReport';
@@ -38,7 +38,7 @@ export default function Reports() {
     return { byUser: [...byUser], live, revenue, cost, byMethod: [...byMethod], top: [...byItem.values()].sort((a, b) => b.rev - a.rev), days, stockValue, retailValue, expiring, returned: sales.length - live.length, collected: pays.filter((p) => p.customerId).reduce((a, p) => a + p.amount, 0), bought: purchases.reduce((a, p) => a + p.total, 0) };
   }, [from, to, s.expiryWarnDays]);
   if (tab === 'audit') return <><div className="head"><h1>{L('التقارير', 'Reports')}</h1></div><ReportTabs tab={tab} setTab={setTab} owner={can('users')} /><AuditLog /></>;
-  if (!r) return null;
+  if (!r) return <Skeleton kind="dash" />;
   const max = Math.max(1, ...r.days.map((d) => d.v));
   const topMax = Math.max(1, ...r.top.slice(0, 10).map((t) => t.rev));
 

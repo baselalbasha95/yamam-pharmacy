@@ -25,6 +25,9 @@ export const PAGE_TOURS: Record<string, S[]> = {
   ],
   home: [
     s('[data-tour="home-period"]', ['الفترة', 'الأرقام اللي تحت (المبيعات، الربح، المقبوض) بتتغيّر حسب الفترة اللي بتختاريها: اليوم، أمس، آخر ٧ أيام، آخر ٣٠ يوم. والتفاصيل والمخططات بصفحة التقارير.'], ['Period', 'The numbers below follow the period you pick. Details and charts are in Reports.']),
+    s('[data-tour="home-time"]', ['شريط الأيام', 'كل عمود هو يوم من آخر 60 يوم. اكبسي أو اسحبي على أي يوم (أو الأسهم ‹ ›) فبتصير المبيعات والمخطط وطرق الدفع فوق لهداك اليوم. "رجوع لليوم" بيرجّعك للمباشر. المخزون والديون والتنبيهات بتضل وضع هلق.'], ['Days timeline', 'Each bar is one of the last 60 days. Tap or drag to a day (or use the arrows) and the sales, chart and payment methods above show that day. "Back to today" returns to live. Stock, debts and alerts stay current.']),
+    s('[data-tour="home-online"]', ['مين أونلاين هلق', 'مين فاتح التطبيق هلق، بأي صفحة، ومين سكّر من شوي. للمالك بس، وبدها المزامنة السحابية.'], ['Who is online now', 'Who has the app open right now, on which page, and who left recently. Owner only; needs cloud sync.']),
+    s('[data-tour="topbar-scheme"]', ['فاتح / غامق', 'كبسة بتقلب التطبيق بين الفاتح والغامق على هالجهاز.'], ['Light / dark', 'One tap switches this device between light and dark.']),
     s('[data-tour="navg-day"], .bottom .nav:last-child', ['القائمة بمجموعات', 'الصفحات مجمّعة: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، التقارير والمساعد، الإعدادات. عالتلفون كلهن بـ "المزيد".'], ['Grouped menu', 'Pages in groups; on phones under "More".']),
     s('h1', ['الرئيسية', 'ملخص يومك بنظرة وحدة. فوق بتشوفي اسم الصيدلية وتاريخ اليوم.'], ['Home', 'Your day at a glance, with the pharmacy name and today\'s date.']),
     ...topbar,

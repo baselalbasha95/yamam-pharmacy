@@ -83,6 +83,17 @@ export class SyncDB extends DurableObject {
   /** The look of the 3D shop that somebody saved for everybody (JSON text), or '' */
   async shopStyle() { return this.meta('shopStyle') || ''; }
   async setShopStyle(v: string) { this.setMeta('shopStyle', v); }
+  // Who is using the app right now (the owner at home sees who is at the pharmacy). Kept in memory only: each open
+  // device says hello once a minute, so nothing is stored and the list empties by itself when everyone leaves.
+  private pres = new Map<string, { name: string; role: string; page: string; at: number }>();
+  async presence(key: string, me: { id: string; name: string; role: string; page: string; away?: boolean } | null) {
+    const k = this.meta('siteKey'); if (!k || k !== key) return null;
+    const now = Date.now();
+    if (me && me.id) { if (me.away) { const o = this.pres.get(me.id); if (o) o.at = Math.min(o.at, now - 200_000); } else this.pres.set(me.id, { name: me.name, role: me.role, page: me.page, at: now }); }
+    for (const [id, v] of this.pres) if (now - v.at > 12 * 3600_000) this.pres.delete(id);
+    if (this.pres.size > 60) this.pres.clear();
+    return [...this.pres].map(([id, v]) => ({ id, ...v, ago: now - v.at })).sort((x, y) => x.ago - y.ago);
+  }
   async isKey(key: string) { const k = this.meta('siteKey'); return !!k && k === key; }
   /** A small budget for things an open page may do (notes and their files): at most `max` in `ms`. */
   async allow(name: string, max: number, ms: number) { const now = Date.now(); const t = (JSON.parse(this.meta('rate:' + name) || '[]') as number[]).filter((x) => now - x < ms); if (t.length >= max) return false; this.setMeta('rate:' + name, JSON.stringify([...t, now])); return true; }

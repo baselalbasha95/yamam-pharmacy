@@ -31,16 +31,18 @@ import { startStorePublish } from './storePublish';
 import { autoCloud } from './site';
 import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
+import { usePresenceBeat } from './presence';
+import { revealChange } from './fx';
 
 export type Route = 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
 const ROUTES: Route[] = ['shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
 
-interface Nav { go: (r: Route, param?: string) => void; param?: string }
+interface Nav { go: (r: Route, param?: string) => void; param?: string; label?: (r: string) => string }
 const NavCtx = createContext<Nav>({ go: () => {} });
 export const useNav = () => useContext(NavCtx);
 
 export default function App() {
-  const { L, s } = useSettings();
+  const { L, s, save } = useSettings();
   const { user, can, lock } = useAuth();
   const [sync, setSync] = useState<SyncState>({ status: 'off' });
   useEffect(() => onSyncState(setSync), []);
@@ -48,6 +50,7 @@ export default function App() {
   const read = (): Route => { const h = location.hash.slice(1) as Route; return ROUTES.includes(h) ? h : 'home'; };
   const [route, setRoute] = useState<Route>(read);
   const [param, setParam] = useState<string | undefined>();
+  usePresenceBeat(user, route);
   const [more, setMore] = useState(false);
   const [tour, setTour] = useState(false);
   const [note, setNote] = useState(false);
@@ -118,7 +121,7 @@ export default function App() {
   );
 
   return (
-    <NavCtx.Provider value={{ go, param }}>
+    <NavCtx.Provider value={{ go, param, label: (r) => items.find((i) => i.r === r)?.label || r }}>
       <CallProvider>
       <div className="app">
         <nav className="side" aria-label={L('القائمة', 'Menu')}>
@@ -135,6 +138,7 @@ export default function App() {
             </div>
             <div className="topbar-end" data-tour="topbar">
               {sync.status !== 'off' && <button className="topbar-chip" onClick={() => syncNow()} title={sync.error || syncText}><span style={{ width: 8, height: 8, borderRadius: 4, background: syncDot }} /><span className="hide-sm">{syncText}</span></button>}
+              <button className="topbar-icon hide-sm" data-tour="topbar-scheme" onClick={(e) => { const dark = s.scheme === 'dark' || (s.scheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const v = dark ? 'light' : 'dark'; revealChange(() => { document.documentElement.dataset.scheme = v; void save({ scheme: v }); }, e.clientX, e.clientY); }} aria-label={L('فاتح / غامق', 'Light / dark')} title={L('فاتح / غامق', 'Light / dark')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg></button>
               {PAGE_TOURS[route] && <button className="topbar-icon" data-tour="page-tour" onClick={() => setPageTour(true)} aria-label={L('جولة على هالصفحة', 'Tour of this page')} title={L('جولة على هالصفحة', 'Tour of this page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg></button>}
               {s.feedbackButton && route !== 'feedback' && <button className="topbar-icon only-sm" data-tour="topbar-note" onClick={() => setNote(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')} title={L('ملاحظة', 'Note')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg></button>}
               {route !== 'pos' && <button className="btn sm pri topbar-sell" onClick={() => go('pos')}><Icon n="cart" /><span className="hide-sm">{L('بيع', 'Sell')}</span></button>}

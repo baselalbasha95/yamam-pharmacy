@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-17b', steps: [
+    { route: 'shop', sel: '[data-tour="shop3d"]', t: ['الطاولة لعند الحيط، وبلا قزاز', 'The counter reaches the wall, no glass'], b: ['طاولة البيع صارت واصلة لعند الحيط اليسار (انسكّرت الفتحة هنيك، والطلعة من جهة الضلع)، وانشال القزاز اللي كان فوق طاولة 11.', 'The counter now runs to the left wall (the gap there is closed; the way out is round the return leg), and the glass on top of counter 11 is gone.'] },
+    { route: 'shop', sel: '[data-tour="shop3d"]', t: ['خزانة الزاوية الجديدة', 'The new corner unit'], b: ['رفوف الزاوية ورا يمين (مزمنة وضغط، ومكمّلات) صارت خزانة زاوية متل الصورة: خزن بيضا تحت ورف خشب فوقها، رفوف بيضا مضوّاية، صندوق أبيض فوق بسبوتات، وعمود أبيض مضلّع عالطرف.', 'The back-right corner shelves (chronic care and supplements) are now one corner unit like the picture: white cupboards with an oak ledge, lit white shelves, a white head box with downlights and a fluted white pilaster at the end.'] },
+  ] },
   { id: '2026-12-17a', steps: [
     { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['طاولة 11: الحرف صار أعلى', 'Counter 11: a higher edge'], b: ['بطاولة رقم 11 حرف الطاولة من جهة الزباين صار أعلى، وفوقو رف بيدخل لجوّا فوق سطح الشغل، فالشاشة واللابتوب ما عادوا يبينوا للزبون.', 'On counter 11 the customer\'s edge is higher, with a ledge running inwards over the work surface, so the screen is hidden from customers.'] },
     { route: 'shop', sel: '[data-tour="shop3d"]', t: ['البراد انلفّ', 'The fridge is turned'], b: ['البراد صار وجهو القزاز لجوّا الصالة، وضهرو عالحيط اليمين.', 'The fridge\'s glass door now faces the hall, its back against the right wall.'] },

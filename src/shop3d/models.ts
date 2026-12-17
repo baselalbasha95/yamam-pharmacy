@@ -308,7 +308,7 @@ export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) =
     for (const x of [-0.6, -0.2, 0.2, 0.6]) { b.cyl(0.004, 1.15, 'dark', x * L / 2, 1.85, 0.1, 5); b.cyl(0.055, 0.05, 'brass', x * L / 2, 1.8, 0.1, 14, { r2: 0.03 }); b.cyl(0.05, 0.03, 'led', x * L / 2, 1.772, 0.1, 14, { r2: 0.055 }); }
     onTop(b, 0.98);
   },
-  k11: (b, L, d) => { // the family's wish (2026-12-15, after the picture Basel sent back): like 8 but white on BOTH sides, the taller oak block with the symbol in the middle, a glass screen on each side
+  k11: (b, L, d) => { // the family's wish (2026-12-15, after the picture Basel sent back): like 8 but white on BOTH sides, the taller oak block with the symbol in the middle
     // 2026-12-17 (design note #21): the customer's edge is raised (122 cm) with a ledge running inwards over the work surface, so the till screen behind it is hidden
     const ow = 0.72, sw = (L - ow) / 2, sx = ow / 2 + sw / 2, z0 = d / 2, H = 1.22, lip = 0.34; plinth(b, L, d, 0.1);
     b.box(ow, H - 0.1, 0.24, 'oak', 0, 0.1, z0 - 0.1); b.hygieia(0.5, 0.02, 'white', 0, 0.6, z0 + 0.02);           // the oak front with the symbol, up to the edge
@@ -316,8 +316,8 @@ export const COUNTERS: Record<CounterStyle, (b: Builder, L: number, d: number) =
     for (const x of [-sx, sx]) {
       b.box(sw, 0.86, d - 0.04, 'white', x, 0.1, 0, 0.01); b.box(sw + 0.02, 0.035, d + 0.02, 'stone', x, 0.965, 0, 0.006); b.box(sw - 0.03, 0.008, 0.008, 'ledG', x, 0.952, z0 - 0.016);
       b.box(sw, H - 1.0, 0.05, 'white', x, 1.0, z0 - 0.035);                                                        // the raised front
-      b.box(sw - 0.22, 0.3, 0.01, 'glass', x, H + 0.035, z0 - 0.07); for (const k of [-1, 1]) b.box(0.04, 0.03, 0.05, 'steel', x + k * (sw / 2 - 0.2), H + 0.035, z0 - 0.07);
     }
+    // 2026-12-17 (note #22): no glass screens on top any more
     b.box(L + 0.02, 0.035, lip, 'stone', 0, H, z0 + 0.02 - lip / 2, 0.006); b.box(L - 0.06, 0.008, 0.008, 'led', 0, H - 0.01, z0 + 0.03 - lip); // the ledge, a light line under its inner edge
     // the till on her work surface, under the ledge: a screen on a foot facing the pharmacist, the receipt printer beside it
     b.box(0.16, 0.012, 0.14, 'dark', 0, 1.0, -0.14); b.box(0.03, 0.06, 0.03, 'dark', 0, 1.01, -0.13); b.box(0.3, 0.16, 0.02, 'dark', 0, 1.03, -0.15, 0.004, { rx: 0.2 });
@@ -498,6 +498,28 @@ export function shelfCap(b: Builder, w: number, h: number, d: number, dir: 1 | -
   for (let y = 0.48; y <= top + 0.01; y += 0.42) b.cyl(r, 0.03, 'white', x, y, 0, 28);
   b.box(r * 1.1, top + 0.1, 0.02, 'white', x - dir * r * 0.45, 0, -d / 2 + 0.01); // a back panel joining it to the unit
   plant(b, x, top + 0.03, 0, 0.8);
+}
+/** The corner unit of the right back corner (note #23, after a picture the pharmacist sent): white closed cupboards on an oak plinth,
+ *  an oak ledge over them, open white shelves lit warm from under each shelf against a glowing white back, a white head box with
+ *  downlights and the section's name, and a tall fluted white pilaster at the unit's outer end (end = 1: +x, -1: -x). */
+export function cornerUnit(b: Builder, w: number, h: number, d: number, signKey: string, seed: number, end: 1 | -1) {
+  const pw = 0.2, low = 0.84, hb = 0.26, top = h - hb, iw = w - pw, ix = -end * pw / 2, G = { cast: false };
+  b.box(iw, 0.08, d - 0.03, 'oak', ix, 0, -0.015, 0, { horiz: true });                                                   // oak plinth
+  b.box(iw, low - 0.08, d - 0.02, 'white', ix, 0.08, -0.01);                                                             // the cupboards
+  const nd = Math.max(1, Math.round(iw / 0.45)); for (let i = 1; i < nd; i++) b.box(0.006, low - 0.1, 0.004, 'matte', ix - iw / 2 + i * iw / nd, 0.09, d / 2 - 0.008);
+  b.box(iw + 0.01, 0.035, d + 0.01, 'oak', ix, low, 0.005, 0, { horiz: true });                                             // the oak ledge
+  b.box(iw, top - low, 0.012, 'white', ix, low + 0.035, -d / 2 + 0.006);                                                   // back
+  b.box(iw, hb, d + 0.04, 'white', ix, top, 0.02, 0.006); b.box(iw, 0.006, 0.006, 'led', ix, h - 0.006, d / 2 + 0.035);  // head box, a light line on its top edge
+  const ns = Math.max(2, Math.round(iw / 0.4)); for (let i = 0; i < ns; i++) b.cyl(0.03, 0.008, 'spot', ix - iw / 2 + (i + 0.5) * iw / ns, top - 0.008, d / 2 - 0.08, 12);
+  const rows = 4, rh = (top - low - 0.27) / rows;
+  for (let i = 0; i < rows; i++) {
+    const y = low + 0.035 + i * rh; if (i) b.box(iw, 0.025, d - 0.03, 'white', ix, y - 0.025, -0.01, 0.004);
+    b.box(iw - 0.02, 0.006, 0.006, 'led', ix, y + rh - 0.035, d / 2 - 0.05); b.box(iw, rh * 0.75, 0.002, 'glow', ix, y + 0.02, -d / 2 + 0.014, 0, G);
+    b.meds(ix - iw / 2 + 0.03, ix + iw / 2 - 0.03, y, d / 2 - 0.05, Math.min(0.24, rh - 0.05), 0.11, seed + i * 5);
+  }
+  b.sign(signKey, iw - 0.1, 0.14, ix, top - 0.12, -d / 2 + 0.015, 'plain', 0.55);                                        // the section's name at the top of the back
+  b.box(iw, 0.24, 0.002, 'glow', ix, top - 0.24, -d / 2 + 0.014, 0, G); b.box(w + 0.1, 0.002, 0.6, 'glow', 0, 0.003, d / 2 + 0.2, 0, G);
+  const px = end * (w / 2 - pw / 2); b.box(pw, h, d + 0.04, 'white', px, 0, 0.02); b.flutes(pw - 0.01, h, px, 0, d / 2 + 0.035, 'white', 0.014); // the fluted pilaster
 }
 export function shelf(b: Builder, w: number, h: number, d: number, signKey: string, seed: number, style: ShelfStyle = 's1') { (SHELVES[style] || shelfS1)(b, w, h, d, signKey, seed); }
 /** Low two-sided middle stand s4 (medicines on both long sides). */

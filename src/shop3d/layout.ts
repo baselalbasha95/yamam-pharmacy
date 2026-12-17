@@ -6,7 +6,7 @@
 // with a mezzanine over it. Furniture is a SUGGESTION, easy to move here; the ceiling (320) and the mezzanine floor (200) are measured.
 export type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till' | 'tank';
 export type Face = 'f' | 'b' | 'l' | 'r';
-export type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; cap?: 'l' | 'r' /* a rounded end of open tiers at that end (as the customer sees the piece) */; ar: string; en: string };
+export type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; cap?: 'l' | 'r' /* the corner unit's outer end, with the fluted pilaster (as the customer sees the piece) */; ar: string; en: string };
 export const HALL: [number, number][] = [[0, 0], [530, 0], [530, 360], [470, 360], [470, 480], [0, 480]];
 export const BACK: [number, number][] = [[240, 480], [470, 480], [470, 715], [360, 690]];
 // Measured by Abeer, the architect (2026-12-16): ceiling 320; the mezzanine floor is 200 above the ground and the mezzanine itself is 120 high.
@@ -25,7 +25,8 @@ export const FURNITURE: Item[] = [
   // cabinet, as in her model: a run on the back wall from the WC door to the corner (P) and a short run on the stepped right wall (D),
   // each ending in rounded open tiers. The model has no locked poisons cabinet any more: where it goes is still to be decided.
   { id: 'P', kind: 'shelf', x: 322, y: 440, w: 148, d: 34, h: 195 /* under the mezzanine edge (200) */, open: ['f'], cap: 'l', ar: 'رفوف الزاوية', en: 'Corner shelves' },
-  { id: 'D', kind: 'shelf', x: 436, y: 372, w: 34, d: 68, h: 220, open: ['l'], cap: 'r', ar: 'رفوف الزاوية (جنب)', en: 'Corner shelves (side)' },
+  // 2026-12-17 (note #23): both are built as ONE corner unit after the pharmacist's picture (cornerUnit in models.ts), the same height
+  { id: 'D', kind: 'shelf', x: 436, y: 372, w: 34, d: 68, h: 195, open: ['l'], cap: 'r', ar: 'رفوف الزاوية (جنب)', en: 'Corner shelves (side)' },
   // v0.24: the fridge stands against the step of the right wall (it was outside the wall, behind the step, before)
   // 2026-12-17 (design note #20): its glass door faces the hall (it faced the end of shelves C before), back against the right wall
   { id: 'F', kind: 'fridge', x: 474, y: 302, w: 52, d: 56, h: 180, open: ['l'], ar: 'براد', en: 'Fridge' },
@@ -71,8 +72,9 @@ const SPOTS: Record<LayoutName, Spot> = {
     // 2026-12-16 (design note #16 from Yamam, confirmed by Basel): the way in IS the big front (its door), the small front is display
     // only. So nothing may stand inside the big front: the waiting bench moves under the small window.
     // The offers stand in the middle is gone in this layout (Yamam's note #16, Basel agreed): the hall stays open.
+    // 2026-12-17 (note #22): the counter runs on to the left wall (the 60 cm gap there is closed); her way out is round the return leg.
     face: [0, 1], door: 'big', leg: 80, legRight: true, hide: ['G', 'S'] /* and no waiting bench at the small front (Basel, 2026-12-16) */, faces: { G: [-1, 0], S: [0, -1] },
-    put: { K: { x: 60, y: 150, w: 220 }, L: { x: 96, y: 174 }, T: { x: 186, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 200, w: 46, d: 146 }, S: { x: 392, y: 14, w: 110, d: 40 } },
+    put: { K: { x: 1, y: 150, w: 279 }, L: { x: 37, y: 174 }, T: { x: 127, y: 166 }, A: { y: 215, d: 225 }, C: { y: 70, d: 200 }, G: { x: 376, y: 200, w: 46, d: 146 }, S: { x: 392, y: 14, w: 110, d: 40 } },
   },
 };
 let current: LayoutName = 'window';

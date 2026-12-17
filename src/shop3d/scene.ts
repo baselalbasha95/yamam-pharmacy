@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, shelfCap, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
+import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, cornerUnit, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
 import { buildSign, signGlow, SIGN_SHAPES, type SignMark, type SignShape } from './signs';
 import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, type Item, type LayoutName } from './layout';
 
@@ -152,7 +152,7 @@ function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
   const f = layoutFace(it.id) || FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
-  if (it.kind === 'shelf') { shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf); if (it.cap) shelfCap(b, w, h, d, it.cap === 'r' ? 1 : -1); }
+  if (it.kind === 'shelf') { if (it.cap) cornerUnit(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, it.cap === 'r' ? 1 : -1); else shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf); } // the corner pieces are one corner unit in every look (note #23)
   else if (it.kind === 'counter') { counter(b, w, d, st.counter); if (counterLeg()) counterLegModel(b, w, d, counterLeg() / 100, st.counter, counterLegRight()); }
   else if (it.kind === 'gondola') gondola(b, w, h - 0.06, d, 50);
   else if (it.kind === 'fridge') fridge(b, w, h, d, 90);

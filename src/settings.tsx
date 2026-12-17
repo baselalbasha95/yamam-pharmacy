@@ -99,7 +99,12 @@ export const THEME_COLORS: [AppSettings['theme'], [string, string], string][] = 
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [local, setLocal] = useState<Partial<AppSettings> | null>(null);
-  const shared = useLiveQuery(async () => ((await db.shared.get('app'))?.value as Partial<AppSettings> | undefined) ?? {}, []);
+  const sharedDb = useLiveQuery(async () => ((await db.shared.get('app'))?.value as Partial<AppSettings> | undefined) ?? {}, []);
+  // A shared setting that was just saved is shown at once, before the database answers. Without this the page showed
+  // the old value for a moment between the two writes (changing the colour made the whole screen blink: new, old, new).
+  const [pending, setPending] = useState<Partial<AppSettings> | null>(null);
+  useEffect(() => { setPending(null); }, [sharedDb]);
+  const shared = sharedDb && pending ? { ...sharedDb, ...pending } : sharedDb;
   useEffect(() => { db.settings.get('app').then((r) => setLocal((r?.value as Partial<AppSettings> | undefined) ?? {})); }, []);
   const s: AppSettings | null = local && shared ? { ...DEFAULTS, ...local, ...shared, ai: fixModel({ ...DEFAULTS.ai, ...local.ai, ...shared.ai }), store: { ...DEFAULTS.store, ...(shared.store as Partial<StoreInfo> | undefined) } } : null;
   const dir: 'rtl' | 'ltr' = s && !RTL.includes(s.lang) ? 'ltr' : 'rtl';
@@ -119,9 +124,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const next = { ...s, ...patch };
     const sh: Record<string, unknown> = {}, lo: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(next)) ((SHARED_KEYS as readonly string[]).includes(k) ? sh : lo)[k] = v;
+    const sharedChanged = JSON.stringify(sh) !== JSON.stringify(Object.fromEntries(SHARED_KEYS.map((k) => [k, s[k]])));
+    if (sharedChanged) setPending(sh as Partial<AppSettings>);
     setLocal(lo as Partial<AppSettings>);
     await db.settings.put({ key: 'app', value: lo });
-    if (JSON.stringify(sh) !== JSON.stringify(Object.fromEntries(SHARED_KEYS.map((k) => [k, s[k]])))) await db.shared.put({ key: 'app', value: sh });
+    if (sharedChanged) await db.shared.put({ key: 'app', value: sh });
   };
   // English text doubles as the key for any extra language dictionary.
   const L = (ar: string, en: string) => (s.lang === 'ar' ? ar : s.lang === 'en' ? en : EXTRA_LANGS[s.lang]?.dict[en] ?? en);

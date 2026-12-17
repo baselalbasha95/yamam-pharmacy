@@ -570,10 +570,8 @@ html[data-fx=off] .callbar{background:rgba(15,79,59,.86)}
 .callbar-grip i{width:42px;height:5px;border-radius:3px;background:rgba(255,255,255,.55)}
 /* phones: one floating button (AI); feedback moves up next to the top bar's buttons; content gets room above the buttons */
 @media (max-width:860px){
-  .fab:not(.ai-fab){display:none!important}
-  .fab.ai-fab{bottom:calc(92px + env(safe-area-inset-bottom))}
-  .fab.ai-fab.low{bottom:calc(158px + env(safe-area-inset-bottom))}
-  .main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+  /* v0.32.3 (Basel): the notes button floats on phones too, under the AI button (their stacked positions are set above) */
+  .main{padding-bottom:calc(210px + env(safe-area-inset-bottom))}
 }
 
 /* ================= Colour themes + light/dark choice (v0.9.1) =================

@@ -11,7 +11,7 @@ const tab = (text: string) => ({ click: text });
 
 const topbar: S[] = [
   s('[data-tour="topbar"]', ['الشريط العلوي', 'فوق بيضل بس الضروري: زر "بيع" السريع، ودائرة فيها أول حرف من اسمك (النقطة الصغيرة عليها هي المزامنة: أخضر = متزامن). إذا في مشكلة بالمزامنة أو ما في نت بيطلع جنبها تنبيه.'], ['Top bar', 'Only the essentials stay on top: quick Sell and a circle with your initial (its small dot is sync: green = synced). A notice appears beside it when sync has a problem or you are offline.']),
-  s('[data-tour="topbar-menu"]', ['قائمتك', 'اكبسي عالدائرة بتفتح قائمة صغيرة: جولة على هالصفحة (متل هلق)، ملاحظة عن هالصفحة للمطوّر، فاتح / غامق وألوان الصيدلية، زامني هلق، وقفل.'], ['Your menu', 'Tap the circle for a small menu: tour of this page, a note about this page for the developer, light / dark and the pharmacy colours, sync now, and lock.']),
+  s('[data-tour="topbar-menu"]', ['قائمتك', 'اكبسي عالدائرة بتفتح قائمة صغيرة: جولة على هالصفحة (متل هلق)، فاتح / غامق وألوان الصيدلية، زامني هلق، وقفل.'], ['Your menu', 'Tap the circle for a small menu: tour of this page, light / dark and the pharmacy colours, sync now, and lock.']),
   s('[data-tour="topbar-look"]', ['الشكل والألوان', 'فاتح أو غامق لهالجهاز (الكتابة بتفتح لحالها عالغامق). وللمالك: دوائر ألوان الصيدلية، وكبسة عاللون بتغيّرو لكل الأجهزة ولصفحة الزبائن فوراً.'], ['Look and colours', 'Light or dark for this device (text turns light on dark by itself). For the owner: the pharmacy colours; tapping one changes it for every device and the customer page at once.']),
 ];
 const fabs: S[] = [

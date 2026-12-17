@@ -9,7 +9,7 @@ export interface News { id: string; steps: NewsStep[] }
 
 /** How test notes work. Shown in the 2026-12-11d news AND right after the first-run tour, so every tester sees it once. */
 export const NOTES_TOUR: NewsStep[] = [
-    { sel: '[data-tour="topbar-menu"], .fab:not(.ai-fab)', route: 'home', topic: 'feedback' },
+    { sel: '.fab:not(.ai-fab)', route: 'home', topic: 'feedback' },
     { route: 'feedback', t: ['شو بيصير بملاحظتك', 'What happens to your note'], b: ['هون بتشوفي حالة كل ملاحظة: "وصلت للمطوّر"، بعدين "عم ينشغل عليها"، بعدين "انعمل ✓" مع رد قصير. إذا كانت بدها مراجعة بتشوفي "عند باسل للمراجعة".', 'Here you see each note\'s status: delivered, being worked on, then done with a short reply. If it needs review you see "with Basel".'] },
     { t: ['إشعار لما تخلص', 'A notification when done'], b: ['أول مرة بتحفظي ملاحظة، التطبيق بيطلب إذن الإشعارات، اكبسي "سماح". لما تنعمل ملاحظتك بيجيكي إشعار، وبيطلعلك شريط "انعمل، حدّثي الصفحة"، وبعد التحديث بتطلع هالجولة بالتغيير الجديد.', 'The first time you save a note, allow notifications. When your note is applied you get a notification and a "done, refresh" bar, and after refreshing this tour shows what changed.'] },
     { route: 'feedback', t: ['كبّري الصورة', 'Enlarge the picture'], b: ['أي صورة بالملاحظة (صورة الشاشة أو اللي رفعتيها) اكبسي عليها بتكبر عالشاشة كلها لتتأكدي منها. اكبسي مرة تانية لتسكّريها.', 'Tap any note picture (screenshot or uploaded) to see it full screen; tap again to close.'] },
@@ -179,7 +179,7 @@ export const WHATS_NEW: News[] = [
   ] },
   { id: '2026-12-11i', steps: [
     { sel: '[data-tour="settings-look"]', route: 'settings', t: ['ألوان أكتر', 'More colours'], b: ['انضافوا ٦ ألوان، منهن غامقين: فيروزي، كحلي، زيتي، خمري، برقوقي، فحمي. اللون بيمشي على التطبيق وصفحة الزبائن.', 'Six more colours, some deep: teal, navy, olive, burgundy, plum, charcoal.'] },
-    { sel: '[data-tour="topbar-menu"], .fab:not(.ai-fab)', route: 'home', t: ['الملاحظة صارت أبسط', 'Simpler notes'], b: ['ما عاد في "مشكلة / اقتراح / مش واضح": بس احكي شو بدك، والذكاء الاصطناعي بيفهم. والمايك صار يستنى وانتي عم تفكري: بيوقف بعد ٤ ثواني سكوت أو لما تكبسيه.', 'No more problem/idea/unclear: just say it. The mic now waits through pauses and stops after 4 seconds of silence or a tap.'] },
+    { sel: '.fab:not(.ai-fab)', route: 'home', t: ['الملاحظة صارت أبسط', 'Simpler notes'], b: ['ما عاد في "مشكلة / اقتراح / مش واضح": بس احكي شو بدك، والذكاء الاصطناعي بيفهم. والمايك صار يستنى وانتي عم تفكري: بيوقف بعد ٤ ثواني سكوت أو لما تكبسيه.', 'No more problem/idea/unclear: just say it. The mic now waits through pauses and stops after 4 seconds of silence or a tap.'] },
     { route: 'feedback', t: ['عدد الملاحظات وحالتها', 'Counts and states'], b: ['بتبويب "انبعتت" صار في عدد، وفلاتر بالحالة: وصلت، عم ينشغل عليها، عند باسل، انعملت.', 'The Sent tab now has counts and state filters.'] },
   ] },
   { id: '2026-12-11h', steps: [

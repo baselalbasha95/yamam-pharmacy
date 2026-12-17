@@ -50,6 +50,9 @@ export default function App() {
   const read = (): Route => { const h = location.hash.slice(1) as Route; return ROUTES.includes(h) ? h : 'home'; };
   const [route, setRoute] = useState<Route>(read);
   const [param, setParam] = useState<string | undefined>();
+  const [topMenu, setTopMenu] = useState(false);
+  const [mini, setMini] = useState(() => { try { return localStorage.getItem('navMini') === '1'; } catch { return false; } });
+  const toggleMini = () => setMini((v) => { try { localStorage.setItem('navMini', v ? '0' : '1'); } catch { /* private mode */ } return !v; });
   usePresenceBeat(user, route);
   const [more, setMore] = useState(false);
   const [tour, setTour] = useState(false);
@@ -106,7 +109,7 @@ export default function App() {
   const menu = items.filter((i) => !i.sub);
   const HELP: Route[] = ['guide', 'start', 'feedback'];
   const navOn = (r: Route) => route === r || (r === 'guide' && HELP.includes(route));
-  const helpTabs = HELP.includes(route) ? <div className="tabs" data-tour="help-tabs">{([['guide', L('دليل الاستخدام', 'User guide')], ['start', L('كيف تبلّشي', 'Getting started')], ['feedback', L('ملاحظاتي', 'My notes')]] as [Route, string][]).filter(([r]) => items.some((i) => i.r === r)).map(([r, label]) => <button key={r} className={'tab' + (route === r ? ' on' : '')} onClick={() => go(r)}>{label}</button>)}</div> : null;
+  const helpTabs = HELP.includes(route) ? <div className="tabs" data-tour="help-tabs">{([['feedback', L('ملاحظاتي', 'My notes')], ['guide', L('دليل الاستخدام', 'User guide')], ['start', L('كيف تبلّشي', 'Getting started')]] as [Route, string][]).filter(([r]) => items.some((i) => i.r === r)).map(([r, label]) => <button key={r} className={'tab' + (route === r ? ' on' : '')} onClick={() => go(r)}>{label}</button>)}</div> : null;
   const mobile: Route[] = ['home', 'pos', 'items', 'ai'];
   const allowed = items.some((i) => i.r === route);
 
@@ -124,10 +127,11 @@ export default function App() {
     <NavCtx.Provider value={{ go, param, label: (r) => items.find((i) => i.r === r)?.label || r }}>
       <CallProvider>
       <div className="app">
-        <nav className="side" aria-label={L('القائمة', 'Menu')}>
-          <div className="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg>{s.pharmacyName}</div>
-          {GROUPS.map((gr) => { const its = menu.filter((i) => i.g === gr.g); return its.length ? <div key={gr.g} className="nav-group" data-tour={'navg-' + gr.g}><span className="nav-head">{gr.label}</span>{its.map((i) => <button key={i.r} data-tour={'nav-' + i.r} className={'nav' + (navOn(i.r) ? ' on' : '')} onClick={() => go(i.r)}><Icon n={i.icon} />{i.label}</button>)}</div> : null; })}
-          <button className="nav small" onClick={() => setTour(true)}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button>
+        <nav className={'side' + (mini ? ' mini' : '')} aria-label={L('القائمة', 'Menu')}>
+          <div className="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg><span className="brand-name">{s.pharmacyName}</span></div>
+          <button className="nav small nav-mini" data-tour="nav-mini" onClick={toggleMini} title={mini ? L('وسّعي القائمة', 'Expand the menu') : L('صغّري القائمة', 'Collapse the menu')} aria-pressed={mini}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M15 4v16" /></svg>{mini ? L('وسّعي القائمة', 'Expand the menu') : L('صغّري القائمة', 'Collapse the menu')}</button>
+          {GROUPS.map((gr) => { const its = menu.filter((i) => i.g === gr.g); return its.length ? <div key={gr.g} className="nav-group" data-tour={'navg-' + gr.g}><span className="nav-head">{gr.label}</span>{its.map((i) => <button key={i.r} data-tour={'nav-' + i.r} className={'nav' + (navOn(i.r) ? ' on' : '')} title={i.label} onClick={() => go(i.r === 'guide' && items.some((x) => x.r === 'feedback') ? 'feedback' : i.r)}><Icon n={i.icon} />{i.label}</button>)}</div> : null; })}
+          <button className="nav small" title={L('جولة تعريفية', 'Guided tour')} onClick={() => setTour(true)}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button>
           <UserBox />
         </nav>
         <main className="main">
@@ -137,12 +141,17 @@ export default function App() {
               <div className="col" style={{ gap: 0 }}><span className="topbar-crumb">{s.pharmacyName}</span><b className="topbar-title">{items.find((i) => i.r === route)?.label}</b></div>
             </div>
             <div className="topbar-end" data-tour="topbar">
-              {sync.status !== 'off' && <button className="topbar-chip" onClick={() => syncNow()} title={sync.error || syncText}><span style={{ width: 8, height: 8, borderRadius: 4, background: syncDot }} /><span className="hide-sm">{syncText}</span></button>}
-              <button className="topbar-icon hide-sm" data-tour="topbar-scheme" onClick={(e) => { const dark = s.scheme === 'dark' || (s.scheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const v = dark ? 'light' : 'dark'; revealChange(() => { document.documentElement.dataset.scheme = v; void save({ scheme: v }); }, e.clientX, e.clientY); }} aria-label={L('فاتح / غامق', 'Light / dark')} title={L('فاتح / غامق', 'Light / dark')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg></button>
-              {PAGE_TOURS[route] && <button className="topbar-icon" data-tour="page-tour" onClick={() => setPageTour(true)} aria-label={L('جولة على هالصفحة', 'Tour of this page')} title={L('جولة على هالصفحة', 'Tour of this page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg></button>}
-              {s.feedbackButton && route !== 'feedback' && <button className="topbar-icon only-sm" data-tour="topbar-note" onClick={() => setNote(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')} title={L('ملاحظة', 'Note')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg></button>}
+              {sync.status !== 'off' && sync.status !== 'idle' && <button className="topbar-chip" onClick={() => syncNow()} title={sync.error || syncText}><span style={{ width: 8, height: 8, borderRadius: 4, background: syncDot }} /><span className="hide-sm">{syncText}</span></button>}
               {route !== 'pos' && <button className="btn sm pri topbar-sell" onClick={() => go('pos')}><Icon n="cart" /><span className="hide-sm">{L('بيع', 'Sell')}</span></button>}
-              <span className="topbar-user" title={user.name}>{user.name.trim().charAt(0)}</span>
+              <button className="topbar-user" data-tour="topbar-menu" title={user.name} aria-haspopup="menu" aria-expanded={topMenu} aria-label={L('قائمتك', 'Your menu')} onClick={() => setTopMenu((v) => !v)}>{user.name.trim().charAt(0)}{sync.status !== 'off' && <i className="topbar-sync" style={{ background: syncDot }} />}</button>
+              {topMenu && <><div className="top-menu-bg" onClick={() => setTopMenu(false)} /><div className="top-menu" role="menu" onClick={() => setTopMenu(false)}>
+                <div className="top-menu-me"><b>{user.name}</b><span className="small muted">{roleLabel(user.role, L)}</span></div>
+                {PAGE_TOURS[route] && <button role="menuitem" onClick={() => setPageTour(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>{L('جولة على هالصفحة', 'Tour of this page')}</button>}
+                {s.feedbackButton && route !== 'feedback' && <button role="menuitem" onClick={() => setNote(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg>{L('ملاحظة عن هالصفحة', 'Note about this page')}</button>}
+                <button role="menuitem" onClick={(e) => { const dark = s.scheme === 'dark' || (s.scheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const v = dark ? 'light' : 'dark'; revealChange(() => { document.documentElement.dataset.scheme = v; void save({ scheme: v }); }, e.clientX, e.clientY); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>{L('فاتح / غامق', 'Light / dark')}</button>
+                {sync.status !== 'off' && <button role="menuitem" onClick={() => syncNow()}><span className="top-menu-dot" style={{ background: syncDot }} />{syncText}{L(' · زامني هلق', ' · sync now')}</button>}
+                <button role="menuitem" onClick={lock}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>{L('قفل', 'Lock')}</button>
+              </div></>}
             </div>
           </header>
           {asks > 0 && route !== 'shop' && <div className="alert a done-banner upd-float in-app" data-tour="ask-bar"><span>{L('في سؤال عن ملاحظتك عالمحل 3D ناطر جوابك حتى نكمّل التعديل.', 'A question about your 3D-shop note is waiting for your answer.')}</span><button className="btn sm pri" onClick={() => { setAsks(0); go('shop'); }}>{L('شوفي وردّي', 'See and answer')}</button></div>}
@@ -161,7 +170,7 @@ export default function App() {
         {pageTour && !tour && !news && <Tour key={route} go={() => {}} onClose={() => setPageTour(false)} steps={PAGE_TOURS[route]} skipMissing />}
         {more && (
           <Modal title={L('المزيد', 'More')} onClose={() => setMore(false)}>
-            <div className="col" data-tour="more-groups">{GROUPS.map((gr) => { const its = menu.filter((i) => i.g === gr.g); return its.length ? <div key={gr.g} className="nav-group"><span className="nav-head">{gr.label}</span><div className="more-grid">{its.map((i) => <button key={i.r} className={'more-tile' + (navOn(i.r) ? ' on' : '')} onClick={() => go(i.r)}><Icon n={i.icon} /><span>{i.label}</span></button>)}</div></div> : null; })}<button className="nav" onClick={() => { setMore(false); setTour(true); }}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button><UserBox /></div>
+            <div className="col" data-tour="more-groups">{GROUPS.map((gr) => { const its = menu.filter((i) => i.g === gr.g); return its.length ? <div key={gr.g} className="nav-group"><span className="nav-head">{gr.label}</span><div className="more-grid">{its.map((i) => <button key={i.r} className={'more-tile' + (navOn(i.r) ? ' on' : '')} onClick={() => go(i.r === 'guide' && items.some((x) => x.r === 'feedback') ? 'feedback' : i.r)}><Icon n={i.icon} /><span>{i.label}</span></button>)}</div></div> : null; })}<button className="nav" onClick={() => { setMore(false); setTour(true); }}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button><UserBox /></div>
           </Modal>
         )}
       </div>

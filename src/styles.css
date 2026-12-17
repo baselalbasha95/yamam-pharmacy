@@ -51,8 +51,9 @@ a{color:var(--green)}
 .big{font-size:26px;font-weight:800}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap;unicode-bidi:isolate;direction:ltr;display:inline-block}
 .money{white-space:nowrap;unicode-bidi:isolate;display:inline-block}
-.cartbar{display:none}
-@media (max-width:1000px){.cartbar{display:flex;position:fixed;inset-inline:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.2)}}
+/* .btn.cartbar: must beat .btn{display:inline-flex} below, or the bar shows on wide screens and pushes the invoice down */
+.btn.cartbar{display:none}
+@media (max-width:1000px){.btn.cartbar{display:flex;position:fixed;inset-inline:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.2)}}
 @media (min-width:861px) and (max-width:1000px){.cartbar{bottom:16px}}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:700;white-space:nowrap}
@@ -1280,3 +1281,38 @@ html[data-motion=on] .sk::after{content:"";position:absolute;inset:0;background:
 @keyframes side-in{from{transform:translateX(var(--side-from,40px));opacity:0}to{transform:none;opacity:1}}
 .dash-col{display:flex;flex-direction:column;gap:14px;min-width:0}
 @media (min-width:900px){.modal-bg.panel-side{background:rgba(10,20,15,.16);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+
+/* v0.32.1: tidier top bar (one menu under the user circle), collapsible side menu, floating Save in Settings */
+.topbar-user{position:relative;border:0;cursor:pointer;font:inherit;flex:none}
+.topbar-sync{position:absolute;inset-inline-end:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;border:2px solid var(--card)}
+.top-menu-bg{position:fixed;inset:0;z-index:39}
+.top-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:40;min-width:230px;display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--lift)}
+html[data-motion=on] .top-menu{animation:fx-pop .2s var(--spring,ease) both;transform-origin:top}
+.top-menu-me{display:flex;flex-direction:column;padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.top-menu button{display:flex;align-items:center;gap:10px;min-height:42px;padding:8px 10px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;font-weight:600;text-align:start;cursor:pointer}
+.top-menu button:hover{background:var(--seg)}
+.top-menu svg{width:18px;height:18px;flex:none;color:var(--green)}
+.top-menu-dot{width:10px;height:10px;border-radius:50%;flex:none;margin:0 4px}
+.topbar-end{position:relative}
+.nav-mini{display:none}
+@media (min-width:861px){
+  .nav-mini{display:flex}
+  .side{transition:width .22s var(--ease,ease)}
+  .side.mini{width:68px;padding-inline:8px;overflow-x:hidden}
+  .side.mini .brand{padding-inline:8px;justify-content:center}
+  .side.mini .brand-name,.side.mini .nav-head{display:none}
+  .side.mini .nav{font-size:0;gap:0;justify-content:center;padding-inline:0}
+  .side.mini .nav .pill{display:none}
+  .side.mini .help-btn{font-size:13px}
+  .side.mini [data-tour="user-box"] .spread{padding:0!important;justify-content:center}
+  .side.mini [data-tour="user-box"] .spread>div{display:none}
+  .side.mini [data-tour="user-box"] .btn{padding-inline:6px;font-size:12px}
+}
+.save-float{position:fixed;inset-inline:0;margin-inline:auto;width:max-content;max-width:calc(100vw - 24px);bottom:calc(88px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:var(--lift);font-weight:700;font-size:14px}
+html[data-motion=on] .save-float{animation:fx-rise .3s var(--spring,ease) both}
+@media (min-width:861px){.save-float{bottom:22px}}
+body.kb .save-float{bottom:10px}
+.rep-period{align-items:center;gap:8px;flex-wrap:wrap}
+.rep-period .in{width:auto;min-width:150px}
+.pos-jump{display:none}
+@media (max-width:1000px){.pos-jump{display:inline-flex;align-self:stretch;justify-content:center}}

@@ -140,6 +140,12 @@ export default function POS() {
   }, []);
   const setQty = (id: string, qty: number) => setCart((c) => c.map((l) => (l.item.id === id ? { ...l, qty: Math.max(1, qty) } : l)));
 
+  /** Drop the whole invoice in one go (asked first: it cannot be brought back). Nothing was saved yet, so stock is untouched. */
+  function clearAll() {
+    if (!confirm(L('إلغاء الفاتورة كلها؟ كل الأصناف اللي فيها بتنشال.', 'Cancel the whole invoice? Every item in it is removed.'))) return;
+    setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setMethod('cash'); setCustomerId(''); setCheck(null);
+  }
+
   async function checkout() {
     if (!cart.length) return;
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
@@ -191,9 +197,10 @@ export default function POS() {
             </div>
           </div>
 
-          {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end' })}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + l.qty, 0)}</span>)</span><Money v={total} /></button>}
+          {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end', behavior: 'smooth' })}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + l.qty, 0)}</span>)</span><Money v={total} /></button>}
           <div id="cart" data-tour="pos-cart" data-cart-lines={cart.length} className="card col" style={{ position: 'sticky', top: 0 }}>
-            <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}</div>
+            <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2><span className="row" style={{ gap: 6 }}>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}{cart.length > 0 && <button className="btn sm ghost danger" data-tour="pos-clear" onClick={clearAll}><Icon n="trash" />{L('إلغاء الفاتورة', 'Cancel invoice')}</button>}</span></div>
+            {cart.length > 1 && <button className="btn sm pos-jump" onClick={() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end', behavior: 'smooth' })}>{L('انزلي للدفع وإتمام البيع', 'Go to payment and complete the sale')} ↓</button>}
             {!cart.length && <Empty>{L('اختار أصناف لتبدأ', 'Pick items to start')}</Empty>}
             {cart.map((l) => { const st = stock.get(l.item.id) || 0; return (
               <div key={l.item.id} className="cart-line">
@@ -230,7 +237,7 @@ export default function POS() {
               {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
               {lo.enabled && cust && <div className="small muted">{L('رح يكسب', 'Will earn')} <span className="num">{Math.floor(Math.min(paid, due) / lo.earnPer)}</span> {L('نقطة', 'points')} · {L('رصيده', 'balance')} <span className="num">{cust.points || 0}</span></div>}
               {method !== 'debt' && paidStr !== '' && <div className="spread small"><span>{change >= 0 ? L('الباقي للزبون', 'Change') : L('يُسجّل ديناً', 'Goes on account')}</span><Money v={Math.abs(change)} /></div>}
-              <button className="btn pri" style={{ minHeight: 54, fontSize: 18 }} onClick={checkout}>{L('إتمام البيع', 'Complete sale')}</button>
+              <div className="row pos-end" style={{ flexWrap: 'nowrap', gap: 8 }}><button className="btn pri" style={{ minHeight: 54, fontSize: 18, flex: 1 }} onClick={checkout}>{L('إتمام البيع', 'Complete sale')}</button><button className="btn danger" style={{ minHeight: 54 }} onClick={clearAll}>{L('إلغاء', 'Cancel')}</button></div>
               <div id="cart-end" style={{ height: 1, scrollMarginBottom: 110 }} />
             </>}
           </div>

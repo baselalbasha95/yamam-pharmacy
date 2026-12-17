@@ -10,9 +10,8 @@ const tx = (text: string, ar: [string, string], en: [string, string], extra: Par
 const tab = (text: string) => ({ click: text });
 
 const topbar: S[] = [
-  s('[data-tour="topbar"]', ['الشريط العلوي', 'دايماً فوق: نقطة المزامنة (أخضر = متزامن، اكبسيها لتزامني هلق)، وزر "بيع" السريع، وأول حرف من اسمك.'], ['Top bar', 'Always on top: sync dot (green = synced, tap to sync now), quick Sell and your initial.']),
-  s('[data-tour="page-tour"]', ['جولة هالصفحة', 'هالزر بأي صفحة بيعملك جولة على كل شي فيها، متل هلق.'], ['Page tour', 'On any page this button walks you through everything on it, like now.']),
-  s('[data-tour="topbar-note"]', ['زر الملاحظة', 'شي مش عاجبك أو عندك فكرة؟ اكبسيه، بياخد صورة للشاشة لحالو، وبتوصل الملاحظة للمطوّر.'], ['Note button', 'Something off or an idea? Tap it; it takes a screenshot and sends your note to the developer.']),
+  s('[data-tour="topbar"]', ['الشريط العلوي', 'فوق بيضل بس الضروري: زر "بيع" السريع، ودائرة فيها أول حرف من اسمك (النقطة الصغيرة عليها هي المزامنة: أخضر = متزامن). إذا في مشكلة بالمزامنة أو ما في نت بيطلع جنبها تنبيه.'], ['Top bar', 'Only the essentials stay on top: quick Sell and a circle with your initial (its small dot is sync: green = synced). A notice appears beside it when sync has a problem or you are offline.']),
+  s('[data-tour="topbar-menu"]', ['قائمتك', 'اكبسي عالدائرة بتفتح قائمة صغيرة: جولة على هالصفحة (متل هلق)، ملاحظة عن هالصفحة للمطوّر، فاتح / غامق، زامني هلق، وقفل.'], ['Your menu', 'Tap the circle for a small menu: tour of this page, a note about this page for the developer, light / dark, sync now, and lock.']),
 ];
 const fabs: S[] = [
   s('.ai-fab', ['المساعد الذكي', 'الزر الملوّن العايم: مكالمة صوتية، أو اكتبي للمساعد بدون ما تتركي الصفحة.'], ['AI assistant', 'The floating button: voice call, or write to the assistant without leaving the page.']),
@@ -27,7 +26,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     s('[data-tour="home-period"]', ['الفترة', 'الأرقام اللي تحت (المبيعات، الربح، المقبوض) بتتغيّر حسب الفترة اللي بتختاريها: اليوم، أمس، آخر ٧ أيام، آخر ٣٠ يوم. والتفاصيل والمخططات بصفحة التقارير.'], ['Period', 'The numbers below follow the period you pick. Details and charts are in Reports.']),
     s('[data-tour="home-time"]', ['شريط الأيام', 'كل عمود هو يوم من آخر 60 يوم. اكبسي أو اسحبي على أي يوم (أو الأسهم ‹ ›) فبتصير المبيعات والمخطط وطرق الدفع فوق لهداك اليوم. "رجوع لليوم" بيرجّعك للمباشر. المخزون والديون والتنبيهات بتضل وضع هلق.'], ['Days timeline', 'Each bar is one of the last 60 days. Tap or drag to a day (or use the arrows) and the sales, chart and payment methods above show that day. "Back to today" returns to live. Stock, debts and alerts stay current.']),
     s('[data-tour="home-online"]', ['مين أونلاين هلق', 'مين فاتح التطبيق هلق، بأي صفحة، ومين سكّر من شوي. للمالك بس، وبدها المزامنة السحابية.'], ['Who is online now', 'Who has the app open right now, on which page, and who left recently. Owner only; needs cloud sync.']),
-    s('[data-tour="topbar-scheme"]', ['فاتح / غامق', 'كبسة بتقلب التطبيق بين الفاتح والغامق على هالجهاز.'], ['Light / dark', 'One tap switches this device between light and dark.']),
+    s('[data-tour="nav-mini"]', ['صغّري القائمة', 'على الشاشات الكبيرة: كبسة بتخلّي القائمة أيقونات بس لتوسع الصفحة، وكبسة تانية بترجّعها. الاختيار بينحفظ على هالجهاز.'], ['Collapse the menu', 'On large screens: one tap leaves only icons so the page gets wider; tap again to expand. Remembered on this device.']),
     s('[data-tour="navg-day"], .bottom .nav:last-child', ['القائمة بمجموعات', 'الصفحات مجمّعة: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، التقارير والمساعد، الإعدادات. عالتلفون كلهن بـ "المزيد".'], ['Grouped menu', 'Pages in groups; on phones under "More".']),
     s('h1', ['الرئيسية', 'ملخص يومك بنظرة وحدة. فوق بتشوفي اسم الصيدلية وتاريخ اليوم.'], ['Home', 'Your day at a glance, with the pharmacy name and today\'s date.']),
     ...topbar,
@@ -47,6 +46,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     ...fabs,
   ],
   pos: [
+    s('[data-tour="pos-clear"]', ['إلغاء الفاتورة', 'بيشيل كل الأصناف من الفاتورة بكبسة (بيسألك أول). ما بيتغيّر شي بالمخزون لأنو البيع لسا ما تم.'], ['Cancel invoice', 'Removes every item from the invoice in one tap (it asks first). Stock is untouched because nothing was sold yet.']),
     s('[data-tour="pos-qr"]', ['رمز الدفع', 'لما تختاري شام كاش أو سيريتل أو MTN، بيطلع رمز المحفظة مع المبلغ. اكبسي ليكبر والزبون بيمسحو.'], ['Payment QR', 'Choosing a wallet shows its QR with the amount; tap to enlarge for the customer.']),
     s('h1', ['البيع', 'هون بتبيعي وبتطبعي الفاتورة وبترجّعي.'], ['Sales', 'Sell, print the receipt and handle returns here.']),
     s('[data-tour="pos-tabs"]', ['التبويبات', '"فاتورة جديدة" للبيع، و"الفواتير والمرتجعات" لفواتير اليوم والأيام اللي قبل.'], ['Tabs', '"New invoice" to sell, "Invoices & returns" for past invoices.'], tab('فاتورة جديدة')),
@@ -160,6 +160,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     ...fabs,
   ],
   reports: [
+    s('[data-tour="rep-period"]', ['الفترة', 'قائمة وحدة: اليوم، أمس، آخر 7 أيام، آخر 30 يوم، هالشهر، الشهر الماضي، آخر 3 أشهر، هالسنة. وإذا بدك تاريخين محدّدين اختاري «فترة محدّدة».'], ['Period', 'One list: today, yesterday, last 7 or 30 days, this month, last month, last 3 months, this year. Choose "Custom range" for two exact dates.']),
     s('h1', ['التقارير', 'المبيعات والأرباح والأكثر مبيعاً والصلاحية، وسجل النشاط.'], ['Reports', 'Sales, profit, best sellers, expiry and activity log.']),
     { sel: '.tabs button', text: 'المبيعات', click: 'المبيعات', t: ['المبيعات', 'Sales'], b: ['تقرير المبيعات للفترة اللي بتختاريها.', 'Sales report for the chosen period.'] },
     { sel: 'label', text: 'من', t: ['الفترة', 'Period'], b: ['من تاريخ لتاريخ. كل الأرقام تحت بتتغيّر حسبها.', 'From/to dates; everything below follows.'] },
@@ -184,6 +185,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('إرسال', ['إرسال', 'بيبعت السؤال. الردود الطبية آخرها تنبيه: راجعي دايماً قبل الصرف.'], ['Send', 'Sends; medical answers end with a safety note.']),
   ],
   settings: [
+    s('[data-tour="settings-save"]', ['حفظ عايم', 'أول ما تغيّري أي شي بيطلع شريط تحت فيه عدد التعديلات وزر «حفظ» و«تراجعي»، فما في داعي ترجعي لأول الصفحة.'], ['Floating Save', 'As soon as you change something a bar appears at the bottom with Save and Undo, so there is no need to scroll back up.']),
     s('[data-tour="settings-docs"]', ['الملفات الأصلية', 'كل فاتورة وملف أدوية ونشرة أسعار رفعتيها، مع زر لتفتحيها وتراجعي منها.'], ['Original files', 'Every invoice, item file and price list you uploaded, ready to open.']),
     s('[data-tour="wallet-qr"]', ['الدفع بالمحفظة (QR)', 'حطي صورة رمز QR لكل محفظة، وبيطلع بالبيع لما تختاريها.'], ['Wallet QR', 'Add each wallet\'s QR picture; it shows at the till when chosen.']),
     s('h1', ['الإعدادات', 'كل إعدادات الصيدلية والجهاز. لا تنسي "حفظ" فوق.'], ['Settings', 'Pharmacy and device settings; remember Save.']),

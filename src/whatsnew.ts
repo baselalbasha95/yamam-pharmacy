@@ -9,17 +9,25 @@ export interface News { id: string; steps: NewsStep[] }
 
 /** How test notes work. Shown in the 2026-12-11d news AND right after the first-run tour, so every tester sees it once. */
 export const NOTES_TOUR: NewsStep[] = [
-    { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', topic: 'feedback' },
+    { sel: '[data-tour="topbar-menu"], .fab:not(.ai-fab)', route: 'home', topic: 'feedback' },
     { route: 'feedback', t: ['شو بيصير بملاحظتك', 'What happens to your note'], b: ['هون بتشوفي حالة كل ملاحظة: "وصلت للمطوّر"، بعدين "عم ينشغل عليها"، بعدين "انعمل ✓" مع رد قصير. إذا كانت بدها مراجعة بتشوفي "عند باسل للمراجعة".', 'Here you see each note\'s status: delivered, being worked on, then done with a short reply. If it needs review you see "with Basel".'] },
     { t: ['إشعار لما تخلص', 'A notification when done'], b: ['أول مرة بتحفظي ملاحظة، التطبيق بيطلب إذن الإشعارات، اكبسي "سماح". لما تنعمل ملاحظتك بيجيكي إشعار، وبيطلعلك شريط "انعمل، حدّثي الصفحة"، وبعد التحديث بتطلع هالجولة بالتغيير الجديد.', 'The first time you save a note, allow notifications. When your note is applied you get a notification and a "done, refresh" bar, and after refreshing this tour shows what changed.'] },
     { route: 'feedback', t: ['كبّري الصورة', 'Enlarge the picture'], b: ['أي صورة بالملاحظة (صورة الشاشة أو اللي رفعتيها) اكبسي عليها بتكبر عالشاشة كلها لتتأكدي منها. اكبسي مرة تانية لتسكّريها.', 'Tap any note picture (screenshot or uploaded) to see it full screen; tap again to close.'] },
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-17e', steps: [
+    { route: 'home', sel: '[data-tour="topbar-menu"]', t: ['الشريط العلوي صار أخف', 'A lighter top bar'], b: ['ضل فوق زر «بيع» والدائرة باسمك. اكبسي عالدائرة: جولة الصفحة، ملاحظة، فاتح / غامق، المزامنة، والقفل.', 'Only Sell and your circle stay on top. Tap the circle for: page tour, note, light / dark, sync and lock.'] },
+    { route: 'home', sel: '[data-tour="nav-mini"]', t: ['صغّري القائمة', 'Collapse the menu'], b: ['على الشاشات الكبيرة: القائمة الجانبية بتصير أيقونات بس، وبترجع بكبسة.', 'On large screens the side menu can shrink to icons and come back with one tap.'] },
+    { route: 'settings', t: ['حفظ عايم بالإعدادات', 'Floating Save in Settings'], b: ['أول ما تغيّري شي بيطلع زر «حفظ» تحت وين ما كنتي بالصفحة.', 'As soon as you change something, a Save button appears at the bottom wherever you are on the page.'] },
+    { route: 'reports', sel: '[data-tour="rep-period"]', t: ['فترة التقارير بقائمة وحدة', 'One list for the report period'], b: ['بدل خانتين تاريخ: اختاري الفترة من قائمة، و«فترة محدّدة» إذا بدك تاريخين.', 'Instead of two date boxes: pick the period from a list, or "Custom range" for two dates.'] },
+    { route: 'pos', t: ['إلغاء الفاتورة كلها', 'Cancel the whole invoice'], b: ['زر «إلغاء الفاتورة» فوق الفاتورة و«إلغاء» جنب «إتمام البيع» بيشيلوا كل الأصناف مرة وحدة. وزر «الفاتورة» العايم صار ينزل بحركة لتعرفي إنك بنفس الصفحة.', 'The "Cancel invoice" button above the invoice and "Cancel" beside "Complete sale" remove every item at once. The floating Invoice button now scrolls down smoothly.'] },
+    { route: 'guide', t: ['المساعدة وسجل النشاط', 'Help and the activity log'], b: ['صفحة المساعدة بتفتح على «ملاحظاتي» أول شي. وسجل النشاط صار يكتب شو اللي ترجّع بالمرتجع وأي إعدادات تغيّرت.', 'Help now opens on "My notes" first. The activity log now says what was returned and which settings changed.'] },
+  ] },
   { id: '2026-12-17d', steps: [
     { route: 'home', sel: '[data-tour="home-time"]', t: ['شريط الأيام', 'Days timeline'], b: ['جديد بالرئيسية: اسحبي على يوم قديم وكل أرقام المبيعات والمخطط بتصير لهداك اليوم. "رجوع لليوم" بيرجّعك.', 'New on Home: drag to an earlier day and the sales numbers and chart show that day. "Back to today" returns.'] },
     { route: 'home', sel: '[data-tour="home-online"]', t: ['مين أونلاين هلق', 'Who is online now'], b: ['للمالك: مين فاتح التطبيق هلق وبأي صفحة، ومين سكّر من شوي.', 'For the owner: who has the app open now and on which page, and who left recently.'] },
-    { route: 'home', sel: '[data-tour="topbar-scheme"]', t: ['فاتح / غامق بكبسة', 'Light / dark in one tap'], b: ['زر القمر فوق بيقلب اللون، والجديد بينفرش من مكان الزر. والأرقام صارت تعدّ، والمخطط بينرسم، ونافذة الزبون والصنف بتفتح عالجنب عالشاشات العريضة.', 'The moon button switches the look, spreading from the button. Numbers now roll, the chart draws itself, and the customer and item windows open at the side on wide screens.'] },
+    { route: 'home', sel: '[data-tour="topbar-menu"]', t: ['فاتح / غامق بكبسة', 'Light / dark in one tap'], b: ['زر القمر فوق بيقلب اللون، والجديد بينفرش من مكان الزر. والأرقام صارت تعدّ، والمخطط بينرسم، ونافذة الزبون والصنف بتفتح عالجنب عالشاشات العريضة.', 'The moon button switches the look, spreading from the button. Numbers now roll, the chart draws itself, and the customer and item windows open at the side on wide screens.'] },
   ] },
   { id: '2026-12-17c', steps: [
     { t: ['خريطة صفحة الزبائن', 'Customer page map'], b: ['الخريطة بصفحة الزبائن صارت تطلع عند الموقع اللي حفظتيه بالإعدادات بالزبط (رابط خرائط Google)، مش بحث بالاسم؛ كانت تطلع صيدلية تانية باسم قريب.', 'The map on the customer page now shows the exact place saved in Settings (the Google Maps link) instead of a name search, which could land on another pharmacy.'] },
@@ -168,7 +176,7 @@ export const WHATS_NEW: News[] = [
   ] },
   { id: '2026-12-11i', steps: [
     { sel: '[data-tour="settings-look"]', route: 'settings', t: ['ألوان أكتر', 'More colours'], b: ['انضافوا ٦ ألوان، منهن غامقين: فيروزي، كحلي، زيتي، خمري، برقوقي، فحمي. اللون بيمشي على التطبيق وصفحة الزبائن.', 'Six more colours, some deep: teal, navy, olive, burgundy, plum, charcoal.'] },
-    { sel: '[data-tour="topbar-note"], .fab:not(.ai-fab)', route: 'home', t: ['الملاحظة صارت أبسط', 'Simpler notes'], b: ['ما عاد في "مشكلة / اقتراح / مش واضح": بس احكي شو بدك، والذكاء الاصطناعي بيفهم. والمايك صار يستنى وانتي عم تفكري: بيوقف بعد ٤ ثواني سكوت أو لما تكبسيه.', 'No more problem/idea/unclear: just say it. The mic now waits through pauses and stops after 4 seconds of silence or a tap.'] },
+    { sel: '[data-tour="topbar-menu"], .fab:not(.ai-fab)', route: 'home', t: ['الملاحظة صارت أبسط', 'Simpler notes'], b: ['ما عاد في "مشكلة / اقتراح / مش واضح": بس احكي شو بدك، والذكاء الاصطناعي بيفهم. والمايك صار يستنى وانتي عم تفكري: بيوقف بعد ٤ ثواني سكوت أو لما تكبسيه.', 'No more problem/idea/unclear: just say it. The mic now waits through pauses and stops after 4 seconds of silence or a tap.'] },
     { route: 'feedback', t: ['عدد الملاحظات وحالتها', 'Counts and states'], b: ['بتبويب "انبعتت" صار في عدد، وفلاتر بالحالة: وصلت، عم ينشغل عليها، عند باسل، انعملت.', 'The Sent tab now has counts and state filters.'] },
   ] },
   { id: '2026-12-11h', steps: [
@@ -183,7 +191,7 @@ export const WHATS_NEW: News[] = [
     { route: 'rx', t: ['جرّبيها', 'Try it'], b: ['من الإعدادات › صفحة الزبائن › "افتح الصفحة"، حطي دوا بالسلة واكتبي اسم ورقم وابعتي. خلال دقيقتين بيطلع الطلب هون. الرابط اللي بتشاركيه للزبائن ("شارك الرابط") بيبعت كمان.', 'From Settings › Customer page › Open the page, add a medicine and send. It shows up here within two minutes.'] },
   ] },
   { id: '2026-12-11e', steps: [
-    { sel: '[data-tour="page-tour"]', route: 'home', topic: 'pagetour' },
+    { sel: '[data-tour="topbar-menu"]', route: 'home', topic: 'pagetour' },
   ] },
   { id: '2026-12-11d', steps: [
     { t: ['شو الجديد', "What's new"], b: ['صار في تحديث. أهم شي فيه: ملاحظاتك صارت توصل وتنعمل لحالها. رح فرجيكي كيف.', 'The app was updated. Most important: your notes now reach the developer and get applied by themselves. Here is how.'] },

@@ -1,5 +1,6 @@
 import { DocLink } from '../components/DocLink';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportAll, importAll, wipeData, audit, type Role, type User } from '../db';
 import { useAuth, createUser, setPin, roleLabel } from '../auth';
@@ -34,7 +35,11 @@ export default function Settings() {
   const publishNow = async () => { setPub({ ok: false, error: '…' }); const r = await publishStore(d, true); setPub(r); setPageUrl(await storeUrl()); };
   const setAI = (p: Partial<AppSettings['ai']>) => setD({ ...d, ai: { ...d.ai, ...p } });
 
-  async function doSave() { await save(d); void publishStore(d).then(setPub); audit('settings', L('حفظ الإعدادات', 'Settings saved')); setMsg(L('انحفظت الإعدادات', 'Settings saved')); setTimeout(() => setMsg(''), 2500); }
+  // what was changed, by name only (no values: a key or a photo must not land in the log)
+  const NAMES: Record<string, [string, string]> = { pharmacyName: ['اسم الصيدلية', 'pharmacy name'], address: ['العنوان', 'address'], phone: ['الهاتف', 'phone'], currency: ['العملة', 'currency'], lang: ['اللغة', 'language'], theme: ['لون التطبيق', 'app colour'], scheme: ['فاتح/غامق', 'light/dark'], effects: ['المؤثرات', 'effects'], expiryWarnDays: ['تنبيه الصلاحية', 'expiry warning'], receiptFooter: ['تذييل الفاتورة', 'receipt footer'], ai: ['الذكاء الاصطناعي', 'AI'], refillMsg: ['رسالة التذكير', 'refill message'], refillDaysBefore: ['أيام التذكير', 'refill days'], loyalty: ['نقاط الولاء', 'loyalty points'], feedbackPhone: ['رقم الملاحظات', 'notes number'], feedbackButton: ['زر الملاحظات', 'notes button'], store: ['صفحة الزبائن', 'customer page'], walletQR: ['QR المحافظ', 'wallet QR'], autoLockMin: ['القفل التلقائي', 'auto lock'], morning: ['إشعار الصبح', 'morning notice'] };
+  const changedKeys = (Object.keys(d) as (keyof AppSettings)[]).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(s[k]));
+  const dirty = changedKeys.length > 0;
+  async function doSave() { const what = changedKeys.map((k) => { const n = NAMES[k as string]; return n ? L(n[0], n[1]) : String(k); }); await save(d); void publishStore(d).then(setPub); audit('settings', what.length ? what.join(L('، ', ', ')) : L('حفظ بلا تغيير', 'Saved, nothing changed')); setMsg(L('انحفظت الإعدادات', 'Settings saved')); setTimeout(() => setMsg(''), 2500); }
   async function testAI() {
     setTest('…');
     try { const r = await aiChat(d.ai, 'Reply with one short sentence.', [{ role: 'user', text: d.lang === 'ar' ? 'قل مرحباً للصيدلي' : 'Say hello to the pharmacist' }]); setTest('✓ ' + r); }
@@ -70,6 +75,7 @@ export default function Settings() {
   return (
     <>
       <div className="head"><h1>{L('الإعدادات', 'Settings')}<Help id="settings" /></h1>{can('settings') && <button className="btn pri" onClick={doSave}>{L('حفظ', 'Save')}</button>}</div>
+      {can('settings') && dirty && createPortal(<div className="save-float" data-tour="settings-save"><span>{L('في تعديلات ما انحفظت', 'Unsaved changes')} (<span className="num">{changedKeys.length}</span>)</span><button className="btn sm" onClick={() => setD(s)}>{L('تراجعي', 'Undo')}</button><button className="btn sm pri" onClick={doSave}>{L('حفظ', 'Save')}</button></div>, document.body)}
       {msg && <div className="alert g">{msg}</div>}
       <OwnPin user={user} />
       {can('settings') && <>

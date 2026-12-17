@@ -273,7 +273,7 @@ export async function returnSale(id: string) {
     }
     if (s.customerId) await ledgerAdd('customer', s.customerId, -(s.total - s.paid - (s.insurerShare || 0)), 'return:' + id);
     await db.sales.update(id, { returned: true, returnedAt: Date.now(), returnDevice: deviceId() });
-  }).then(async () => { const s = await db.sales.get(id); if (s) await audit('return', `#${s.no} · ${s.total}`); });
+  }).then(async () => { const s = await db.sales.get(id); if (s) await audit('return', `#${s.no} · ${s.total} · ${s.lines.map((l) => l.qty + '× ' + l.name).join('، ')}`.slice(0, 300)); });
 }
 
 export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId'>) {

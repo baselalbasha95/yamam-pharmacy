@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { db } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Money, payLabel, Skeleton } from '../components/ui';
+import { Empty, Icon, Money, payLabel, Skeleton } from '../components/ui';
 import { useAuth } from '../auth';
 import AuditLog from './AuditLog';
 import MonthlyReport from './MonthlyReport';
@@ -13,6 +13,15 @@ export default function Reports() {
   const { L, s, money } = useSettings();
   const [from, setFrom] = useState(addDays(today(), -29));
   const [to, setTo] = useState(today());
+  const [preset, setPreset] = useState('d30');
+  const PRESETS: [string, string][] = [['today', L('اليوم', 'Today')], ['yesterday', L('أمس', 'Yesterday')], ['d7', L('آخر 7 أيام', 'Last 7 days')], ['d30', L('آخر 30 يوم', 'Last 30 days')], ['month', L('هالشهر', 'This month')], ['lastmonth', L('الشهر الماضي', 'Last month')], ['d90', L('آخر 3 أشهر', 'Last 3 months')], ['year', L('هالسنة', 'This year')], ['custom', L('فترة محدّدة…', 'Custom range…')]];
+  const pick = (k: string) => {
+    setPreset(k); const t = today();
+    if (k === 'today') { setFrom(t); setTo(t); } else if (k === 'yesterday') { setFrom(addDays(t, -1)); setTo(addDays(t, -1)); }
+    else if (k === 'd7') { setFrom(addDays(t, -6)); setTo(t); } else if (k === 'd30') { setFrom(addDays(t, -29)); setTo(t); } else if (k === 'd90') { setFrom(addDays(t, -89)); setTo(t); }
+    else if (k === 'month') { setFrom(t.slice(0, 8) + '01'); setTo(t); } else if (k === 'year') { setFrom(t.slice(0, 5) + '01-01'); setTo(t); }
+    else if (k === 'lastmonth') { const end = addDays(t.slice(0, 8) + '01', -1); setFrom(end.slice(0, 8) + '01'); setTo(end); }
+  };
   const { can } = useAuth();
   const [tab, setTab] = useState<'reports' | 'audit'>('reports');
   const users = useLiveQuery(() => db.users.toArray(), []) || [];
@@ -46,7 +55,8 @@ export default function Reports() {
     <>
       <div className="head"><h1>{L('التقارير', 'Reports')}<Help id="reports" /></h1>
         <ReportTabs tab={tab} setTab={setTab} owner={can('users')} />
-        <div className="row"><Field label={L('من', 'From')}><input type="date" className="in" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label={L('إلى', 'To')}><input type="date" className="in" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div></div>
+        <div className="row rep-period" data-tour="rep-period"><select className="in" aria-label={L('الفترة', 'Period')} value={preset} onChange={(e) => pick(e.target.value)}>{PRESETS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+          {preset === 'custom' ? <><input type="date" className="in" aria-label={L('من', 'From')} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /><span className="muted">←</span><input type="date" className="in" aria-label={L('إلى', 'To')} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></> : <span className="small muted"><span className="num">{from}</span>{from !== to && <> ← <span className="num">{to}</span></>}</span>}</div></div>
       <div className="grid">
         <div className="card stat"><span className="k">{L('المبيعات', 'Revenue')}</span><span className="v"><Money v={r.revenue} /></span><span className="small muted"><span className="num">{r.live.length}</span> {L('فاتورة', 'invoices')} · <span className="num">{r.returned}</span> {L('مرتجع', 'returned')}</span></div>
         {can('profit') && <div className="card stat"><span className="k">{L('الربح الإجمالي', 'Gross profit')}</span><span className="v"><Money v={r.revenue - r.cost} /></span><span className="small muted">{L('هامش', 'Margin')} <span className="num">{r.revenue ? Math.round(((r.revenue - r.cost) / r.revenue) * 100) : 0}%</span></span></div>}

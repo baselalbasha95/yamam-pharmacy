@@ -172,6 +172,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     { sel: 'h2', text: 'حسب طريقة الدفع', t: ['طرق الدفع', 'By payment'], b: ['قديش نقدي وقديش محافظ ودين.', 'Cash vs wallets vs debt.'] },
     { sel: 'h2', text: 'حسب الموظف', t: ['حسب الموظف', 'By staff'], b: ['مبيع كل موظف.', 'Sales per staff member.'] },
     { sel: 'h2', text: 'تقرير الصلاحية', t: ['تقرير الصلاحية', 'Expiry report'], b: ['الدفعات اللي انتهت أو قربت، مع قيمتها.', 'Expired and expiring batches with their value.'] },
+    s('[data-tour="rep-expiry"]', ['كل دفعة بسطر', 'كل دوا قرب ينتهي بسطر: الاسم، وعالطرف القيمة، وتحتها الكمية (×) وتاريخ الانتهاء.'], ['One line per batch', 'Each batch close to expiry on one line: the name, with its value, quantity (×) and expiry date at the side.']),
     tx('اكتب التقرير', ['تقرير الشهر', 'اختاري الشهر، والتطبيق بيحسب الأرقام والذكاء الاصطناعي بيكتب تقرير مفهوم، وفيكي تبعتيه واتساب.'], ['Monthly report', 'Pick a month; AI writes a readable report you can send on WhatsApp.']),
     tx('تصدير المبيعات', ['تصدير', 'المبيعات أو الأصناف بملف CSV بينفتح بإكسل.'], ['Export', 'Sales or items as CSV.']),
     { sel: '.tabs button', text: 'سجل النشاط', click: 'سجل النشاط', t: ['سجل النشاط', 'Activity log'], b: ['مين عمل شو وإيمتى: بيع، مرتجع، حذف، تعديل أسعار (للمالك).', 'Who did what and when (owner only).'] },

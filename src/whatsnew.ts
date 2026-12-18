@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-18a', steps: [
+    { route: 'reports', sel: '[data-tour="rep-expiry"]', t: ['تقرير الصلاحية: كل دوا بسطر', 'Expiry report: one line per medicine'], b: ['عالتلفون متل صفحة الأدوية: الاسم، وعالطرف القيمة، وتحتها الكمية وتاريخ الانتهاء.', 'On phones, like the items page: the name, with the value, quantity and expiry date at the side.'] },
+  ] },
   { id: '2026-12-17g', steps: [
     { route: 'pos', sel: '[data-tour="pos-search"]', t: ['بطاقات البيع أصغر', 'Smaller sale cards'], b: ['اسم الدوا صار جنب الأيقونة، والخط والبطاقة أصغر، فبيبين عدد أكبر من الأدوية بنفس الشاشة. ونفس الشي بقائمة الأدوية بصفحة الزبائن عالتلفون.', 'The medicine name now sits beside the icon, with smaller text and cards, so more medicines fit on the screen. Same for the medicine list on the customer page on phones.'] },
     { route: 'items', sel: '[data-tour="items-list"]', t: ['كل دوا بسطر', 'One line per medicine'], b: ['عالتلفون قائمة الأصناف صارت سطر لكل دوا: الاسم والباركود، وعالطرف السعر والمخزون وأقرب انتهاء. المادة الفعالة بتلاقيها لما تكبسي عالصنف.', 'On phones the items list is one line per medicine: name and barcode, with price, stock and next expiry at the side. Tap an item to see its active ingredient.'] },

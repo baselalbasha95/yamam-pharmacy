@@ -88,7 +88,7 @@ export default function Reports() {
           {r.byUser.map(([u, o]) => <div key={u} className="col" style={{ gap: 4 }}><div className="spread small"><span>{users.find((x) => x.id === u)?.name || L('غير معروف', 'Unknown')} · <span className="num">{o.n}</span></span><Money v={o.v} /></div><div className="hbar"><i style={{ width: `${(o.v / Math.max(1, r.revenue)) * 100}%` }} /></div></div>)}</div>
       </div>
       <div className="card col"><div className="spread"><h2>{L('تقرير الصلاحية', 'Expiry report')}</h2><span className="pill a">{L('خلال', 'Within')} <span className="num">{s.expiryWarnDays}</span> {L('يوم', 'days')}</span></div>
-        <div className="scroll"><table className="tbl stack"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('القيمة', 'Value')}</th></tr></thead>
+        <div className="scroll"><table className="tbl stack exp-rows" data-tour="rep-expiry"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('القيمة', 'Value')}</th></tr></thead>
           <tbody>{r.expiring.map((b) => <tr key={b.id}><td data-l={L('الصنف', 'Item')}>{b.name}</td><td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : 'a')}><span className="num">{b.expiry}</span></span></td><td data-l={L('الكمية', 'Qty')}><span className="num">{b.qty}</span></td><td data-l={L('القيمة', 'Value')}>{can('profit') ? <Money v={b.qty * b.cost} /> : '—'}</td></tr>)}</tbody></table></div>
         {!r.expiring.length && <Empty>{L('ما في شي قرب ينتهي', 'Nothing expiring')}</Empty>}</div>
       {can('ai.data') && <MonthlyReport />}

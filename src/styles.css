@@ -1365,4 +1365,13 @@ html[data-motion=on] .bars .b{animation:bar-up .5s var(--ease,ease) backwards;tr
   .stack.item-rows .ir-text>div{overflow:hidden;text-overflow:ellipsis}
   .stack.item-rows .ir-text b{font-size:14px}
   .stack.item-rows .itempic{width:34px!important;height:34px!important}
+  .stack.exp-rows tr{grid-template-columns:minmax(0,1fr) auto auto;column-gap:8px;row-gap:3px;align-items:center;padding:8px 4px}
+  .stack.exp-rows td{padding:0;min-width:0}
+  .stack.exp-rows td::before{content:none}
+  .stack.exp-rows td:nth-child(1){grid-column:1;grid-row:1/span 2;font-weight:600;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stack.exp-rows td:nth-child(4){grid-column:2/4;grid-row:1;justify-content:flex-end;font-weight:700;font-size:14px}
+  .stack.exp-rows td:nth-child(3){grid-column:2;grid-row:2;justify-content:flex-end;font-size:12px;gap:3px;color:var(--muted)}
+  .stack.exp-rows td:nth-child(3)::before{content:'×';min-width:0;font-size:12px}
+  .stack.exp-rows td:nth-child(2){grid-column:3;grid-row:2;justify-content:flex-end}
+  .stack.exp-rows td:nth-child(2) .pill{padding:1px 7px;font-size:11px}
 }

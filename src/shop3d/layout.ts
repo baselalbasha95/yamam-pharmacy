@@ -4,7 +4,7 @@
 // Plan: hall 530 wide × 480 deep; front (y=0): big front 0–300 with the door (105–195), a pillar (300–360), small front 360–530;
 // the right wall steps in 60 at y=360; the back wall is 230 solid, a 70 door, then solid to 470; behind it a slanted back room (WC)
 // with a mezzanine over it. Furniture is a SUGGESTION, easy to move here; the ceiling (320) and the mezzanine floor (200) are measured.
-export type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till' | 'tank';
+export type Kind = 'shelf' | 'counter' | 'gondola' | 'poison' | 'seat' | 'fridge' | 'wc' | 'laptop' | 'till' | 'tank' | 'room';
 export type Face = 'f' | 'b' | 'l' | 'r';
 export type Item = { id: string; kind: Kind; x: number; y: number; w: number; d: number; h: number; z?: number; open?: Face[] /* sides that show medicines */; cap?: 'l' | 'r' /* the corner unit's outer end, with the fluted pilaster (as the customer sees the piece) */; ar: string; en: string };
 export const HALL: [number, number][] = [[0, 0], [530, 0], [530, 360], [470, 360], [470, 480], [0, 480]];
@@ -30,6 +30,9 @@ export const FURNITURE: Item[] = [
   // v0.24: the fridge stands against the step of the right wall (it was outside the wall, behind the step, before)
   // 2026-12-17 (design note #20): its glass door faces the hall (it faced the end of shelves C before), back against the right wall
   { id: 'F', kind: 'fridge', x: 474, y: 302, w: 52, d: 56, h: 180, open: ['l'], ar: 'براد', en: 'Fridge' },
+  // 2026-12-19 (Basel, after a picture from the designer): a small narrow display cabinet between shelves B and the back-room door.
+  // An option of the look (six proposals, NOOKS in models.ts): shown only when one is chosen, and shelves B then end before it.
+  { id: 'N', kind: 'shelf', x: 172, y: 444, w: 56, d: 30, h: 220, open: ['f'], ar: 'خزانة العرض جنب الباب', en: 'Display cabinet by the door' },
   { id: 'S', kind: 'seat', x: 376, y: 26, w: 100, d: 40, h: 45, ar: 'مقعد انتظار', en: 'Waiting bench' },
   { id: 'W', kind: 'wc', x: 400, y: 600, w: 60, d: 70, h: 45, ar: 'حمّام', en: 'WC' },
 ];
@@ -78,14 +81,27 @@ const SPOTS: Record<LayoutName, Spot> = {
   },
 };
 let current: LayoutName = 'window';
+/** The injection room (Basel, 2026-12-19: an option like the counter place): none, or one of the three places proposed to him.
+ *  r1 = the right back corner beside the back-room door (takes the corner shelves' place), r2 = the left back corner behind the
+ *  counter (shortens shelves A and B; not possible while the counter stands at the back), r3 = inside the back room, before the WC. */
+export type InjName = 'none' | 'r1' | 'r2' | 'r3';
+const ROOMS: Record<Exclude<InjName, 'none'>, Pick<Item, 'x' | 'y' | 'w' | 'd' | 'h'>> = { r1: { x: 320, y: 362, w: 150, d: 118, h: 210 }, r2: { x: 0, y: 342, w: 150, d: 138, h: 210 }, r3: { x: 304, y: 486, w: 162, d: 104, h: 190 } };
+let room: InjName = 'none';
+/** the injection room the model shows now ('none' also when the chosen place does not fit the counter place) */
+export const injection = (): InjName => room;
 const ALL: Item[] = [...FURNITURE]; // every piece; FURNITURE holds the ones the current layout shows
 // The offers stand and the waiting bench are hidden everywhere (Basel, 2026-12-16), also in the CSS model, which never calls setLayout.
-FURNITURE.splice(0, FURNITURE.length, ...ALL.filter((f) => f.id !== 'G' && f.id !== 'S'));
+FURNITURE.splice(0, FURNITURE.length, ...ALL.filter((f) => f.id !== 'G' && f.id !== 'S' && f.id !== 'N'));
 /** Moves the furniture of the shared layout to where this layout wants it; the scene then rebuilds the furniture. */
-export function setLayout(name: LayoutName) {
+export function setLayout(name: LayoutName, inj: InjName = 'none', nook = false) {
   current = SPOTS[name] ? name : 'back'; const sp = SPOTS[current];
-  FURNITURE.length = 0; FURNITURE.push(...ALL.filter((f) => !sp.hide?.includes(f.id)));
+  room = ROOMS[inj as 'r1'] && !(inj === 'r2' && current === 'back') ? inj : 'none';
+  const gone = [...(sp.hide || []), ...(room === 'r1' ? ['P', 'D'] : []), ...(nook ? (room === 'r2' ? ['B'] : []) : ['N'])]; // beside injection room 2 only the small cabinet is left of the door
+  FURNITURE.length = 0; FURNITURE.push(...ALL.filter((f) => !gone.includes(f.id)));
   for (const id of Object.keys(BASE)) { const it = ALL.find((f) => f.id === id) || ON_COUNTER.find((f) => f.id === id); if (it) Object.assign(it, BASE[id], sp.put[id] || {}); }
+  const A = ALL.find((f) => f.id === 'A')!, B = ALL.find((f) => f.id === 'B')!; Object.assign(B, { x: 48, w: nook ? 122 : 180 });
+  if (room === 'r2') { A.d = Math.min(A.d, 340 - A.y); Object.assign(B, { x: 154, w: 74 }); }
+  if (room !== 'none') FURNITURE.push({ id: 'J', kind: 'room', ...ROOMS[room], ar: 'غرفة الإبر', en: 'Injection room' });
 }
 /** Which way a piece faces ([x, z] of its front) when the current layout turns it; undefined = its usual way. */
 export const layoutFace = (id: string): [number, number] | undefined => (id === 'K' ? SPOTS[current].face : SPOTS[current].faces?.[id]);

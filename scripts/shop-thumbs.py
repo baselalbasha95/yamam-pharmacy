@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thumbnails of every counter and shelf design for the 3D shop's pickers (public/shop3d/<id>.jpg).
+"""Thumbnails of every counter, shelf, sign and small-cabinet design for the 3D shop's pickers (public/shop3d/<id>.jpg).
 Run after `npm run build` with the local server up (/tmp/up.sh or wrangler dev), whenever a design in src/shop3d/models.ts changes:
     BASE=http://127.0.0.1:8787/ python3 scripts/shop-thumbs.py
 Needs opencv-python and Playwright; Chromium draws with software WebGL (SwiftShader)."""
@@ -30,4 +30,7 @@ with sync_playwright() as p:
     signs = re.search(r"export type SignShape = ([^;]+);", open(os.path.join(os.path.dirname(__file__), '..', 'src', 'shop3d', 'signs.ts')).read()).group(1).replace("'", '').replace(' ', '').split('|')
     for sg in signs:
         pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k1', 's1')).replace("layout:'back'", "layout:'window'").replace("light:'day'", "light:'day',sign:'%s',signColor:'accent',signMark:'dove'" % sg)); pg.evaluate(CAM % ('2.65,3.4,4.3', '2.65,3.5,0')); shot('sign-' + sg)
+    # the small display cabinet beside the back-room door (nook-<id>.jpg; 'std' = without it)
+    for nk in ['std', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6']:
+        pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k11', 's11')).replace("layout:'back'", "layout:'window'").replace("wall:'wood'", "wall:'white'").replace("light:'day'", "light:'cove',nook:'%s'" % nk)); pg.evaluate(CAM % ('3.3,1.45,-2.9', '1.9,1.15,-4.8')); shot('nook-' + nk)
     br.close()

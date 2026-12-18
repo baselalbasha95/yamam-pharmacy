@@ -9,7 +9,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type MatKey = 'oak' | 'oakWall' | 'white' | 'matte' | 'dark' | 'green' | 'greenDeep' | 'brass' | 'steel' | 'glass' | 'glassDark' | 'led' | 'ledG'
-  | 'crossLit' | 'screen' | 'plaster' | 'stone' | 'marble' | 'tile' | 'pvc' | 'red' | 'ceramic' | 'asphalt' | 'pave' | 'shutter' | 'facade' | 'window' | 'spot' | 'leaf' | 'glow';
+  | 'crossLit' | 'screen' | 'plaster' | 'stone' | 'marble' | 'tile' | 'pvc' | 'red' | 'ceramic' | 'asphalt' | 'pave' | 'shutter' | 'facade' | 'window' | 'spot' | 'leaf' | 'glow' | 'frost';
 export type Mats = Record<MatKey, THREE.Material>;
 
 const lcg = (seed: number) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
@@ -52,6 +52,7 @@ export function makeMaterials(oakTex: THREE.Texture, green: THREE.Color, low: bo
     brass: S({ color: 0xc9a25a, roughness: 0.28, metalness: 1 }),
     steel: S({ color: 0xb9bcc0, roughness: 0.3, metalness: 1 }),
     // plain transparency, not "transmission": transmission needs an extra full render pass, too heavy for phones
+    frost: S({ color: 0xeef5f3, roughness: 0.6, transparent: true, opacity: 0.6, side: THREE.DoubleSide }), // the frosted glass of the injection room
     glass: S({ color: 0xdff1f2, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 2.2, side: THREE.DoubleSide }),
     glassDark: S({ color: 0x9fc4c6, roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false, envMapIntensity: 2 }),
     led: S({ color: 0xfff1cf, emissive: 0xffe2a6, emissiveIntensity: 2.4 }),
@@ -595,6 +596,100 @@ export function cornerUnit(b: Builder, w: number, h: number, d: number, signKey:
   b.sign(signKey, iw - 0.1, 0.14, ix, top - 0.12, -d / 2 + 0.015, 'plain', 0.55);                                        // the section's name at the top of the back
   b.box(iw, 0.24, 0.002, 'glow', ix, top - 0.24, -d / 2 + 0.014, 0, G); b.box(w + 0.1, 0.002, 0.6, 'glow', 0, 0.003, d / 2 + 0.2, 0, G);
   const px = end * (w / 2 - pw / 2); b.box(pw, h, d + 0.04, 'white', px, 0, 0.02); b.flutes(pw - 0.01, h, px, 0, d / 2 + 0.035, 'white', 0.014); // the fluted pilaster
+}
+// ---------- the small display cabinet between the back-wall shelves and the back-room door ----------
+// Six proposals for the designer (2026-12-19), after a picture Basel sent: a NARROW tall column beside the main shelves, which stay as
+// they are, in the same two tones as the rest: oak and white. About 56 cm wide, 30 deep, as high as the shelves; products are illustrative.
+export type NookStyle = 'std' | 'n1' | 'n2' | 'n3' | 'n4' | 'n5' | 'n6';
+/** One open box: a frame, a lit back in another tone, products on its floor. */
+function nookCell(b: Builder, w: number, d: number, y: number, hh: number, frame: MatKey, lining: MatKey, seed: number, x = 0, products = true) {
+  const t = 0.02, G = { cast: false };
+  b.box(w, t, d, frame, x, y, 0, 0, { horiz: true }); b.box(w, t, d, frame, x, y + hh - t, 0, 0, { horiz: true });
+  for (const q of [-1, 1]) { b.box(t, hh - 2 * t, d, frame, x + q * (w / 2 - t / 2), y + t, 0); if (lining !== frame) b.box(0.004, hh - 2 * t, d - 0.012, lining, x + q * (w / 2 - t - 0.002), y + t, -0.004); }
+  b.box(w - 2 * t, hh - 2 * t, 0.008, lining, x, y + t, -d / 2 + 0.006);
+  b.box(w - 2 * t - 0.02, 0.006, 0.006, 'led', x, y + hh - t - 0.006, d / 2 - 0.03); b.box(w - 2 * t, (hh - 2 * t) * 0.8, 0.002, 'glow', x, y + t + (hh - 2 * t) * 0.2, -d / 2 + 0.012, 0, G);
+  if (products) b.meds(x - w / 2 + t + 0.02, x + w / 2 - t - 0.02, y + t, d / 2 - 0.04, Math.min(0.22, hh - 2 * t - 0.05), 0.1, seed);
+}
+const floorGlow = (b: Builder, w: number, d: number) => b.box(w + 0.1, 0.002, 0.5, 'glow', 0, 0.003, d / 2 + 0.18, 0, { cast: false });
+/** n1 (the picture's idea): white boxes stacked to the top, lined in turn with oak and with white, a closed white box at the foot and an empty one at the head. */
+function nookStack(b: Builder, w: number, h: number, d: number, seed: number) {
+  const n = 6, hh = (h - 0.08) / n; b.box(w - 0.02, 0.08, d - 0.03, 'oak', 0, 0, -0.015, 0, { horiz: true });
+  b.box(w, hh, d, 'white', 0, 0.08, 0); b.box(0.014, 0.12, 0.014, 'steel', w / 2 - 0.07, 0.08 + hh / 2, d / 2 + 0.006);
+  for (let i = 1; i < n; i++) nookCell(b, w, d, 0.08 + i * hh, hh, 'white', i % 2 ? 'oak' : 'white', seed + i * 3, 0, i < n - 1);
+  floorGlow(b, w, d);
+}
+/** n2: an oak frame from floor to top, white shelves and a white lit back inside, a white cupboard below. */
+function nookFrame(b: Builder, w: number, h: number, d: number, seed: number) {
+  const low = 0.72, t = 0.035, rows = 4, rh = (h - low - t - 0.03) / rows, G = { cast: false };
+  for (const q of [-1, 1]) b.box(t, h, d, 'oak', q * (w / 2 - t / 2), 0, 0); b.box(w - 2 * t, t, d, 'oak', 0, h - t, 0, 0, { horiz: true });
+  b.box(w - 2 * t, 0.08, d - 0.04, 'dark', 0, 0, -0.02); b.box(w - 2 * t, low - 0.08, d - 0.01, 'white', 0, 0.08, -0.005); b.box(0.014, 0.14, 0.014, 'steel', w / 2 - t - 0.06, 0.48, d / 2 - 0.003);
+  b.box(w - 2 * t, 0.03, d, 'oak', 0, low, 0, 0, { horiz: true }); b.box(w - 2 * t, h - low - t, 0.008, 'white', 0, low, -d / 2 + 0.006);
+  for (let i = 0; i < rows; i++) { const y = low + 0.03 + i * rh; if (i) { b.box(w - 2 * t, 0.022, d - 0.03, 'white', 0, y - 0.022, -0.01); b.box(w - 2 * t - 0.04, 0.006, 0.006, 'led', 0, y - 0.028, d / 2 - 0.05); }
+    b.box(w - 2 * t, rh * 0.75, 0.002, 'glow', 0, y + 0.02, -d / 2 + 0.012, 0, G); b.meds(-w / 2 + t + 0.02, w / 2 - t - 0.02, y, d / 2 - 0.05, Math.min(0.22, rh - 0.06), 0.1, seed + i * 3); }
+  floorGlow(b, w, d);
+}
+/** n3: a white column with one tall arched niche lined with oak, white shelves in it, a white cupboard under an oak ledge. */
+function nookArch(b: Builder, w: number, h: number, d: number, seed: number) {
+  const low = 0.76, y0 = low + 0.035, hw = w / 2 - 0.06, yt = h - 0.1 - hw, sill = y0 + 0.03, G = { cast: false };
+  b.box(w - 0.02, 0.08, d - 0.03, 'oak', 0, 0, -0.015, 0, { horiz: true }); b.box(w, low - 0.08, d - 0.01, 'white', 0, 0.08, -0.005); b.box(0.014, 0.14, 0.014, 'steel', w / 2 - 0.07, 0.5, d / 2 - 0.003);
+  b.box(w + 0.01, 0.035, d + 0.01, 'oak', 0, low, 0.005, 0, { horiz: true });
+  const s = new THREE.Shape(); s.moveTo(-w / 2, y0); s.lineTo(w / 2, y0); s.lineTo(w / 2, h); s.lineTo(-w / 2, h); s.closePath();
+  const p = new THREE.Path(); p.moveTo(-hw, sill); p.lineTo(hw, sill); p.lineTo(hw, yt); p.absarc(0, yt, hw, 0, Math.PI, false); p.lineTo(-hw, sill); s.holes.push(p);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 20 }); g.translate(0, 0, d / 2 - 0.03); b.add(g, 'white');
+  for (const q of [-1, 1]) b.box(0.025, h - y0, d - 0.03, 'white', q * (w / 2 - 0.0125), y0, -0.015); b.box(w, 0.025, d - 0.03, 'white', 0, h - 0.025, -0.015);
+  b.box(w - 0.05, h - y0, 0.008, 'oak', 0, y0, -d / 2 + 0.006); for (const q of [-1, 1]) b.box(0.004, h - y0 - 0.03, d - 0.05, 'oak', q * (w / 2 - 0.028), y0, -0.02);
+  b.box(w - 0.05, 0.03, d - 0.04, 'white', 0, y0, -0.015); b.box(2 * hw, (yt - sill), 0.002, 'glow', 0, sill + hw * 0.5, -d / 2 + 0.014, 0, G);
+  const rows = 4, rh = (yt + hw * 0.5 - sill) / rows;
+  for (let r = 0; r < rows; r++) { const y = sill + r * rh, mh = Math.min(0.2, rh - 0.06), up = y + mh - yt, half = (up > 0 ? Math.sqrt(Math.max(0.01, hw * hw - up * up)) : hw) - 0.025;
+    if (r) { b.box(w - 0.06, 0.02, d - 0.07, 'white', 0, y - 0.02, -0.02); b.box(2 * hw - 0.05, 0.006, 0.006, 'led', 0, y - 0.026, d / 2 - 0.08); }
+    b.meds(-half, half, y, d / 2 - 0.06, mh, 0.1, seed + r * 3); }
+  floorGlow(b, w, d);
+}
+/** n4: boxes stacked out of line, one a little to the left and the next to the right, oak and white in turn. */
+function nookZigzag(b: Builder, w: number, h: number, d: number, seed: number) {
+  const n = 6, hh = (h - 0.08) / n, bw = w - 0.09; b.box(bw, 0.08, d - 0.04, 'dark', 0, 0, -0.02);
+  for (let i = 0; i < n; i++) { const oak = i % 2 === 0; nookCell(b, bw, d - (oak ? 0 : 0.03), 0.08 + i * hh, hh, oak ? 'oak' : 'white', oak ? 'white' : 'oak', seed + i * 3, (oak ? -1 : 1) * 0.04); }
+  floorGlow(b, w, d);
+}
+/** n5: an oak slat panel on the wall with half-round white shelves, a half-round white cupboard at the foot and a lit half-round head. */
+function nookRound(b: Builder, w: number, h: number, d: number, seed: number) {
+  const r = Math.min(w / 2 - 0.01, d - 0.03), zb = -d / 2 + 0.03, low = 0.72, G = { cast: false };
+  b.box(w, h, 0.02, 'white', 0, 0, -d / 2 + 0.01); b.slats(w - 0.02, h - low, 0, low, -d / 2 + 0.02);
+  const half = (rr: number, hh: number, y: number, mat: MatKey) => { const g = new THREE.CylinderGeometry(rr, rr, hh, 28, 1, false, -Math.PI / 2, Math.PI); g.translate(0, y + hh / 2, zb); b.add(g, mat); };
+  half(r - 0.02, 0.08, 0, 'oak'); half(r, low - 0.08, 0.08, 'white'); half(r + 0.01, 0.03, low, 'oak'); half(r, 0.12, h - 0.12, 'white'); b.cyl(0.03, 0.008, 'spot', 0, h - 0.128, zb + r * 0.5, 12);
+  const rows = 4, rh = (h - 0.12 - low - 0.03) / rows;
+  for (let i = 0; i < rows; i++) { const y = low + 0.03 + i * rh; if (i) { half(r, 0.025, y - 0.025, 'white'); b.box(r, 0.006, 0.006, 'led', 0, y - 0.031, zb + r * 0.7); }
+    b.box(1.6 * r, rh * 0.7, 0.002, 'glow', 0, y + 0.02, zb + 0.026, 0, G); b.meds(-r * 0.62, r * 0.62, y, zb + r * 0.72, Math.min(0.22, rh - 0.06), 0.1, seed + i * 3); }
+  floorGlow(b, w, d);
+}
+/** n6: a white column with four round windows, each a lit oak niche with a ring of light. */
+function nookPorts(b: Builder, w: number, h: number, d: number, seed: number) {
+  const n = 4, r = w / 2 - 0.07, y0 = 0.08, sp = (h - y0 - 0.1) / n, G = { cast: false };
+  b.box(w - 0.02, 0.08, d - 0.03, 'oak', 0, 0, -0.015, 0, { horiz: true });
+  const s = new THREE.Shape(); s.moveTo(-w / 2, y0); s.lineTo(w / 2, y0); s.lineTo(w / 2, h); s.lineTo(-w / 2, h); s.closePath();
+  for (let i = 0; i < n; i++) { const p = new THREE.Path(); p.absarc(0, y0 + 0.05 + sp * (i + 0.5), r, 0, Math.PI * 2, true); s.holes.push(p); }
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 28 }); g.translate(0, 0, d / 2 - 0.03); b.add(g, 'white');
+  for (const q of [-1, 1]) b.box(0.025, h - y0, d - 0.03, 'white', q * (w / 2 - 0.0125), y0, -0.015); b.box(w, 0.025, d - 0.03, 'white', 0, h - 0.025, -0.015);
+  b.box(w - 0.05, h - y0, 0.008, 'oak', 0, y0, -d / 2 + 0.006);
+  for (let i = 0; i < n; i++) { const cy = y0 + 0.05 + sp * (i + 0.5), fy = cy - r * 0.62, hw = Math.sqrt(r * r - (r * 0.62) ** 2);
+    b.box(w - 0.05, 0.02, d - 0.05, 'oak', 0, fy - 0.02, -0.02, 0, { horiz: true }); b.box(1.7 * r, 1.7 * r, 0.002, 'glow', 0, cy - 0.85 * r, -d / 2 + 0.014, 0, G);
+    const ring = new THREE.TorusGeometry(r + 0.012, 0.006, 6, 48); ring.translate(0, cy, d / 2 + 0.002); b.add(ring, 'led', false);
+    b.meds(-hw + 0.03, hw - 0.03, fy, d / 2 - 0.06, Math.min(0.2, r * 1.2), 0.1, seed + i * 3); }
+  floorGlow(b, w, d);
+}
+export const NOOKS: Record<Exclude<NookStyle, 'std'>, (b: Builder, w: number, h: number, d: number, seed: number) => void> = { n1: nookStack, n2: nookFrame, n3: nookArch, n4: nookZigzag, n5: nookRound, n6: nookPorts };
+
+// ---------- the injection room's furniture (the partitions are built in scene.ts) ----------
+/** A patient chair with arm rests (front towards +z). */
+export function injChair(b: Builder) {
+  for (const x of [-0.2, 0.2]) for (const z of [-0.18, 0.18]) b.cyl(0.013, 0.42, 'steel', x, 0, z, 8);
+  b.box(0.46, 0.07, 0.44, 'white', 0, 0.42, 0, 0.02); b.box(0.46, 0.46, 0.06, 'white', 0, 0.49, -0.2, 0.02);
+  for (const x of [-0.235, 0.235]) { b.box(0.03, 0.2, 0.03, 'steel', x, 0.49, 0.12); b.box(0.05, 0.025, 0.36, 'oak', x, 0.69, 0); }
+}
+/** A small supplies cabinet with an oak top, a tray and the red sharps box (front towards +z). */
+export function injCabinet(b: Builder) {
+  b.box(0.4, 0.06, 0.2, 'dark', 0, 0, -0.01); b.box(0.4, 0.78, 0.22, 'white', 0, 0.06, 0); b.box(0.006, 0.7, 0.004, 'matte', 0, 0.1, 0.11); for (const x of [-0.03, 0.03]) b.box(0.012, 0.12, 0.014, 'steel', x, 0.5, 0.115);
+  b.box(0.42, 0.025, 0.24, 'oak', 0, 0.84, 0, 0, { horiz: true }); b.box(0.2, 0.02, 0.13, 'steel', -0.08, 0.865, 0); b.box(0.1, 0.14, 0.1, 'red', 0.13, 0.865, -0.02, 0.012); b.cyl(0.025, 0.1, 'white', -0.12, 0.885, 0.0, 10);
 }
 export function shelf(b: Builder, w: number, h: number, d: number, signKey: string, seed: number, style: ShelfStyle = 's1') { (SHELVES[style] || shelfS1)(b, w, h, d, signKey, seed); }
 /** Low two-sided middle stand s4 (medicines on both long sides). */

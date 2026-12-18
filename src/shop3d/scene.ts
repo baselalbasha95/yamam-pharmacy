@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildAtlas, packOf, pinOf, type ShopItem } from './packs';
-import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, cornerUnit, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
+import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, cornerUnit, NOOKS, injChair, injCabinet, type NookStyle, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
 import { buildSign, signGlow, SIGN_SHAPES, type SignMark, type SignShape } from './signs';
-import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, type Item, type LayoutName } from './layout';
+import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, injection, type Item, type LayoutName, type InjName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
 export interface Picked { kind: 'furn' | 'med'; id: string; /** the pharmacy's item standing there, and its tier (1 = lowest) */ item?: string; tier?: number }
@@ -25,8 +25,8 @@ export interface SceneOpts {
 }
 
 /** What the page lets the user change (the numbers of the counters and shelves are those of the carpenter's pictures). */
-export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string; sign: SignShape; signColor: string; signMark: SignMark }
-export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'window', wood: 'light', wall: 'wood', accent: 'theme', light: 'day', sign: 'flex', signColor: 'accent', signMark: 'bowl' };
+export interface ShopStyle { counter: CounterStyle; shelf: ShelfStyle; layout: LayoutName; wood: string; wall: string; accent: string; light: string; sign: SignShape; signColor: string; signMark: SignMark; /** the display piece left of the back-room door ('std' = like the other shelves) */ nook: NookStyle; /** the injection room's place */ inj: InjName }
+export const DEFAULT_STYLE: ShopStyle = { counter: 'k1', shelf: 's1', layout: 'window', wood: 'light', wall: 'wood', accent: 'theme', light: 'day', sign: 'flex', signColor: 'accent', signMark: 'bowl', nook: 'std', inj: 'none' };
 /** wood tone = [furniture tint, wall tint], multiplied with the oak sample */
 const WOODS: Record<string, [number, number]> = {
   light: [0xffffff, 0xf3e9dc], beige: [0xf3e6d2, 0xf1e6d6], honey: [0xf2c98f, 0xeccf9f], cherry: [0xc98566, 0xd9a388], walnut: [0x9c6c49, 0xb48d69], wenge: [0x5c463c, 0x7a6558], grey: [0xc4c2be, 0xd6d4cf], black: [0x4a4744, 0x6a6764],
@@ -52,7 +52,7 @@ const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6, DOOR_H = Math.min(2.05, MZ
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], D: [-1, 0], F: [-1, 0] /* glass door towards the hall (design note #20) */, S: [0, -1], W: [0, 1] };
+const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], N: [0, 1], D: [-1, 0], F: [-1, 0] /* glass door towards the hall (design note #20) */, S: [0, -1], W: [0, 1] };
 
 // ---------- the building ----------
 /** A wall quad from plan point a to c (cm), facing the side where `inside` is; `off` moves it towards the inside. UVs in wood size. */
@@ -155,12 +155,46 @@ function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
   const f = layoutFace(it.id) || FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
-  if (it.kind === 'shelf') { if (it.cap) cornerUnit(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, it.cap === 'r' ? 1 : -1); else shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf); } // the corner pieces are one corner unit in every look (note #23)
+  if (it.kind === 'room') { b.pop(); b.furn = ''; return; } // the injection room is built apart (buildInjection)
+  if (it.id === 'N') (NOOKS[st.nook as 'n1'] || NOOKS.n1)(b, w, h, d, 78 * 13);
+  else if (it.kind === 'shelf') { if (it.cap) cornerUnit(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, it.cap === 'r' ? 1 : -1); else shelf(b, w, h, d, it.id, it.id.charCodeAt(0) * 13, st.shelf); } // the corner pieces are one corner unit in every look (note #23)
   else if (it.kind === 'counter') { counter(b, w, d, st.counter); if (counterLeg()) counterLegModel(b, w, d, counterLeg() / 100, st.counter, counterLegRight()); }
   else if (it.kind === 'gondola') gondola(b, w, h - 0.06, d, 50);
   else if (it.kind === 'fridge') fridge(b, w, h, d, 90);
   else if (it.kind === 'seat') bench(b, w, d);
   b.pop(); b.furn = '';
+}
+
+// ---------- the injection room (an option: none, or one of three places) ----------
+/** A light partition from plan point a to c (cm); `out` is a plan point on its outer side. White panels to 1.25 m, frosted glass above.
+ *  door = [from, to] in cm along the wall from a: an oak sliding leaf standing half open on the outer face, with the room's name on it. */
+function partition(b: Builder, a: [number, number], c: [number, number], out: [number, number], ph: number, door?: [number, number], signKey?: string) {
+  const ax = a[0] / 100, az = -a[1] / 100, cx = c[0] / 100, cz = -c[1] / 100, len = Math.hypot(cx - ax, cz - az), mx = (ax + cx) / 2, mz = (az + cz) / 2;
+  let nx = -(cz - az) / len, nz = (cx - ax) / len; if ((out[0] / 100 - mx) * nx + (-out[1] / 100 - mz) * nz < 0) { nx = -nx; nz = -nz; }
+  const ry = Math.atan2(nx, nz), la = (ax - mx) * Math.cos(ry) - (az - mz) * Math.sin(ry), dir = la < 0 ? 1 : -1, lx = (s: number) => la + dir * s / 100;
+  const seg = (x0: number, x1: number) => { const w = x1 - x0, x = (x0 + x1) / 2; if (w < 0.02) return; b.box(w, 1.25, 0.06, 'white', x, 0, 0); b.box(w, 0.02, 0.07, 'oak', x, 1.25, 0, 0, { horiz: true }); b.box(w, ph - 1.32, 0.012, 'frost', x, 1.27, 0); b.box(w, 0.05, 0.06, 'white', x, ph - 0.05, 0); };
+  b.push(mx, 0, mz, ry);
+  if (door) {
+    const d0 = Math.min(lx(door[0]), lx(door[1])), d1 = Math.max(lx(door[0]), lx(door[1])), dw = d1 - d0, q = len / 2 - d1 > d0 + len / 2 ? 1 : -1, lc = (d0 + d1) / 2 + q * dw * 0.6, top = Math.min(2.0, ph - 0.06);
+    seg(-len / 2, d0); seg(d1, len / 2); b.box(dw, ph - top, 0.06, 'white', (d0 + d1) / 2, top, 0); for (const x of [d0, d1]) b.box(0.04, ph, 0.07, 'white', x, 0, 0);
+    b.box(dw + 0.06, top - 0.02, 0.035, 'oak', lc, 0.01, 0.055); b.box(0.02, 0.3, 0.02, 'steel', lc - q * (dw / 2 - 0.05), 0.9, 0.083); b.box(dw * 2.2, 0.035, 0.03, 'steel', (d0 + d1) / 2 + q * dw * 0.55, top, 0.06);
+    if (signKey) { b.sign(signKey, Math.min(0.56, dw - 0.06), 0.12, lc, 1.5, 0.0745, 'plain', 0.6); b.cross(0.13, 0.008, 'green', lc, 1.72, 0.073); }
+  } else seg(-len / 2, len / 2);
+  b.pop();
+}
+function buildInjection(b: Builder, kind: InjName) {
+  const put = (x: number, y: number, face: [number, number], fn: (b: Builder) => void) => { b.push(x / 100, 0, -y / 100, Math.atan2(face[0], face[1])); fn(b); b.pop(); };
+  if (kind === 'r1') { // the right back corner, beside the back-room door: 150 × 118 cm, door on its hall side
+    partition(b, [320, 362], [470, 362], [400, 300], 2.1); partition(b, [320, 362], [320, 480], [250, 420], 2.1, [20, 92], 'INJ');
+    put(444, 400, [-1, 0], injChair); put(360, 466, [0, 1], injCabinet);
+  } else if (kind === 'r2') { // the left back corner, behind the counter
+    partition(b, [0, 342], [150, 342], [75, 300], 2.1); partition(b, [150, 342], [150, 480], [220, 410], 2.1, [24, 96], 'INJ');
+    put(30, 400, [1, 0], injChair); put(100, 466, [0, 1], injCabinet);
+  } else if (kind === 'r3') { // inside the back room, before the WC: a partition with the WC door, and the room's name on the back-room door
+    partition(b, [304, 590], [466, 590], [380, 540], MZ - 0.1, [78, 148], 'WC');
+    put(440, 545, [-1, 0], injChair); put(425, 494, [0, -1], injCabinet);
+    b.sign('INJ', 0.5, 0.12, 2.65, 1.5, -4.774, 'plain', 0.6); b.cross(0.13, 0.008, 'green', 2.65, 1.72, -4.776);
+  }
 }
 
 // ---------- the tour ----------
@@ -186,7 +220,7 @@ export class ShopScene {
   private cleanup: (() => void)[] = [];
 
   constructor(o: SceneOpts) {
-    this.o = o; this.items = (o.items || []).slice(0, 600); if (o.style) this.style = { ...DEFAULT_STYLE, ...o.style }; setLayout(this.style.layout);
+    this.o = o; this.items = (o.items || []).slice(0, 600); if (o.style) this.style = { ...DEFAULT_STYLE, ...o.style }; setLayout(this.style.layout, this.style.inj, this.style.nook !== 'std');
     const nav = navigator as Navigator & { deviceMemory?: number };
     const phone = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
     this.low = phone || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4;
@@ -285,7 +319,7 @@ export class ShopScene {
       const a = buildAtlas(items, packs, () => { tex.needsUpdate = true; this.invalidate(); });
       const tex = new THREE.CanvasTexture(a.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; atlas = { tex, cols: a.cols, rows: a.rows };
     }
-    for (const it of FURNITURE) buildFurniture(fb, it, this.style); fb.fillItems(); fb.flush(this.gFurn, this.mats, sh);
+    for (const it of FURNITURE) buildFurniture(fb, it, this.style); if (injection() !== 'none') buildInjection(fb, injection()); fb.fillItems(); fb.flush(this.gFurn, this.mats, sh);
     const med = fb.medMeshes(this.gFurn, this.green, sh, atlas); this.medBoxes = med.boxes; this.medBottles = med.bottles;
     const pmat = new THREE.MeshBasicMaterial({ visible: false }); this.proxies = [];
     for (const it of FURNITURE) { const m = new THREE.Mesh(new THREE.BoxGeometry(it.w / 100, it.h / 100, it.d / 100), pmat); m.position.set((it.x + it.w / 2) / 100, it.h / 200, -(it.y + it.d / 2) / 100); m.userData.id = it.id; this.gFurn.add(m); this.proxies.push(m); }
@@ -313,9 +347,9 @@ export class ShopScene {
     this.signs = this.signs.filter((x) => !x.furn); this.buildFurn(); this.drawSigns(); this.renderer.shadowMap.needsUpdate = true; this.invalidate();
   }
   /** The look chosen in the page: counter and shelf design, wood tone, lighting. */
-  setStyle(st: ShopStyle) {
-    const old = this.style; this.style = { ...st }; if (!this.ready) return;
-    if (old.counter !== st.counter || old.shelf !== st.shelf || old.layout !== st.layout) { if (this.tour?.playing) this.stop(false); setLayout(st.layout); if (this.frontDoor !== doorSide()) { this.setDoor(0); this.buildFrontNow(); this.placeDoor(); } this.rebuildFurn(); this.placePerson(); }
+  setStyle(st0: ShopStyle) {
+    const st = { ...DEFAULT_STYLE, ...st0 }, old = this.style; this.style = st; // a look saved before an option existed has no value for it if (!this.ready) return;
+    if (old.counter !== st.counter || old.shelf !== st.shelf || old.layout !== st.layout || old.nook !== st.nook || old.inj !== st.inj) { if (this.tour?.playing) this.stop(false); setLayout(st.layout, st.inj, st.nook !== 'std'); if (this.frontDoor !== doorSide()) { this.setDoor(0); this.buildFrontNow(); this.placeDoor(); } this.rebuildFurn(); this.placePerson(); }
     if (old.sign !== st.sign || old.signColor !== st.signColor || old.signMark !== st.signMark || (st.signColor === 'accent' && old.accent !== st.accent)) this.drawSign();
     this.applyLook(); this.invalidate();
   }

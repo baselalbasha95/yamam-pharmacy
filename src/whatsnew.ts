@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+    { id: '2026-12-19b', steps: [
+        { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['خزانة صغيرة جنب الباب، وغرفة الإبر', 'A small cabinet by the door, and the injection room'], b: ['بخيارات شكل المحل 3D صار في شريط صور جديد «خزانة صغيرة جنب باب الغرفة الخلفية»: 6 أشكال بخشبي وأبيض، والرفوف اللي عالحيط بتضل متل ما هي. وبالقوائم تحت قائمة «غرفة الإبر»: بلا غرفة، أو واحد من 3 أماكن (الزاوية اليمين ورا، الزاوية اليسار ورا الطاولة، أو جوّا الغرفة الخلفية قبل الحمّام).', 'The 3D shop look has a new picture strip, "Small cabinet by the back-room door": 6 designs in oak and white, the wall shelves stay as they are. And a new list, "Injection room": none, or one of 3 places (right back corner, left back corner behind the counter, or inside the back room before the WC).'] },
+    ] },
   { id: '2026-12-19a', steps: [
     { route: 'shop', t: ['أدويتك عالرفوف بالـ 3D', 'Your medicines on the 3D shelves'], b: ['العلب بالمحل 3D صارت أدوية الصيدلية نفسها، كل دوا بمكان واحد. اكبسي على علبة بيطلع اسمها وسعرها ومخزونها ومكانها.', 'The boxes in the 3D shop are now your own items, each in one place. Tap a box for its name, price, stock and place.'] },
     { route: 'items', sel: '[data-tour="item-3d"]', t: ['وين مكانو؟', 'Where is it?'], b: ['زر «3D» جنب كل دوا (هون وبصفحة البيع) بيفتح المحل وبيقرّب على مكانو. والمكان بيتغيّر من نافذة الدوا › «مكانه بالرفوف».', 'The "3D" button beside each medicine (here and on the Sell page) opens the shop zoomed to its place. Change the place in the item window under "Shelf".'] },

@@ -81,6 +81,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     ...fabs,
   ],
   shop: [
+    s('[data-tour="shop3d-item"]', ['أدوية الصيدلية عالرفوف', 'العلب عالرفوف هي أدويتك نفسها: كل دوا إلو مكان واحد (رفوف أ / ب / ج / الزاوية، والرف من تحت لفوق). اكبسي على علبة بيطلع اسمها وسعرها ومخزونها ومكانها. المكان بيتوزّع لحالو حسب التصنيف، وبتغيّريه من نافذة الدوا › «مكانه بالرفوف».'], ['Your medicines on the shelves', 'The boxes on the shelves are your own items: each has one place (unit and shelf counted from the floor). Tap a box for its name, price, stock and place. Places follow the category; change one in the item window under "Shelf".']),
     s('h1', ['المحل 3D', 'مجسّم للصيدلية بالقياسات الحقيقية من مخطط المحل.'], ['The shop in 3D', 'A model of the pharmacy with its real measurements.']),
     s('[data-tour="shop3d"]', ['المجسّم', 'مجسّم 3D حقيقي: اسحبي لتلفّي المحل. "من فوق" و"من الواجهة" بيغيّروا الزاوية، "الحيطان" بتخفيها لتشوفي جوّا أحسن، و"الأسماء" بتكتب اسم كل قطعة فوقها. اكبسي على أي دوا عالرف لتقرّب الكاميرا عليه، أو على أي قطعة لتشوفي قياسها، وزر "رجوع" بيرجّعك.'], ['The model', 'A real 3D model: drag to turn the shop. Top and Front change the angle, Walls hides them, Names labels every piece. Tap a medicine on a shelf to zoom to it, or a piece for its size; Back returns.']),
     s('[data-tour="shop3d-play"]', ['جولة بالمحل', 'اكبسي زر التشغيل: الكاميرا بتبلّش من الشارع قدّام الواجهة، الباب بيفتح، بتفوت لعندك ورا طاولة البيع، بتلفّ عالرفوف، وبتطلع لفوق لتشوفي المحل كلو. فيكي توقّفيها شوي أو تنهيها، والخط الرفيع تحت بيفرجي وين صارت. إذا سحبتي المجسّم بتوقف وبتكمّلي لحالك.'], ['Tour the shop', 'Press play: the camera starts on the street, the door opens, it walks in to you behind the counter, goes along the shelves and rises to show the whole shop. Pause or stop any time; the thin line shows progress. Dragging the model stops it.']),
@@ -92,6 +93,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     s('[data-tour="shop3d-share"]', ['ابعتيه لغيرك', '"ابعتيه واتساب" بيبعت رابط صفحة عامة فيها المجسّم بس، بتفتح عند أي حدا بلا حساب.'], ['Share it', 'Send on WhatsApp shares a public page with just the model; it opens for anyone, no account.']),
   ],
   items: [
+    s('[data-tour="item-3d"]', ['وين مكانو (3D)', 'زر «3D» جنب كل دوا بيفتح المحل 3D وبيقرّب عالرف اللي عليه الدوا بالزبط. ونفس الزر موجود على بطاقة كل دوا بصفحة البيع.'], ['Where it is (3D)', 'The "3D" button beside each medicine opens the 3D shop and zooms to the shelf it stands on. The same button is on each card on the Sell page.']),
     s('h1', ['الأدوية والمخزون', 'كل الأصناف ودفعاتها وصلاحيتها، والعروض والجرد ودليل الأدوية.'], ['Items & stock', 'All items, batches and expiry, offers, counts and drug reference.']),
     tx('صنف جديد', ['صنف جديد', 'ضيفي دوا: الاسم، والمادة الفعالة، والباركود، والسعر، وحد الطلب، وصورة. "عبّي التفاصيل" بيكتبها الذكاء الاصطناعي.'], ['New item', 'Add a medicine; "Fill details" lets AI complete it.']),
     tx('استيراد من ملف', ['استيراد من ملف', 'ارفعي Excel أو CSV أو PDF أو صورة فيها أصناف، بتشوفي معاينة قبل الحفظ.'], ['Import from file', 'Upload Excel, CSV, PDF or a photo with items; preview before saving.']),

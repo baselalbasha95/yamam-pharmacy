@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-19a', steps: [
+    { route: 'shop', t: ['أدويتك عالرفوف بالـ 3D', 'Your medicines on the 3D shelves'], b: ['العلب بالمحل 3D صارت أدوية الصيدلية نفسها، كل دوا بمكان واحد. اكبسي على علبة بيطلع اسمها وسعرها ومخزونها ومكانها.', 'The boxes in the 3D shop are now your own items, each in one place. Tap a box for its name, price, stock and place.'] },
+    { route: 'items', sel: '[data-tour="item-3d"]', t: ['وين مكانو؟', 'Where is it?'], b: ['زر «3D» جنب كل دوا (هون وبصفحة البيع) بيفتح المحل وبيقرّب على مكانو. والمكان بيتغيّر من نافذة الدوا › «مكانه بالرفوف».', 'The "3D" button beside each medicine (here and on the Sell page) opens the shop zoomed to its place. Change the place in the item window under "Shelf".'] },
+  ] },
   { id: '2026-12-18a', steps: [
     { route: 'reports', sel: '[data-tour="rep-expiry"]', t: ['تقرير الصلاحية: كل دوا بسطر', 'Expiry report: one line per medicine'], b: ['عالتلفون متل صفحة الأدوية: الاسم، وعالطرف القيمة، وتحتها الكمية وتاريخ الانتهاء.', 'On phones, like the items page: the name, with the value, quantity and expiry date at the side.'] },
   ] },

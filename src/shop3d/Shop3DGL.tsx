@@ -2,11 +2,13 @@ import { createPortal } from 'react-dom';
 // The WebGL shop's React shell (v0.24): toolbar, play / pause / stop of the cinematic tour, zoom, back, labels.
 // This file and scene.ts (with three.js) are one lazy chunk: only components/Shop3D.tsx imports it, dynamically.
 import { useEffect, useRef, useState } from 'react';
+import { SHELF_PLACES, type ShopItem } from './packs';
 import { ShopScene, DEFAULT_STYLE, type ShopStyle, type Picked, type ViewName } from './scene';
 import { FURNITURE } from './layout';
 
 export interface GLProps {
   L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; name?: string;
+  items?: ShopItem[]; focus?: string; money?: (v: number) => string; onOpenItem?: (id: string) => void;
   /** WebGL could not start (or the context was lost): the caller shows the CSS model */
   onFail: () => void; onReady?: () => void;
   /** the app passes the site pharmacy's key (so its people need no name to save the look for everybody) */
@@ -39,7 +41,7 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
 const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 7 4.5z', PAUSE = 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z', STOP = 'M6 6h12v12H6z';
 
-export default function Shop3DGL({ L, counts, onPick, showcase, person, name, onFail, onReady, siteKey }: GLProps) {
+export default function Shop3DGL({ L, counts, onPick, showcase, person, name, onFail, onReady, siteKey, items, focus, money, onOpenItem }: GLProps) {
   const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), prog = useRef<HTMLElement>(null), labels = useRef(new Map<string, HTMLElement>());
   const scene = useRef<ShopScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -101,7 +103,7 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
     const green = () => getComputedStyle(h).getPropertyValue('--green');
     try {
       s = scene.current = new ShopScene({
-        host: h, canvas: c, showcase: !!showcase, person, texts, style, green: green(), reduced: reducedMotion(), sway: document.documentElement.dataset.motion === 'on' && !reducedMotion(),
+        host: h, canvas: c, showcase: !!showcase, person, texts, style, items, green: green(), reduced: reducedMotion(), sway: document.documentElement.dataset.motion === 'on' && !reducedMotion(),
         onReady: () => { setReady(true); cb.current.onReady?.(); }, onLost: () => cb.current.onFail(),
         onPick: (p) => { setPicked(p); if (p?.kind === 'furn') cb.current.onPick?.(p.id); },
         onTour: (t) => { setTour(t); if (t.playing) { setFurn(true); setWalls(true); setPicked(null); } }, onStage: setStage, onView: setView,
@@ -117,12 +119,18 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { scene.current?.setTexts(texts); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [textKey]);
+  // the shelves are rebuilt only when something that shows changes (name, form, photo, pinned shelf), not on every sale
+  const itemsKey = (items || []).map((i) => i.id + '|' + i.name + '|' + (i.strength || '') + '|' + (i.shelf || '') + '|' + (i.image ? i.image.length : 0)).join('~');
+  const [noPlace, setNoPlace] = useState(false);
+  useEffect(() => { if (ready) scene.current?.setItems(items || []); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready, itemsKey]);
+  useEffect(() => { if (ready && focus && items?.length) { setNoPlace(!scene.current?.focusItem(focus)); host.current?.scrollIntoView({ block: 'center' }); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready, focus, itemsKey]);
   useEffect(() => { if (person && ready && !showcase) scene.current?.setPerson(person); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [person]);
 
   if (showcase) return <div className="s3-stage show sgl-show" ref={host} aria-hidden="true"><canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} /></div>;
 
   const s = () => scene.current;
   const item = picked && FURNITURE.find((f) => f.id === picked.id);
+  const med = picked?.item ? items?.find((i) => i.id === picked.item) : undefined, place = SHELF_PLACES.find((p) => p[0] === picked?.id);
   return (
     <div className="s3 sgl" data-tour="shop3d">
       <div className="s3-bar">
@@ -180,7 +188,9 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
         <div className="sgl-prog" aria-hidden="true"><i ref={prog} /></div>
       </div>
       <div className="s3-info small">
-        {picked?.kind === 'med' && item ? <><b>{L('دوا على ', 'A medicine on ')}{L(item.ar, item.en)}</b> · <span className="muted">{L('الأدوية هون شكل توضيحي. اكبسي "رجوع" لترجعي.', 'The medicines here are illustrative. Tap Back to return.')}</span></>
+        {med ? <span data-tour="shop3d-item"><b>{med.name}</b>{med.strength ? <> <span className="muted">{med.strength}</span></> : null} · {L('مكانو: ', 'Place: ')}<b>{place ? L(place[1], place[2]) : picked!.id}</b>{picked!.tier ? <>{L('، الرف ', ', shelf ')}<span className="num">{picked!.tier}</span>{L(' من تحت', ' from the floor')}</> : null}{med.price != null && money ? <> · <span className="num">{money(med.price)}</span></> : null}{med.stock != null ? <> · {L('المخزون ', 'Stock ')}<span className="num">{med.stock}</span></> : null}{onOpenItem ? <> <button className="btn sm" onClick={() => onOpenItem(med.id)}>{L('افتحي بطاقة الدوا', 'Open the item')}</button></> : null}</span>
+          : noPlace && focus && !picked ? <span className="muted">{L('هالدوا ما إلو مكان عالرفوف هلق (ما ضل مكان، أو لسا ما انحط).', 'This medicine has no place on the shelves right now.')}</span>
+          : picked?.kind === 'med' && item ? <><b>{L('دوا على ', 'A medicine on ')}{L(item.ar, item.en)}</b> · <span className="muted">{L('الأدوية هون شكل توضيحي. اكبسي "رجوع" لترجعي.', 'The medicines here are illustrative. Tap Back to return.')}</span></>
           : item ? <><b>{L(item.ar, item.en)}</b> · <span className="num">{item.w}×{item.d}×{item.h}</span> {L('سم (عرض × عمق × ارتفاع)', 'cm (w × d × h)')}</>
           : <span className="muted">{L('القياسات من مخطط المحل: الصالة ', 'Measurements from the shop plan: hall ')}<span className="num">530×480</span>{L(' سم. الرفوف والطاولة والسقيفة اقتراح، وبيتغيّروا.', ' cm. Shelves, counter and mezzanine are a suggestion and can change.')}</span>}
       </div>

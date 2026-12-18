@@ -9,6 +9,7 @@ import { useAuth } from '../auth';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
+import { SHELF_PLACES } from '../shop3d/packs';
 import { D, Empty, Field, Icon, Modal, Money, PhotoPick } from '../components/ui';
 import { daysUntil, downloadText, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
 import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
@@ -19,7 +20,7 @@ type Filter = 'all' | 'low' | 'expiring' | 'expired' | 'new' | 'nobarcode';
 
 export default function Inventory() {
   const { L, s } = useSettings();
-  const { param } = useNav();
+  const { param, go } = useNav();
   const [f, setF] = useState<Filter>((['low', 'expiring', 'expired', 'new', 'nobarcode'].includes(param || '') ? param : 'all') as Filter);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Item | 'new' | null>(null);
@@ -40,6 +41,9 @@ export default function Inventory() {
     });
   }, []) || [];
 
+  // opened from the 3D shop ("open the item"): show that item's window once
+  const opened = useRef('');
+  useEffect(() => { if (param?.startsWith('edit:') && opened.current !== param) { const r = rows.find((x) => x.i.id === param.slice(5)); if (r) { opened.current = param; setEdit(r.i); } } }, [param, rows]);
   const list = rows.filter((r) => matches(q, r.i.name, r.i.generic, r.i.barcode, r.i.company, r.i.category)).filter((r) =>
     f === 'low' ? r.stock <= r.i.minStock : f === 'expired' ? r.exp > 0 : f === 'expiring' ? !!r.next && daysUntil(r.next) <= s.expiryWarnDays : f === 'new' ? r.i.createdAt >= Date.now() - 7 * 864e5 : f === 'nobarcode' ? !r.i.barcode : true);
 
@@ -68,7 +72,7 @@ export default function Inventory() {
               <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><span className="num">{r.stock}</span></span></td>
               <td data-l={L('السعر', 'Price')}><Money v={r.i.price} />{r.i.officialPrice != null && r.i.price > r.i.officialPrice && <span className="pill r" title={L('أعلى من السعر الرسمي', 'Above official price')}>{L('فوق الرسمي', 'Above official')}</span>}</td>
               <td data-l={L('أقرب انتهاء', 'Next expiry')}>{r.next ? <span className={'pill ' + (daysUntil(r.next) <= s.expiryWarnDays ? 'a' : '')}><D v={r.next} /></span> : '—'}</td>
-              <td>{r.exp > 0 && <span className="pill r">{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span>}</td>
+              <td>{r.exp > 0 && <span className="pill r">{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span>} <button className="btn sm ghost go3d" data-tour="item-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + r.i.id); }}>3D</button></td>
             </tr>))}</tbody></table>
         {!list.length && <Empty>{L('ما في أصناف هون', 'Nothing here')}</Empty>}
       </div>
@@ -153,7 +157,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
         <Field label={L('الباركود', 'Barcode')}><input className="in" dir="ltr" value={it.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} /></Field>
         <Field label={L('سعر المبيع', 'Sell price')}><input className="in" inputMode="decimal" value={it.price || ''} onChange={(e) => set({ price: Number(e.target.value) })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
         <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><input className="in" inputMode="numeric" value={it.minStock} onChange={(e) => set({ minStock: Number(e.target.value) })} /></Field>
-        <Field label={L('مكانه بالرفوف', 'Shelf')}><input className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })} /></Field>
+        <Field label={L('مكانه بالرفوف', 'Shelf')}><select className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })}><option value="">{L('تلقائي (حسب التصنيف)', 'Automatic (by category)')}</option>{SHELF_PLACES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}{it.shelf && !SHELF_PLACES.some((p) => p[0] === it.shelf) ? <option value={it.shelf}>{it.shelf}</option> : null}</select></Field>
         <label className="check"><input type="checkbox" checked={it.rx} onChange={(e) => set({ rx: e.target.checked })} />{L('يحتاج وصفة', 'Needs prescription')}</label>
       </div>
       <div className="row"><button className="btn sm" onClick={aiFill} disabled={busy || !it.name}><Icon n="spark" />{L('عبّي التفاصيل بالذكاء الاصطناعي', 'Fill details with AI')}</button><button className="btn sm" onClick={aiAlt} disabled={busy || !it.name}><Icon n="spark" />{L('البدائل والجرعة', 'Alternatives & dose')}</button>{busy && <span className="spin" />}</div>

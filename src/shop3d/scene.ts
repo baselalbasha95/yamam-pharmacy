@@ -5,18 +5,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildAtlas, packOf, pinOf, type ShopItem } from './packs';
 import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, cornerUnit, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
 import { buildSign, signGlow, SIGN_SHAPES, type SignMark, type SignShape } from './signs';
 import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, type Item, type LayoutName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
-export interface Picked { kind: 'furn' | 'med'; id: string }
+export interface Picked { kind: 'furn' | 'med'; id: string; /** the pharmacy's item standing there, and its tier (1 = lowest) */ item?: string; tier?: number }
 export interface TourState { playing: boolean; paused: boolean }
 export interface LabelPos { id: string; x: number; y: number; show: boolean }
 export interface SceneOpts {
   host: HTMLElement; canvas: HTMLCanvasElement; showcase: boolean; person?: string;
   /** texts drawn on the signs: name (shop front), A / B / C (shelf headers), poison */
   texts: Record<string, string>; green: string; reduced: boolean; sway: boolean; style?: ShopStyle;
+  /** the pharmacy's medicines to stand on the shelves (in the order to place them); none = illustrative boxes */
+  items?: ShopItem[];
   onPick?: (p: Picked | null) => void; onTour?: (s: TourState) => void; onProgress?: (p: number) => void; onStage?: (i: number) => void;
   onLabels?: (l: LabelPos[]) => void; onView?: (v: ViewName | '') => void; onReady?: () => void; onLost?: () => void;
 }
@@ -183,7 +186,7 @@ export class ShopScene {
   private cleanup: (() => void)[] = [];
 
   constructor(o: SceneOpts) {
-    this.o = o; if (o.style) this.style = { ...DEFAULT_STYLE, ...o.style }; setLayout(this.style.layout);
+    this.o = o; this.items = (o.items || []).slice(0, 600); if (o.style) this.style = { ...DEFAULT_STYLE, ...o.style }; setLayout(this.style.layout);
     const nav = navigator as Navigator & { deviceMemory?: number };
     const phone = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
     this.low = phone || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4;
@@ -275,11 +278,29 @@ export class ShopScene {
   }
   /** Furniture + medicines (one merged mesh per material, four instanced meshes), the invisible pick boxes and the shelf signs. */
   private buildFurn() {
-    const fb = this.fb = new Builder(), sh = this.shadows; for (const it of FURNITURE) buildFurniture(fb, it, this.style); fb.flush(this.gFurn, this.mats, sh);
-    const med = fb.medMeshes(this.gFurn, this.green, sh); this.medBoxes = med.boxes; this.medBottles = med.bottles;
+    const fb = this.fb = new Builder(), sh = this.shadows, items = this.items;
+    let atlas: { tex: THREE.Texture; cols: number; rows: number } | undefined;
+    if (items.length) {
+      const packs = items.map(packOf); fb.catalog = items.map((it, i) => ({ pack: packs[i], pin: pinOf(it.shelf) }));
+      const a = buildAtlas(items, packs, () => { tex.needsUpdate = true; this.invalidate(); });
+      const tex = new THREE.CanvasTexture(a.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; atlas = { tex, cols: a.cols, rows: a.rows };
+    }
+    for (const it of FURNITURE) buildFurniture(fb, it, this.style); fb.fillItems(); fb.flush(this.gFurn, this.mats, sh);
+    const med = fb.medMeshes(this.gFurn, this.green, sh, atlas); this.medBoxes = med.boxes; this.medBottles = med.bottles;
     const pmat = new THREE.MeshBasicMaterial({ visible: false }); this.proxies = [];
     for (const it of FURNITURE) { const m = new THREE.Mesh(new THREE.BoxGeometry(it.w / 100, it.h / 100, it.d / 100), pmat); m.position.set((it.x + it.w / 2) / 100, it.h / 200, -(it.y + it.d / 2) / 100); m.userData.id = it.id; this.gFurn.add(m); this.proxies.push(m); }
     for (const sp of fb.signs) this.addSign(sp, this.gFurn, true);
+  }
+  private items: ShopItem[] = [];
+  /** The pharmacy's medicines changed (or arrived): stand them on the shelves again. */
+  setItems(items: ShopItem[]) { this.items = items.slice(0, 600); if (this.ready) { this.rebuildFurn(); if (this.wantItem) this.focusItem(this.wantItem); } }
+  private wantItem = '';
+  /** Where an item stands: unit and tier, or null when it is not on the shelves (no room, or the model is not built yet). */
+  placeOf(id: string): { furn: string; tier: number } | null { const i = this.items.findIndex((x) => x.id === id), p = i < 0 ? undefined : this.fb?.placed[i]; return p ? { furn: p.furn, tier: p.tier } : null; }
+  /** Fly to an item's place on the shelves (asked from the item list). Remembered until the items are on the shelves. */
+  focusItem(id: string): boolean {
+    this.wantItem = id; if (!this.ready) return false; const i = this.items.findIndex((x) => x.id === id), p = i < 0 ? undefined : this.fb?.placed[i]; if (!p) return false;
+    this.wantItem = ''; this.gFurn.visible = true; this.focusMed({ p: p.p, n: p.n, size: p.size, furn: p.furn, item: i }); return true;
   }
   /** Another counter or shelf design: throw the furniture away and build it again (the pharmacist's panel stays). */
   private rebuildFurn() {
@@ -399,7 +420,7 @@ export class ShopScene {
   private remember() { if (!this.saved) this.saved = { p: this.cam.position.clone(), t: this.look.clone() }; }
   private focusMed(m: MedInfo) {
     this.remember(); this.hl.position.copy(m.p); this.hl.scale.copy(m.size).multiplyScalar(1.12); this.hl.rotation.y = Math.atan2(m.n.x, m.n.z); this.hl.visible = true;
-    this.fly(m.p.clone().addScaledVector(m.n, 0.56).add(V(0, 0.07, 0)), m.p.clone(), 1.0); this.o.onPick?.({ kind: 'med', id: m.furn }); this.o.onView?.('');
+    this.fly(m.p.clone().addScaledVector(m.n, 0.56).add(V(0, 0.07, 0)), m.p.clone(), 1.0); const it = m.item === undefined ? undefined : this.items[m.item]; this.o.onPick?.({ kind: 'med', id: m.furn === 'D' ? 'P' : m.furn, item: it?.id, tier: m.item === undefined ? undefined : this.fb.placed[m.item]?.tier }); this.o.onView?.('');
   }
   private focusFurn(id: string) {
     const it = FURNITURE.find((f) => f.id === id); if (!it) return; this.remember(); this.hl.visible = false;

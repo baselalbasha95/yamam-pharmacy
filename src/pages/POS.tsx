@@ -44,7 +44,7 @@ function useCartInView(on: boolean) {
 
 export default function POS() {
   const { L, s, money } = useSettings();
-  const { param } = useNav();
+  const { param, go } = useNav();
   const [tab, setTab] = useState<'sell' | 'history'>('sell');
   const [q, setQ] = useState('');
   const [draft] = useState(() => (param?.startsWith('rx:') ? null : readDraft()));
@@ -184,6 +184,7 @@ export default function POS() {
               {results.map((i) => { const st = stock.get(i.id) || 0; return (
                 <button key={i.id} className="prod" onClick={(e) => { flyToCart(e.currentTarget); add(i); }}>
                   <ItemPic item={i} size={32} />
+                  <span role="button" tabIndex={0} className="prod-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + i.id); }}>3D</span>
                   <b>{i.name}</b>
                   <span className="small muted">{[i.generic, i.strength].filter(Boolean).join(' · ')}</span>
                   <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{st}</span></span></span>

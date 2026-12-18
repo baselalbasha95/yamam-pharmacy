@@ -4,6 +4,7 @@
 // FRONT towards +z and its back at z = −d/2, then placed with Builder.push().
 import * as THREE from 'three';
 import { HYGIEIA } from './hygieia';
+import type { Pack } from './packs';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -89,7 +90,14 @@ function oakUV(g: THREE.BoxGeometry, w: number, h: number, d: number, horiz: boo
 
 interface Inst { m: THREE.Matrix4; c: number }
 /** Where a medicine stands and which way it faces: the camera zooms to `p` from `p + n`. */
-export interface MedInfo { p: THREE.Vector3; n: THREE.Vector3; size: THREE.Vector3; furn: string }
+export interface MedInfo { p: THREE.Vector3; n: THREE.Vector3; size: THREE.Vector3; furn: string; item?: number /* index into the catalog: this box is that medicine */ }
+/** One medicine of the pharmacy to stand on the shelves: its pack and the unit it is pinned to ('' = anywhere). */
+export interface CatEntry { pack: Pack; pin: string }
+/** Where a medicine ended up: unit, tier (1 = the lowest shelf), and the place of its first box (to fly the camera to). */
+export interface Placed { furn: string; tier: number; y: number; p: THREE.Vector3; n: THREE.Vector3; size: THREE.Vector3 }
+interface Row { m: THREE.Matrix4; furn: string; x0: number; x1: number; y: number; z: number; maxH: number; depth: number; seed: number }
+/** units whose shelves hold the pharmacy's items (the counter's display cases keep illustrative boxes) */
+const ITEM_UNITS = new Set(['A', 'B', 'C', 'P', 'D', 'F']);
 export interface SignSpec { m: THREE.Matrix4; w: number; h: number; key: string; bg: 'green' | 'white' | 'plain'; size: number }
 
 export const MED_COLS = [0xffffff, 0xf2f0ea, 0x0f6b4f, 0xe8573f, 0x3f8fe8, 0xf2b632, 0x8e6fd1, 0x9fd0bd, 0xf6c7d0, 0x234a8c];
@@ -148,15 +156,21 @@ export class Builder {
     this.signs.push({ m: this.m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)), w, h, key, bg, size });
   }
 
+  /** With a catalog, the shelf rows of the item units are only noted here and filled by fillItems() once all furniture is built. */
+  catalog: CatEntry[] | null = null; rows: Row[] = []; faces: { m: THREE.Matrix4; i: number }[] = []; placed: (Placed | undefined)[] = [];
   private inst(list: Inst[], sx: number, sy: number, sz: number, x: number, y: number, z: number, c: number) {
     list.push({ m: this.m.clone().multiply(new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(x, y, z)), c });
   }
-  private info(list: MedInfo[], x: number, y: number, z: number, w: number, h: number, d: number) {
+  private info(list: MedInfo[], x: number, y: number, z: number, w: number, h: number, d: number, item?: number) {
     const p = new THREE.Vector3(x, y, z).applyMatrix4(this.m), n = new THREE.Vector3(0, 0, 1).transformDirection(this.m);
-    list.push({ p, n, size: new THREE.Vector3(w, h, d), furn: this.furn });
+    const o: MedInfo = { p, n, size: new THREE.Vector3(w, h, d), furn: this.furn, item }; list.push(o); return o;
   }
   /** A row of medicine boxes and bottles standing on a shelf: from x0 to x1 at height y, front edge at z (all instanced). */
   meds(x0: number, x1: number, y: number, z: number, maxH = 0.2, depth = 0.1, seed = 1) {
+    if (this.catalog?.length && ITEM_UNITS.has(this.furn)) { this.rows.push({ m: this.m.clone(), furn: this.furn, x0, x1, y, z, maxH, depth, seed }); return; }
+    this.medsRandom(x0, x1, y, z, maxH, depth, seed);
+  }
+  private medsRandom(x0: number, x1: number, y: number, z: number, maxH: number, depth: number, seed: number) {
     const rnd = lcg(seed * 7919 + 17); let x = x0 + 0.01;
     while (x < x1 - 0.07) {
       const k = rnd();
@@ -186,6 +200,56 @@ export class Builder {
     }
   }
 
+  /** Stands the pharmacy's own medicines on the noted shelf rows: every item gets one run of facings in one place.
+   *  Pinned items go to their unit; the others fill the units in catalog order (the caller sorts by category, so a category
+   *  stays together). The shelf length is shared out evenly, so 70 items fill the shop and 300 get one box each. What does
+   *  not fit is left out (placed[i] stays undefined); rows left over keep illustrative boxes. The fridge only takes pinned items. */
+  fillItems() {
+    const cat = this.catalog; if (!cat?.length) return; const keepM = this.m, keepF = this.furn;
+    const units: string[] = []; const len = new Map<string, number>();
+    for (const r of this.rows) { if (!len.has(r.furn)) units.push(r.furn); len.set(r.furn, (len.get(r.furn) || 0) + Math.max(0, r.x1 - r.x0 - 0.02)); }
+    const unit = (u: string) => (u === 'P' && !len.has('P') && len.has('D') ? 'D' : u);
+    const queue = new Map<string, number[]>(units.map((u) => [u, []]));
+    const free: number[] = [];
+    cat.forEach((c, i) => { const u = unit(c.pin); if (u && queue.has(u)) queue.get(u)!.push(i); else free.push(i); });
+    const open = units.filter((u) => u !== 'F'), total = open.reduce((a, u) => a + len.get(u)!, 0);
+    const share = Math.max(0.07, (total / Math.max(1, cat.length - queue.get('F')!?.length || cat.length)) * 0.9);
+    let fi = 0; for (const u of open) { const room = Math.max(0, Math.round(len.get(u)! / share) - queue.get(u)!.length); const q = queue.get(u)!; for (let k = 0; k < room && fi < free.length; k++) q.push(free[fi++]); }
+    for (const u of open) while (fi < free.length && u === open[open.length - 1]) queue.get(u)!.push(free[fi++]); // whatever is left goes to the last unit (it may not fit)
+    this.placed = cat.map(() => undefined);
+    for (const u of units) {
+      const rows = this.rows.filter((r) => r.furn === u), q = queue.get(u)!; let qi = 0;
+      for (const r of rows) {
+        this.m = r.m; this.furn = r.furn; let x = r.x0 + 0.01;
+        if (!q.length || qi >= q.length) { this.medsRandom(r.x0, r.x1, r.y, r.z, r.maxH, r.depth, r.seed); continue; }
+        while (qi < q.length) {
+          const i = q[qi], p = cat[i].pack, w = p.w, h = Math.min(p.h, r.maxH - 0.01), d = Math.min(p.d, r.depth), gap = 0.004;
+          const fits = Math.floor((r.x1 - 0.01 - x + gap) / (w + gap)); if (fits < 1) break;
+          const n = Math.max(1, Math.min(fits, Math.floor((u === 'F' ? 0.3 : share) / (w + gap))));
+          for (let k = 0; k < n; k++) {
+            const cx = x + w / 2; let info: MedInfo;
+            if (p.kind === 'bottle') {
+              const rad = w / 2, cz = r.z - rad - 0.01;
+              this.inst(this.bottles, rad, h, rad, cx, r.y + h / 2, cz, 1000 + p.body); info = this.info(this.bottleInfo, cx, r.y + h / 2, cz, w, h + 0.018, w, i);
+              this.inst(this.caps, rad * 0.62, 0.018, rad * 0.62, cx, r.y + h + 0.009, cz, 1000 + p.accent);
+              this.faces.push({ m: this.m.clone().multiply(new THREE.Matrix4().makeScale(w * 0.8, h * 0.62, 1).setPosition(cx, r.y + h * 0.42, cz + rad + 0.0015)), i });
+            } else {
+              const cz = r.z - d / 2 - 0.008;
+              this.inst(this.boxes, w, h, d, cx, r.y + h / 2, cz, 1000 + p.body); info = this.info(this.boxInfo, cx, r.y + h / 2, cz, w, h, d, i);
+              this.faces.push({ m: this.m.clone().multiply(new THREE.Matrix4().makeScale(w, h, 1).setPosition(cx, r.y + h / 2, r.z - 0.0065)), i });
+            }
+            if (!this.placed[i]) this.placed[i] = { furn: u === 'D' ? 'P' : u, tier: 0, y: r.y, p: info.p, n: info.n, size: info.size };
+            x += w + gap;
+          }
+          x += 0.012; qi++;
+        }
+      }
+    }
+    // tiers: the distinct shelf heights of a unit, counted from the floor
+    for (const u of new Set(this.placed.map((p) => p?.furn))) { if (!u) continue; const ys = [...new Set(this.rows.filter((r) => (r.furn === 'D' ? 'P' : r.furn) === u).map((r) => Math.round(r.y * 100)))].sort((a, b) => a - b); for (const p of this.placed) if (p && p.furn === u) p.tier = ys.indexOf(Math.round(p.y * 100)) + 1; }
+    this.m = keepM; this.furn = keepF;
+  }
+
   /** Merge everything collected so far into one mesh per material. */
   flush(parent: THREE.Object3D, mats: Mats, shadows = true) {
     for (const [key, list] of this.parts) {
@@ -198,11 +262,11 @@ export class Builder {
     this.parts.clear();
   }
   /** The four instanced meshes of the medicines: boxes, label stripes, bottles, caps. */
-  medMeshes(parent: THREE.Object3D, green: THREE.Color, shadows: boolean) {
+  medMeshes(parent: THREE.Object3D, green: THREE.Color, shadows: boolean, atlas?: { tex: THREE.Texture; cols: number; rows: number }) {
     const col = new THREE.Color();
     const make = (list: Inst[], geo: THREE.BufferGeometry, mat: THREE.Material, cast: boolean) => {
       const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); mesh.count = list.length;
-      list.forEach((it, i) => { mesh.setMatrixAt(i, it.m); mesh.setColorAt(i, it.c === 2 ? col.copy(green) : col.setHex(MED_COLS[it.c])); });
+      list.forEach((it, i) => { mesh.setMatrixAt(i, it.m); mesh.setColorAt(i, it.c >= 1000 ? col.setHex(it.c - 1000) : it.c === 2 ? col.copy(green) : col.setHex(MED_COLS[it.c])); });
       mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.castShadow = shadows && cast; mesh.receiveShadow = shadows; mesh.computeBoundingSphere(); parent.add(mesh); return mesh;
     };
@@ -211,6 +275,17 @@ export class Builder {
     const labels = make(this.labels, new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.65, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), false);
     const bottles = make(this.bottles, new THREE.CylinderGeometry(1, 1, 1, 14), new THREE.MeshStandardMaterial({ roughness: 0.25 }), true);
     const caps = make(this.caps, new THREE.CylinderGeometry(1, 1, 1, 10), body, false);
+    // the pack fronts of the pharmacy's items: one instanced plane each, all reading their own cell of the atlas texture
+    if (atlas && this.faces.length) {
+      const geo = new THREE.PlaneGeometry(1, 1), off = new Float32Array(this.faces.length * 2);
+      this.faces.forEach((f, k) => { off[k * 2] = (f.i % atlas.cols) / atlas.cols; off[k * 2 + 1] = 1 - (Math.floor(f.i / atlas.cols) + 1) / atlas.rows; });
+      geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 2));
+      const mat = new THREE.MeshStandardMaterial({ map: atlas.tex, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      mat.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute vec2 aOff;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv = uv * vec2(${(1 / atlas.cols).toFixed(6)}, ${(1 / atlas.rows).toFixed(6)}) + aOff;`); };
+      mat.customProgramCacheKey = () => 'packs' + atlas.cols + 'x' + atlas.rows;
+      const mesh = new THREE.InstancedMesh(geo, mat, this.faces.length); this.faces.forEach((f, k) => mesh.setMatrixAt(k, f.m)); mesh.instanceMatrix.needsUpdate = true;
+      mesh.receiveShadow = shadows; mesh.computeBoundingSphere(); parent.add(mesh);
+    }
     return { boxes, labels, bottles, caps };
   }
 }

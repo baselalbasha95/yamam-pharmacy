@@ -4,8 +4,9 @@
 // software rendering, a lost context, the chunk failing to load offline) the CSS model (Shop3DCss.tsx) shows instead.
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import Shop3DCss from './Shop3DCss';
+import type { ShopItem } from '../shop3d/packs';
 
-export interface Shop3DProps { L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; /** the name on the shop sign */ name?: string; /** the app's site key, so its people can save the look for everybody without a name */ siteKey?: () => Promise<string> }
+export interface Shop3DProps { /** the pharmacy's medicines for the shelves (app only), the one to fly to, a money formatter and what "open the item" does */ items?: ShopItem[]; focus?: string; money?: (v: number) => string; onOpenItem?: (id: string) => void; L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; /** the name on the shop sign */ name?: string; /** the app's site key, so its people can save the look for everybody without a name */ siteKey?: () => Promise<string> }
 const GL = lazy(() => import('../shop3d/Shop3DGL'));
 
 let glOK: boolean | null = null;

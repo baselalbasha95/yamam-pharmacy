@@ -600,7 +600,7 @@ export function cornerUnit(b: Builder, w: number, h: number, d: number, signKey:
 // ---------- the small display cabinet between the back-wall shelves and the back-room door ----------
 // Six proposals for the designer (2026-12-19), after a picture Basel sent: a NARROW tall column beside the main shelves, which stay as
 // they are, in the same two tones as the rest: oak and white. About 56 cm wide, 30 deep, as high as the shelves; products are illustrative.
-export type NookStyle = 'std' | 'n1' | 'n2' | 'n3' | 'n4' | 'n5' | 'n6';
+export type NookStyle = 'std' | 'n7' | 'n1' | 'n2' | 'n3' | 'n4' | 'n5' | 'n6';
 /** One open box: a frame, a lit back in another tone, products on its floor. */
 function nookCell(b: Builder, w: number, d: number, y: number, hh: number, frame: MatKey, lining: MatKey, seed: number, x = 0, products = true) {
   const t = 0.02, G = { cast: false };
@@ -677,7 +677,15 @@ function nookPorts(b: Builder, w: number, h: number, d: number, seed: number) {
     b.meds(-hw + 0.03, hw - 0.03, fy, d / 2 - 0.06, Math.min(0.2, r * 1.2), 0.1, seed + i * 3); }
   floorGlow(b, w, d);
 }
-export const NOOKS: Record<Exclude<NookStyle, 'std'>, (b: Builder, w: number, h: number, d: number, seed: number) => void> = { n1: nookStack, n2: nookFrame, n3: nookArch, n4: nookZigzag, n5: nookRound, n6: nookPorts };
+/** n7: as on the picture Basel sent (2026-12-19): seven white-framed boxes from floor to top; an empty open white box at the foot and a
+ *  taller one at the head, between them oak-lined niches with one white niche in the middle of the run, a light at the top of each. */
+function nookPicture(b: Builder, w: number, h: number, d: number, seed: number) {
+  const lin: MatKey[] = ['white', 'oak', 'white', 'oak', 'oak', 'oak', 'white'], u = (h - 0.06) / 7.3; let y = 0.06;
+  b.box(w - 0.02, 0.06, d - 0.03, 'oak', 0, 0, -0.015, 0, { horiz: true });
+  lin.forEach((l, i) => { const hh = i === 6 ? u * 1.3 : u; nookCell(b, w, d, y, hh, 'white', l, seed + i * 3, 0, i > 0 && i < 6); y += hh; });
+  floorGlow(b, w, d);
+}
+export const NOOKS: Record<Exclude<NookStyle, 'std'>, (b: Builder, w: number, h: number, d: number, seed: number) => void> = { n7: nookPicture, n1: nookStack, n2: nookFrame, n3: nookArch, n4: nookZigzag, n5: nookRound, n6: nookPorts };
 
 // ---------- the injection room's furniture (the partitions are built in scene.ts) ----------
 /** A patient chair with arm rests (front towards +z). */

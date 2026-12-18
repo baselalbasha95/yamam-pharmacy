@@ -31,6 +31,6 @@ with sync_playwright() as p:
     for sg in signs:
         pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k1', 's1')).replace("layout:'back'", "layout:'window'").replace("light:'day'", "light:'day',sign:'%s',signColor:'accent',signMark:'dove'" % sg)); pg.evaluate(CAM % ('2.65,3.4,4.3', '2.65,3.5,0')); shot('sign-' + sg)
     # the small display cabinet beside the back-room door (nook-<id>.jpg; 'std' = without it)
-    for nk in ['std', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6']:
+    for nk in ['std', 'n7', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6']:
         pg.evaluate("window.__shop3d.setStyle(%s)" % (STYLE % ('k11', 's11')).replace("layout:'back'", "layout:'window'").replace("wall:'wood'", "wall:'white'").replace("light:'day'", "light:'cove',nook:'%s'" % nk)); pg.evaluate(CAM % ('3.3,1.45,-2.9', '1.9,1.15,-4.8')); shot('nook-' + nk)
     br.close()

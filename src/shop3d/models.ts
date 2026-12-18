@@ -678,11 +678,11 @@ function nookPorts(b: Builder, w: number, h: number, d: number, seed: number) {
   floorGlow(b, w, d);
 }
 /** n7: as on the picture Basel sent (2026-12-19): seven white-framed boxes from floor to top; an empty open white box at the foot and a
- *  taller one at the head, between them oak-lined niches with one white niche in the middle of the run, a light at the top of each. */
+ *  taller one at the head, between them whole oak boxes and whole white boxes in turn, a light at the top of each. */
 function nookPicture(b: Builder, w: number, h: number, d: number, seed: number) {
-  const lin: MatKey[] = ['white', 'oak', 'white', 'oak', 'oak', 'oak', 'white'], u = (h - 0.06) / 7.3; let y = 0.06;
+  const lin: MatKey[] = ['white', 'oak', 'white', 'oak', 'white', 'oak', 'white'], u = (h - 0.06) / 7.3; let y = 0.06; // Basel: strictly one white box, one oak box
   b.box(w - 0.02, 0.06, d - 0.03, 'oak', 0, 0, -0.015, 0, { horiz: true });
-  lin.forEach((l, i) => { const hh = i === 6 ? u * 1.3 : u; nookCell(b, w, d, y, hh, 'white', l, seed + i * 3, 0, i > 0 && i < 6); y += hh; });
+  lin.forEach((l, i) => { const hh = i === 6 ? u * 1.3 : u; nookCell(b, w, d, y, hh, l, l, seed + i * 3, 0, i > 0 && i < 6); y += hh; });
   floorGlow(b, w, d);
 }
 export const NOOKS: Record<Exclude<NookStyle, 'std'>, (b: Builder, w: number, h: number, d: number, seed: number) => void> = { n7: nookPicture, n1: nookStack, n2: nookFrame, n3: nookArch, n4: nookZigzag, n5: nookRound, n6: nookPorts };

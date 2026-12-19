@@ -2,7 +2,15 @@
 
 المشروع فيه مجلد `android/` جاهز (Capacitor). نسخة الـ APK بتشتغل **بدون https**، والكاميرا والتخزين المحلي بيشتغلوا، وبتتزامن مع سيرفر الصيدلية على `http://192.168.x.x:8090` عادي.
 
-## البناء (مرة وحدة بتجهّز الأدوات)
+## البناء على GitHub (الطريقة المعتمدة، 2026-12-19)
+
+- التطبيق **بيفتح الموقع الحي** (`server.url` بـ `capacitor.config.json`)، فتحديثات الموقع بتوصل لحالها وما بدها APK جديد. APK جديد بس لما يتغيّر شي بمجلد `android/` (أيقونة، صلاحيات، plugin).
+- `.github/workflows/android.yml`: بيشتغل يدوي (Actions › Android APK › Run workflow) أو لما يتغيّر `android/**` أو `capacitor.config.json`. بيبني `assembleRelease` وبينشر الملف بالـ release اسمو `android`: `https://github.com/baselalbasha95/yamam-pharmacy/releases/download/android/yamam-pharmacy.apk`.
+- **التوقيع:** secret اسمو `ANDROID_KEYSTORE` (ملف المفتاح PKCS12 بـ base64). المفتاح **مش بالـ repo**. لازم نفس المفتاح لكل بناء، وإلا التلفون بيرفض التحديث. بلا الـ secret البناء بيوقف برسالة واضحة.
+- الأيقونة: يمامة بيضا وبقلبها إشارة + على أخضر الهوية (`mipmap-*`، مرسومة من نفس `dovePath` تبع الآرمة).
+- بدو Node 24 (Capacitor CLI 9) وJava 21.
+
+## البناء على جهازك (بديل)
 
 1. ثبّت **Android Studio** (فيه Java وAndroid SDK).
 2. من مجلد المشروع:

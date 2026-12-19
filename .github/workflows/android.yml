@@ -1,0 +1,44 @@
+# Builds the Android app (a Capacitor shell that opens the live site, so web updates need no new APK) and publishes it as the
+# release "android": https://github.com/<owner>/<repo>/releases/download/android/yamam-pharmacy.apk
+# Runs by hand (Actions › Android APK › Run workflow) and when the native project changes. Needs the secret ANDROID_KEYSTORE
+# (the signing key, base64): the SAME key must sign every build or phones refuse the update.
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', 'capacitor.config.json', '.github/workflows/android.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Signing key present?
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "$KS" ]; then echo "::error::Add the repository secret ANDROID_KEYSTORE first (Settings > Secrets and variables > Actions)."; exit 1; fi
+          echo "$KS" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/yamam.p12"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/yamam.p12" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build the APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk yamam-pharmacy.apk
+          gh release delete android --yes --cleanup-tag 2>/dev/null || true
+          gh release create android yamam-pharmacy.apk --title "Android app (build ${{ github.run_number }})" --notes "Install yamam-pharmacy.apk on the phone. It opens the live site, so app updates arrive by themselves; a new APK is only needed when this page shows a newer build."

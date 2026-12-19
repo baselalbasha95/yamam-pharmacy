@@ -71,7 +71,7 @@ export async function costRises(): Promise<CostRise[]> {
   return out.filter((x) => x.suggested > x.item.price);
 }
 
-export type Anomaly = { kind: 'cash' | 'discount' | 'returns'; text: [string, string]; at: number; amount?: number };
+export type Anomaly = { kind: 'cash' | 'discount' | 'returns' | 'rxrepeat'; text: [string, string]; at: number; amount?: number };
 export async function anomalies(): Promise<Anomaly[]> {
   const since = Date.now() - 7 * DAY; const out: Anomaly[] = [];
   const users = new Map((await db.users.toArray()).map((u) => [u.id, u.name]));
@@ -88,6 +88,15 @@ export async function anomalies(): Promise<Anomaly[]> {
   const ret = new Map<string, number>();
   for (const s of sales) if (s.returned) ret.set(s.userId || '', (ret.get(s.userId || '') || 0) + 1);
   for (const [u, n] of ret) if (n >= 5) out.push({ kind: 'returns', at: Date.now(), text: [`${n} مرتجعات بأسبوع (${users.get(u) || '—'})`, `${n} returns this week (${users.get(u) || '—'})`] });
+  // idea 11: a prescription (or controlled) medicine sold to the same customer 3 times or more in 30 days
+  const rxIds = new Map((await db.items.filter((i) => i.rx || !!i.controlled).toArray()).map((i) => [i.id, i]));
+  const custs = new Map((await db.customers.toArray()).map((c) => [c.id, c.name]));
+  const rep = new Map<string, { n: number; qty: number; last: number; item: string; cust: string }>();
+  for (const x of await db.sales.where('at').above(Date.now() - 30 * DAY).toArray()) {
+    if (x.returned || !x.customerId) continue;
+    for (const l of x.lines) { if (!rxIds.has(l.itemId)) continue; const k = x.customerId + '|' + l.itemId, o = rep.get(k) || { n: 0, qty: 0, last: 0, item: l.name, cust: custs.get(x.customerId) || '—' }; o.n++; o.qty += l.qty; o.last = Math.max(o.last, x.at); rep.set(k, o); }
+  }
+  for (const o of rep.values()) if (o.n >= 3) out.push({ kind: 'rxrepeat', at: o.last, text: [`${o.item} انباع ${o.n} مرات لـ ${o.cust} بآخر شهر (${o.qty} علبة)`, `${o.item} sold ${o.n} times to ${o.cust} in the last month (${o.qty} boxes)`] });
   return out.sort((a, b) => b.at - a.at);
 }
 

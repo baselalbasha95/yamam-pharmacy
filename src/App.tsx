@@ -1,3 +1,4 @@
+import { DoveMark } from './components/DoveMark';
 import { retryUploads } from './docs';
 import { onUpdate, startAutoUpdate, updateNow, updateReady } from './update';
 import { createContext, useContext, useEffect, useState, useRef } from 'react';
@@ -21,6 +22,7 @@ import Assistant from './pages/Assistant';
 import Settings from './pages/Settings';
 import Cash from './pages/Cash';
 import ShopView from './pages/ShopView';
+import CustomerDisplay from './pages/CustomerDisplay';
 import FeedbackPage, { FeedbackFab, NoteModal } from './pages/Feedback';
 import Guide from './pages/Guide';
 import { startFeedbackSync } from './feedbackRemote';
@@ -29,13 +31,16 @@ import { PAGE_TOURS } from './pageTours';
 import { startOrderSync } from './orders';
 import { startStorePublish } from './storePublish';
 import { autoCloud } from './site';
+import { InstallButton } from './components/InstallButton';
+import { isInstalled } from './install';
+import { APK_URL, inNativeApp } from './components/AppLinks';
 import { unseenNews, NEWS_KEY, LATEST_NEWS, NOTES_TOUR, type NewsStep } from './whatsnew';
 import { AIFab, CallProvider } from './components/AIChat';
 import { usePresenceBeat } from './presence';
 import { revealChange } from './fx';
 
-export type Route = 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
-const ROUTES: Route[] = ['shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
+export type Route = 'display' | 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
+const ROUTES: Route[] = ['display', 'shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
 
 interface Nav { go: (r: Route, param?: string) => void; param?: string; label?: (r: string) => string }
 const NavCtx = createContext<Nav>({ go: () => {} });
@@ -113,7 +118,7 @@ export default function App() {
   const mobile: Route[] = ['home', 'pos', 'items', 'ai'];
   const allowed = items.some((i) => i.r === route);
 
-  const Page = !allowed ? Dashboard : { home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
+  const Page = !allowed ? Dashboard : { display: CustomerDisplay, home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
   const syncDot = { off: '', idle: 'var(--green)', syncing: 'var(--amber)', error: 'var(--red)', offline: 'var(--muted)' }[sync.status];
   const syncText = { off: '', idle: L('متزامن', 'Synced'), syncing: L('عم يزامن…', 'Syncing…'), error: L('خطأ بالمزامنة', 'Sync error'), offline: L('بدون اتصال', 'Offline') }[sync.status];
   const UserBox = () => (
@@ -123,12 +128,13 @@ export default function App() {
     </div>
   );
 
+  if (route === 'display') return <CustomerDisplay />; // idea 13: full screen, no menus
   return (
     <NavCtx.Provider value={{ go, param, label: (r) => items.find((i) => i.r === r)?.label || r }}>
       <CallProvider>
       <div className={'app' + (mini ? ' nav-is-mini' : '')}>
         <nav className={'side' + (mini ? ' mini' : '')} aria-label={L('القائمة', 'Menu')}>
-          <div className="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg><span className="brand-name">{s.pharmacyName}</span></div>
+          <div className="brand"><DoveMark size={40} /><span className="brand-name">{s.pharmacyName}</span></div>
           <button className="nav small nav-mini" data-tour="nav-mini" onClick={toggleMini} title={mini ? L('وسّعي القائمة', 'Expand the menu') : L('صغّري القائمة', 'Collapse the menu')} aria-pressed={mini}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M15 4v16" /></svg>{mini ? L('وسّعي القائمة', 'Expand the menu') : L('صغّري القائمة', 'Collapse the menu')}</button>
           {GROUPS.map((gr) => { const its = menu.filter((i) => i.g === gr.g); return its.length ? <div key={gr.g} className="nav-group" data-tour={'navg-' + gr.g}><span className="nav-head">{gr.label}</span>{its.map((i) => <button key={i.r} data-tour={'nav-' + i.r} className={'nav' + (navOn(i.r) ? ' on' : '')} title={i.label} onClick={() => go(i.r === 'guide' && items.some((x) => x.r === 'feedback') ? 'feedback' : i.r)}><Icon n={i.icon} />{i.label}</button>)}</div> : null; })}
           <button className="nav small" title={L('جولة تعريفية', 'Guided tour')} onClick={() => setTour(true)}><span className="help-btn" style={{ margin: 0 }}>?</span>{L('جولة تعريفية', 'Guided tour')}</button>
@@ -137,7 +143,7 @@ export default function App() {
         <main className="main">
           <header className="topbar">
             <div className="topbar-start">
-              <span className="topbar-brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg></span>
+              <span className="topbar-brand"><DoveMark size={40} /></span>
               <div className="col" style={{ gap: 0 }}><span className="topbar-crumb">{s.pharmacyName}</span><b className="topbar-title">{items.find((i) => i.r === route)?.label}</b></div>
             </div>
             <div className="topbar-end" data-tour="topbar">
@@ -152,6 +158,9 @@ export default function App() {
                   {can('settings') && <><span className="small muted">{L('لون الصيدلية (لكل الأجهزة وصفحة الزبائن)', 'Pharmacy colour (every device and the customer page)')}</span>
                     <div className="top-menu-colors" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>{THEME_COLORS.map(([k, n, c]) => <button key={k} role="radio" aria-checked={s.theme === k} title={L(n[0], n[1])} aria-label={L(n[0], n[1])} className={s.theme === k ? 'on' : ''} style={{ background: c }} onClick={(e) => revealChange(() => { document.documentElement.dataset.theme = k; void save({ theme: k }); }, e.clientX, e.clientY)} />)}</div></>}
                 </div>
+                {!inNativeApp() && (/Android/i.test(navigator.userAgent) || !isInstalled()) && <div className="top-menu-install" data-tour="topbar-install" onClick={(e) => e.stopPropagation()}>
+                  {/Android/i.test(navigator.userAgent) ? <a className="btn pri" href={APK_URL}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>{L('نزّلي تطبيق الأندرويد', 'Download the Android app')}</a> : <InstallButton />}
+                </div>}
                 {sync.status !== 'off' && <button role="menuitem" onClick={() => syncNow()}><span className="top-menu-dot" style={{ background: syncDot }} />{syncText}{L(' · زامني هلق', ' · sync now')}</button>}
                 <button role="menuitem" onClick={lock}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>{L('قفل', 'Lock')}</button>
               </div></>}

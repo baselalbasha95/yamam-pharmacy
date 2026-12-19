@@ -254,6 +254,14 @@ export function CountTab() {
     const it = items.find((i) => i.barcode === code) || items.find((i) => norm(i.name).includes(norm(code)));
     if (it) { setCur(it.id); setQty(''); setTimeout(() => qtyRef.current?.focus(), 50); }
   }
+  // idea 4: quick count by camera, one box per scan (the camera stays open; each scan adds 1 to that medicine)
+  const [boxScan, setBoxScan] = useState(false); const [tally, setTally] = useState<{ name: string; n: number } | null>(null); const [miss, setMiss] = useState('');
+  async function oneBox(code: string) {
+    const it = items.find((i) => i.barcode === code); if (!it) { setMiss(code); return; }
+    const c = await db.counts.where('status').equals('open').first(); if (!c) return;
+    let n = 0; await db.counts.update(c.id, { lines: c.lines.map((l) => (l.itemId === it.id ? { ...l, counted: (n = Math.max(0, l.counted) + 1) } : l)) });
+    setTally({ name: it.name, n }); setMiss('');
+  }
   async function saveQty() {
     if (!open || !cur || qty === '') return;
     await db.counts.update(open.id, { lines: open.lines.map((l) => (l.itemId === cur ? { ...l, counted: Number(qty) } : l)) });
@@ -280,6 +288,7 @@ export function CountTab() {
         <input className="in" placeholder={L('امسح الباركود أو اكتب الاسم واكبس Enter', 'Scan barcode or type name, then Enter')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && choose(q)} autoFocus={!isTouch} aria-label={L('بحث', 'Search')} />
         <button className="btn" onClick={() => setScan(true)} aria-label={L('كاميرا', 'Camera')}><Icon n="barcode" /></button>
       </div>
+      <button className="btn" data-tour="count-boxscan" style={{ alignSelf: 'flex-start' }} onClick={() => { setTally(null); setMiss(''); setBoxScan(true); }}><Icon n="barcode" />{L('عدّ بالكاميرا: كل مسحة = علبة', 'Count by camera: one scan = one box')}</button>
       {curLine && <div className="alert g row" style={{ alignItems: 'flex-end' }}>
         <b style={{ flex: 1 }}>{curLine.name}</b>
         <Field label={L('الموجود فعلاً', 'Actually there')}><input ref={qtyRef} className="in" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveQty()} style={{ width: 120 }} /></Field>
@@ -293,6 +302,13 @@ export function CountTab() {
         <button className="btn ghost danger" onClick={async () => { if (confirm(L('إلغاء الجرد؟', 'Cancel this count?'))) await db.counts.delete(open.id); }}>{L('إلغاء الجرد', 'Cancel count')}</button>
       </div>
       {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(c) => { setScan(false); choose(c); }} />}
+      {boxScan && <BarcodeScanner continuous onClose={() => setBoxScan(false)} onCode={(c) => void oneBox(c)}>
+        <div className="col" style={{ gap: 6, alignItems: 'center' }} data-tour="count-tally">
+          {tally ? <><b style={{ fontSize: 18 }}>{tally.name}</b><span>{L('انعدّ: ', 'Counted: ')}<b className="num" style={{ fontSize: 28 }}>{tally.n}</b></span></> : <span className="muted">{L('مرّري العلب قدّام الكاميرا وحدة وحدة.', 'Pass the boxes in front of the camera one by one.')}</span>}
+          {miss && <span className="pill r">{L('باركود مش معروف: ', 'Unknown barcode: ')}<span className="num">{miss}</span></span>}
+          <button className="btn pri" onClick={() => setBoxScan(false)}>{L('خلصت', 'Done')}</button>
+        </div>
+      </BarcodeScanner>}
     </div>
   );
 }

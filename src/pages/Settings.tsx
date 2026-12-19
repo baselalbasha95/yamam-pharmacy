@@ -10,12 +10,14 @@ import { Modal , payLabel } from '../components/ui';
 import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
 import { InstallButton } from '../components/InstallButton';
+import { APK_URL, STORE_APK_URL, inNativeApp } from '../components/AppLinks';
+import { btAvailable, choosePrinter, forgetPrinter, savedPrinter } from '../btPrint';
 import { isInstalled } from '../install';
 import { buildStoreCard, publishStore, storeUrl, type PublishState } from '../storePublish';
 import { ensureOrderKey } from '../orders';
 import { useSettings, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
 import { LANG_CHOICES } from '../i18n';
-import { Field, Icon } from '../components/ui';
+import { Field, Icon, Money } from '../components/ui';
 import { Help } from '../components/Help';
 import { downloadText, today, isTouch, imageToDataURL } from '../util';
 import { aiChat } from '../ai';
@@ -114,6 +116,10 @@ export default function Settings() {
           <Field label={L('ملاحظة عن الدوام', 'Hours note')}><input className="in" placeholder={L('مثلاً: مناوبة ليلية كل خميس', 'e.g. night duty every Thursday')} value={d.store.hoursNote} onChange={(e) => set({ store: { ...d.store, hoursNote: e.target.value } })} /></Field>
           <Field label={L('رقم واتساب (إذا غير التلفون)', 'WhatsApp number (if not the phone)')}><input className="in" dir="ltr" inputMode="tel" value={d.store.whatsapp} onChange={(e) => set({ store: { ...d.store, whatsapp: e.target.value } })} /></Field>
           <Field label={L('رابط الموقع على الخريطة', 'Map link')} wide><input className="in" dir="ltr" placeholder="https://maps.app.goo.gl/…" value={d.store.mapUrl} onChange={(e) => set({ store: { ...d.store, mapUrl: e.target.value } })} /><span className="small muted">{L('من خرائط Google: شارك › انسخ الرابط. الخريطة بصفحة الزبائن بتطلع عند هالنقطة بالزبط. إذا فاضي، منفتّش عالعنوان.', 'From Google Maps: Share › Copy link. The map on the customer page shows exactly this point. If empty, the address is searched.')}</span></Field>
+          <Field label={L('توصيل للبيت', 'Home delivery')} wide><div className="row" style={{ gap: 16 }} data-tour="settings-delivery">
+            <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={!!d.store.deliveryOn} onChange={(e) => set({ store: { ...d.store, deliveryOn: e.target.checked } })} />{L('الزبون بيقدر يطلب توصيل من صفحة الزبائن', 'Customers can ask for delivery on the customer page')}</label>
+            {d.store.deliveryOn && <label className="row" style={{ gap: 6 }}>{L('أجرة التوصيل', 'Delivery fee')}<input className="in" inputMode="decimal" style={{ width: 120 }} value={d.store.deliveryFee ?? ''} placeholder="0" onChange={(e) => set({ store: { ...d.store, deliveryFee: Number(e.target.value) || 0 } })} /><span className="small muted">{L('0 = ببلاش', '0 = free')}</span></label>}
+          </div></Field>
           <Field label={L('الخدمات (كل خدمة بسطر)', 'Services (one per line)')} wide><textarea className="in" rows={4} value={d.store.services} onChange={(e) => set({ store: { ...d.store, services: e.target.value } })} /></Field>
           <Field label={L('الأدوية بالصفحة', 'Medicines on the page')} wide><div className="row" style={{ gap: 16 }}>
             <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={d.store.showProducts !== false} onChange={(e) => set({ store: { ...d.store, showProducts: e.target.checked } })} />{L('اعرض الأدوية (بحث وسلة وطلب على واتساب)', 'Show medicines (search, basket, WhatsApp order)')}</label>
@@ -250,6 +256,10 @@ export default function Settings() {
       <NotifySection />
       <section className="card col"><h2>{L('تثبيت التطبيق', 'Install the app')}<Help id="settings.install" /></h2>
         {isInstalled() ? <div className="alert g small">{L('التطبيق مثبّت على هالجهاز.', 'The app is installed on this device.')}</div> : <InstallButton />}
+        {btAvailable() && <BtPrinter />}
+        {!inNativeApp() && <div className="col small" style={{ gap: 6 }} data-tour="settings-apk"><b>{L('تطبيقات الأندرويد', 'Android apps')}</b>
+          <span className="row" style={{ gap: 8 }}><a className="btn sm" href={APK_URL}><Icon n="download" />{L('تطبيق الصيدلية (للموظفين)', 'Pharmacy app (staff)')}</a><a className="btn sm" href={STORE_APK_URL}><Icon n="download" />{L('تطبيق الزبائن', 'Customers app')}</a></span>
+          <span className="muted">{L('التطبيقين بيفتحوا الموقع نفسو، فالتحديثات بتوصل لحالها. بعد التنزيل افتحي الملف واسمحي بالتثبيت.', 'Both apps open the site itself, so updates arrive by themselves. After downloading, open the file and allow installing.')}</span></div>}
       </section>
     </>
   );
@@ -280,11 +290,15 @@ function Users() {
   const { user: me } = useAuth();
   const users = useLiveQuery(() => db.users.orderBy('name').toArray(), []) || [];
   const [edit, setEdit] = useState<User | 'new' | null>(null);
+  // invoices and sales per employee, this month (idea 9): returned invoices do not count
+  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const stats = useLiveQuery(async () => { const m = new Map<string, { n: number; total: number }>(); await db.sales.where('at').aboveOrEqual(month.getTime()).each((x) => { if (x.returned || !x.userId) return; const r = m.get(x.userId) || { n: 0, total: 0 }; r.n++; r.total += x.total; m.set(x.userId, r); }); return m; }, [month.getTime()]);
   return (
     <section className="card col" data-tour="settings-users">
       <div className="spread"><h2>{L('الموظفين والصلاحيات', 'Staff & permissions')}<Help id="settings.users" /></h2><button className="btn sm" onClick={() => setEdit('new')}><Icon n="plus" />{L('موظف', 'Staff')}</button></div>
+      <span className="small muted">{L('جنب كل موظف: عدد فواتيرو ومجموع مبيعو من أول هالشهر (بلا المرتجع).', 'Beside each employee: invoices and sales since the start of this month (returns not counted).')}</span>
       <table className="tbl"><tbody>{users.map((u) => (
-        <tr key={u.id} className="click" onClick={() => setEdit(u)}><td><b>{u.name}</b>{u.id === me.id && <span className="small muted"> ({L('أنت', 'you')})</span>}</td><td>{roleLabel(u.role, L)}</td><td>{!u.active && <span className="pill r">{L('موقوف', 'Disabled')}</span>}</td></tr>))}</tbody></table>
+        <tr key={u.id} className="click" onClick={() => setEdit(u)}><td><b>{u.name}</b>{u.id === me.id && <span className="small muted"> ({L('أنت', 'you')})</span>}</td><td>{roleLabel(u.role, L)}</td><td data-tour="staff-stats" className="small">{stats?.get(u.id) ? <><span className="num">{stats.get(u.id)!.n}</span> {L('فاتورة', 'invoices')} · <Money v={stats.get(u.id)!.total} /></> : <span className="muted">{L('ما باع هالشهر', 'No sales this month')}</span>}</td><td>{!u.active && <span className="pill r">{L('موقوف', 'Disabled')}</span>}</td></tr>))}</tbody></table>
       <div className="small muted" style={{ lineHeight: 1.8 }}>
         <div><b>{L('المالك', 'Owner')}:</b> {L('كل شي.', 'Everything.')}</div>
         <div><b>{L('أدمن', 'Admin')}:</b> {L('كل شي متل المالك، وكمان إعدادات الذكاء الاصطناعي والمزامنة والسيرفر (للمطوّر).', 'Everything like the owner, plus AI, sync and server settings (for the developer).')}</div>
@@ -411,5 +425,23 @@ function DocsSection() {
       </div>) : <div className="small muted">{L('لسا ما في ملفات. كل فاتورة مستودع أو ملف أدوية أو نشرة أسعار بترفعيها بتنحفظ هون لحالها.', 'No files yet. Every supplier invoice, item file or price list you upload is kept here.')}</div>}
       {docs.length > n && <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setN(n + 20)}>{L('أكتر', 'More')}</button>}
     </section>
+  );
+}
+
+/** The Bluetooth receipt printer of this device (idea 2; only inside the Android app). */
+function BtPrinter() {
+  const { L } = useSettings();
+  const [p, setP] = useState(savedPrinter()); const [w, setW] = useState<384 | 576>(p?.width || 384); const [err, setErr] = useState('');
+  return (
+    <div className="col small" style={{ gap: 6 }} data-tour="settings-btprinter"><b>{L('طابعة البلوتوث', 'Bluetooth printer')}</b>
+      <span>{p ? <>{L('الطابعة: ', 'Printer: ')}<b>{p.name}</b></> : L('ما في طابعة مختارة على هالجهاز.', 'No printer chosen on this device.')}</span>
+      <div className="row" style={{ gap: 8 }}>
+        <select className="in" style={{ width: 'auto' }} value={w} onChange={(e) => setW(Number(e.target.value) as 384 | 576)}><option value={384}>{L('ورق 58 مم', '58 mm paper')}</option><option value={576}>{L('ورق 80 مم', '80 mm paper')}</option></select>
+        <button className="btn sm" onClick={async () => { setErr(''); try { setP(await choosePrinter(w)); } catch (e) { setErr((e as Error).message); } }}>{p ? L('غيّري الطابعة', 'Change printer') : L('اختاري الطابعة', 'Choose printer')}</button>
+        {p && <button className="btn sm ghost" onClick={() => { forgetPrinter(); setP(null); }}>{L('انسي الطابعة', 'Forget printer')}</button>}
+      </div>
+      {err && <span className="pill r">{err}</span>}
+      <span className="muted">{L('شغّلي الطابعة وقرّبيها. بعدها بالفاتورة بيطلع زر «بلوتوث». بتشتغل مع طابعات BLE (أغلب الطابعات الصغيرة الحديثة).', 'Turn the printer on and bring it near. Then the invoice shows a "Bluetooth" button. Works with BLE printers (most recent small printers).')}</span>
+    </div>
   );
 }

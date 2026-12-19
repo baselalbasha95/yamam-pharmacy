@@ -11,7 +11,7 @@ import type { AppSettings } from './settings';
 let getSettings: (() => AppSettings) | null = null;
 const aiReady = (s?: AppSettings | null) => !!s && s.ai.provider !== 'none' && (s.ai.provider === 'ollama' || !!s.ai.apiKey);
 type ItemLite = { id: string; name: string; generic?: string; strength?: string };
-const matchItem = (items: ItemLite[], name: string, generic?: string) => {
+export const matchItem = (items: ItemLite[], name: string, generic?: string) => {
   const n = norm(name); if (!n) return undefined;
   return items.find((i) => norm(i.name) === n) || items.find((i) => norm(i.name + ' ' + (i.strength || '')) === n)
     || items.find((i) => norm(i.name).length > 2 && (n.includes(norm(i.name)) || norm(i.name).includes(n))) || (generic ? items.find((i) => i.generic && norm(i.generic) === norm(generic)) : undefined);
@@ -74,6 +74,7 @@ export async function syncOrders(): Promise<number> {
         id, at: o.at || Date.parse(it.at), patient: o.name, phone: o.phone, source: 'online', image, status: 'open', webKey: o.rk,
         notes: o.note || undefined, lines: o.lines.map((l) => ({ name: l.name, qty: l.qty, itemId: l.id && items0.some((x) => x.id === l.id) ? l.id : matchItem(items0, l.name)?.id })),
       };
+      if (o.delivery?.address) { const st = ((await db.shared.get('app'))?.value || {}) as { store?: { deliveryFee?: number } }; p.delivery = { address: String(o.delivery.address).slice(0, 300), time: o.delivery.time ? String(o.delivery.time).slice(0, 80) : undefined, fee: st.store?.deliveryFee || 0 }; }
       await db.prescriptions.put({ ...p, webState: 'received' }); added++;
       if (p.image && !p.lines.length) void autoRead(p, items0).then((x) => x && db.prescriptions.update(p.id, x));
     }

@@ -9,7 +9,6 @@ import type { ReactNode } from 'react';
 import { addDays, daysUntil, fmtDate, startOfDay, today } from '../util';
 import { useAuth } from '../auth';
 import { dueRefills } from './Refills';
-import { InstallButton } from '../components/InstallButton';
 import { AutoToday } from '../components/AutoToday';
 import { dailyBriefing } from '../auto';
 import { ONLINE_MS, myPresenceId, useOnline } from '../presence';
@@ -149,7 +148,6 @@ export default function Dashboard() {
       <div className="head dash-head"><div><h1>{hello}{user?.name ? L('، ', ', ') + user.name : ''}<Help id="home" /></h1><div className="muted"><span className="dash-dot" />{s.pharmacyName} · <span className="num">{day || today()}</span></div></div>
         <div className="row"><button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>{can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}</div>
       </div>
-      <InstallButton banner />
       {data.sample && <div className="alert g small">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
       <div className="dash">
         <div className="dash-col">

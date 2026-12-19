@@ -13,6 +13,7 @@ const topbar: S[] = [
   s('[data-tour="topbar"]', ['الشريط العلوي', 'فوق بيضل بس الضروري: زر "بيع" السريع، ودائرة فيها أول حرف من اسمك (النقطة الصغيرة عليها هي المزامنة: أخضر = متزامن). إذا في مشكلة بالمزامنة أو ما في نت بيطلع جنبها تنبيه.'], ['Top bar', 'Only the essentials stay on top: quick Sell and a circle with your initial (its small dot is sync: green = synced). A notice appears beside it when sync has a problem or you are offline.']),
   s('[data-tour="topbar-menu"]', ['قائمتك', 'اكبسي عالدائرة بتفتح قائمة صغيرة: جولة على هالصفحة (متل هلق)، فاتح / غامق وألوان الصيدلية، زامني هلق، وقفل.'], ['Your menu', 'Tap the circle for a small menu: tour of this page, light / dark and the pharmacy colours, sync now, and lock.']),
   s('[data-tour="topbar-look"]', ['الشكل والألوان', 'فاتح أو غامق لهالجهاز (الكتابة بتفتح لحالها عالغامق). وللمالك: دوائر ألوان الصيدلية، وكبسة عاللون بتغيّرو لكل الأجهزة ولصفحة الزبائن فوراً.'], ['Look and colours', 'Light or dark for this device (text turns light on dark by itself). For the owner: the pharmacy colours; tapping one changes it for every device and the customer page at once.']),
+  s('[data-tour="topbar-install"]', ['ثبّتي التطبيق', 'بقائمتك (دائرة الاسم) تحت الألوان: عالأندرويد بينزّل تطبيق الصيدلية، وعلى غيرو بيثبّت التطبيق عالشاشة الرئيسية.'], ['Install the app', 'In your menu under the colours: on Android it downloads the pharmacy app, elsewhere it installs to the home screen.']),
 ];
 const fabs: S[] = [
   s('.ai-fab', ['المساعد الذكي', 'الزر الملوّن العايم: مكالمة صوتية، أو اكتبي للمساعد بدون ما تتركي الصفحة.'], ['AI assistant', 'The floating button: voice call, or write to the assistant without leaving the page.']),
@@ -68,6 +69,8 @@ export const PAGE_TOURS: Record<string, S[]> = {
     { sel: '[data-tour="pos-day"]', t: ['اليوم', 'Day'], b: ['غيّري التاريخ لتشوفي فواتير يوم تاني. جنبو عدد فواتير اليوم ومجموع مبيعو، وبكل فاتورة كل صنف انباع مع الكمية والسعر.', 'Change the date to see another day. Next to it: the day\'s invoice count and total; each invoice lists every item with quantity and price.'] },
     s('table', ['جدول الفواتير', 'رقم الفاتورة (فيه رمز الجهاز)، والوقت، والأصناف، والمجموع، وطريقة الدفع.'], ['Invoice table', 'Number (with device code), time, items, total, payment.']),
     { sel: '.tabs button', text: 'فاتورة جديدة', click: 'فاتورة جديدة', t: ['رجعنا للبيع', 'Back to selling'], b: ['خلصنا جولة صفحة البيع.', 'That is the sales page.'] },
+    s('[data-tour="pos-item-info"]', ['تفاصيل الدوا', 'الـ «i» الصغيرة على بطاقة الدوا بتفتح تفاصيلو: المادة الفعالة، الشكل، التركيز، السعر، المخزون، وإذا بوصفة أو مخدّر، والباركود مرسوم (ممكن تمسحيه من الشاشة).'], ['Medicine details', 'The small "i" on a card opens its details: ingredient, form, strength, price, stock, Rx/controlled, and the barcode drawn (scannable from the screen).']),
+    s('[data-tour="pos-display"]', ['شاشة الزبون', 'تابلت أو تلفون تاني عالطاولة وجهو للزبون: بيفرجيه الأصناف والمجموع وكود المحفظة وانتي عم تبيعي. افتحيه على الجهاز التاني من نفس الزر.'], ['Customer display', 'A second tablet facing the customer shows the items, total and wallet QR while you sell.']),
   ],
   cash: [
     s('[data-tour="day-summary"]', ['ملخص اليوم', 'بيطلع لحالو بعد إغلاق الصندوق، وبتبعتيه واتساب بكبسة.'], ['Day summary', 'Appears after closing the drawer; send it on WhatsApp.']),
@@ -91,6 +94,8 @@ export const PAGE_TOURS: Record<string, S[]> = {
     s('[data-tour="shop3d-zoom"]', ['تكبير وتصغير', '+ و − للتكبير والتصغير، والزر اللي بالنص بيرجّعك لمنظر المحل كلو. وكمان بعجلة الماوس أو بإصبعين عالتلفون.'], ['Zoom', '+ and − zoom in and out, the middle button returns to the whole shop. Also the mouse wheel or two fingers.']),
     s('[data-tour="shop3d-note"]', ['ملاحظة أو تعديل', 'بدك تغيّري شي بالتصميم؟ اكتبيه هون (أو احكيه بالمايك) وارفقي صور أو فيديو (أكتر من واحد). المنظر اللي عم تشوفيه والشكل اللي مختارتيه بينبعتوا مع الملاحظة. بتنقرا أربع مرات باليوم، وحالتها والرد بيطلعوا بنفس النافذة. نفس الزر موجود بالصفحة العامة. وإذا في سؤال عن ملاحظة بعتّيها، بيطلع شريط فوق «في سؤال ناطر جوابك» أول ما تفتحي الصفحة (وبالتطبيق كمان).'], ['Note or change', 'Want something changed in the design? Write it here (or say it with the microphone) and attach pictures or videos (several). The current view and the look you chose go along. Notes are read four times a day; state and reply show in the same window. The same button is on the public page.']),
     s('[data-tour="shop3d-share"]', ['ابعتيه لغيرك', '"ابعتيه واتساب" بيبعت رابط صفحة عامة فيها المجسّم بس، بتفتح عند أي حدا بلا حساب.'], ['Share it', 'Send on WhatsApp shares a public page with just the model; it opens for anyone, no account.']),
+    s('[data-tour="shop3d-shelfcam"]', ['صوّري رف', 'اختاري الرف (أ، ب، ج…) وصوّريه: الذكاء الاصطناعي بيقرا أسماء العلب، بتأكّدي، وبينحفظ مكان كل دوا. بعدها بيطلع عالرف الصحيح بالمحل 3D.'], ['Photograph a shelf', 'Pick the shelf and take a photo: AI reads the boxes, you confirm, and each medicine gets its place.']),
+    s('[data-tour="shop-apk"]', ['تطبيق الأندرويد', 'تنزيل تطبيق الصيدلية للتلفون أو التابلت (أندرويد). بيفتح نفس الموقع فالتحديثات بتوصل لحالها.'], ['Android app', 'Download the pharmacy app for Android. It opens this same site, so updates arrive by themselves.']),
   ],
   items: [
     s('[data-tour="item-3d"]', ['وين مكانو (3D)', 'زر «3D» جنب كل دوا بيفتح المحل 3D وبيقرّب عالرف اللي عليه الدوا بالزبط. ونفس الزر موجود على بطاقة كل دوا بصفحة البيع.'], ['Where it is (3D)', 'The "3D" button beside each medicine opens the 3D shop and zooms to the shelf it stands on. The same button is on each card on the Sell page.']),
@@ -117,6 +122,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('ضيف نشرة', ['ضيف نشرة', 'ارفعي نشرة جديدة للدليل.'], ['Add list', 'Upload another price list.']),
     { sel: '.tabs button', text: 'الأصناف', click: 'الأصناف', t: ['رجعنا للأصناف', 'Back to items'], b: ['خلصنا جولة صفحة الأدوية.', 'That is the items page.'] },
     ...fabs,
+    s('[data-tour="count-boxscan"]', ['عدّ بالكاميرا', 'بالجرد الكامل: شغّلي الكاميرا ومرّقي العلب قدّامها، كل مسحة = علبة. العدد بيزيد لحالو.'], ['Count by camera', 'In full count: run the camera and pass the boxes, each scan = one box.'], tab('الجرد')),
   ],
   customers: [
     { sel: '[data-tour="shortage-find"]', click: 'النواقص', t: ['مين بيجيبو؟', 'Who brings it?'], b: ['على أي طلب ناقص: بياخدك لقائمة الموردين اللي بيجيبوه، من جوّا سوريا ومن برّا.', 'For a missing medicine: the suppliers who can bring it.'] },
@@ -133,6 +139,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('دوا ناقص', ['دوا ناقص', 'سجّلي طلب جديد: الدوا والزبون ورقمو.'], ['Missing item', 'Record a new request.']),
     { sel: '.tabs button', text: 'الزبائن', click: 'الزبائن', t: ['رجعنا للزبائن', 'Back to customers'], b: ['خلصنا جولة صفحة الزبائن.', 'That is the customers page.'] },
     ...fabs,
+    s('[data-tour="cust-card-btn"]', ['بطاقة الزبون', 'من نافذة الزبون: بطاقة بقياس البطاقة البنكية عليها باركود. بالبيع امسحيها فبينختار الزبون لحالو.'], ['Customer card', 'From the customer window: a card with a barcode; scan it at the till to pick the customer.']),
   ],
   rx: [
     s('h1', ['الوصفات', 'وصفات المرضى: صوّري الوصفة، والتطبيق بيقرا الأدوية وبيطابقها مع المخزون.'], ['Prescriptions', 'Photograph a prescription; the app reads and matches the medicines.']),
@@ -145,6 +152,10 @@ export const PAGE_TOURS: Record<string, S[]> = {
     { sel: '.tabs button', text: 'مصروفة', t: ['مصروفة', 'Dispensed'], b: ['الوصفات اللي انصرفت، مع الفاتورة تبعها.', 'Dispensed prescriptions with their invoice.'] },
     { sel: '[data-tour="rx-doctors"]', click: 'الأطباء', t: ['الأطباء', 'Doctors'], b: ['مين الأطباء اللي وصفاتهن بتجي أكتر: عدد الوصفات، المرضى، المبيع، وأكتر أدوية بيكتبوها.', 'Which doctors send the most prescriptions, with sales and top medicines.'] },
     ...fabs,
+    s('[data-tour="rx-tab-delivery"]', ['توصيل', 'طلبات الزبائن اللي بدها توصيل: العنوان، الوقت، الأجرة، رابط الخريطة، و«انوصل».'], ['Delivery', 'Orders to deliver: address, time, fee, map link, and "Delivered".'], tab('توصيل')),
+    s('[data-tour="rx-tab-controlled"]', ['سجل المخدّرات', 'كل بيعة لدوا مخدّر: المريض، الطبيب، رقم الوصفة وصورتها، ومين باع. ما بينباع المخدّر بلا هالمعلومات.'], ['Controlled drugs log', 'Every sale of a controlled drug: patient, doctor, Rx no. and photo, staff.'], tab('المخدّرات')),
+    s('[data-tour="rx-tab-injections"]', ['سجل الحقن', 'كل إبرة انعطت بالصيدلية: المريض، الدوا، الجرعة، الطريقة والمكان، والطبيب. «إبرة جديدة» لتسجّلي.'], ['Injections log', 'Each injection given: patient, medicine, dose, route, site, doctor.'], tab('الحقن')),
+    s('[data-tour="inj-new"]', ['إبرة جديدة', 'سجّلي الإبرة اللي انعطت هلق.'], ['New injection', 'Record the injection just given.'], tab('الحقن')),
   ],
   suppliers: [
     { sel: '[data-tour="ex-card"]', click: 'تبديلات', t: ['تبديل مفتوح', 'Open exchange'], b: ['كل تبديل: شو طلع للمستودع وشو رجع. "استلام البدل" لما يرجعلك، وواتساب بالقائمة للمورد.', 'What went out and what came back; "Receive" when it returns.'] },
@@ -183,6 +194,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     tx('تصدير المبيعات', ['تصدير', 'المبيعات أو الأصناف بملف CSV بينفتح بإكسل.'], ['Export', 'Sales or items as CSV.']),
     { sel: '.tabs button', text: 'سجل النشاط', click: 'سجل النشاط', t: ['سجل النشاط', 'Activity log'], b: ['مين عمل شو وإيمتى: بيع، مرتجع، حذف، تعديل أسعار (للمالك).', 'Who did what and when (owner only).'] },
     { sel: '.tabs button', text: 'المبيعات', click: 'المبيعات', t: ['رجعنا للمبيعات', 'Back'], b: ['خلصنا جولة التقارير.', 'That is the reports page.'] },
+    s('[data-tour="rep-suppliers"]', ['الربح حسب المورد', 'قديش ربحتي من بضاعة كل مستودع بالفترة (المبيع ناقص الكلفة)، فبتعرفي مين أحسن تشتري منو. للمالك.'], ['Profit by supplier', 'Profit from each supplier\'s goods in the period. Owner only.']),
   ],
   ai: [
     s('h1', ['المساعد الذكي', 'مساعد واحد لكل شي: بيعرف مين عم يحكي ودورك، وبيجاوب عن الصيدلية وعن الأدوية.'], ['AI assistant', 'One assistant for everything; it knows who you are and your role.']),
@@ -214,6 +226,10 @@ export const PAGE_TOURS: Record<string, S[]> = {
     { sel: 'h2', text: 'المزامنة', t: ['المزامنة', 'Sync'], b: ['الأجهزة كلها بتشوف نفس البيانات.', 'All devices share the same data.'] },
     s('[data-tour="sync-cloud"]', ['المزامنة السحابية', 'شغّالة لحالها: أي جهاز بيفتح الموقع وبيدخل باسمو ورمزو بيشوف نفس البيانات.'], ['Cloud sync', 'On by itself: any device that opens the site and signs in sees the same data.']),
     s('[data-tour="settings-backup"]', ['نسخة على الجهاز', 'نزّلي نسخة من كل البيانات كملف إذا بدك نسخة زيادة عندك.'], ['Download a copy', 'Download all data as a file if you want an extra copy.']),
+    s('[data-tour="staff-stats"]', ['شغل كل موظف', 'جنب كل موظف: عدد فواتيرو ومبيعو هالشهر.'], ['Each employee\'s work', 'Next to each employee: invoices and sales this month.']),
+    s('[data-tour="settings-delivery"]', ['التوصيل', 'شغّلي التوصيل لصفحة الزبائن وحطي الأجرة (0 = ببلاش). فيكي تغيّري الأجرة لكل طلب.'], ['Delivery', 'Turn delivery on for the customer page and set the fee (0 = free).']),
+    s('[data-tour="settings-btprinter"]', ['طابعة البلوتوث', 'بتطبيق الأندرويد بس: اختاري طابعة الفواتير الحرارية مرة وحدة، وبعدها بالفاتورة زر «بلوتوث».'], ['Bluetooth printer', 'Android app only: choose the thermal printer once, then invoices get a "Bluetooth" button.']),
+    s('[data-tour="settings-apk"]', ['تطبيقات الأندرويد', 'تنزيل تطبيق الصيدلية (للموظفين) وتطبيق الزبائن. ابعتي رابط تطبيق الزبائن للزباين.'], ['Android apps', 'Download the staff app and the customers app.']),
   ],
   feedback: [
     s('h1', ['ملاحظات التجربة', 'كل ملاحظاتك وحالة كل وحدة.'], ['Test notes', 'All your notes and their status.']),

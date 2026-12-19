@@ -1,9 +1,11 @@
+import { DoveMark, DOVE_PATH } from '../components/DoveMark';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flyToCart } from '../fx';
 import Shop3D from '../components/Shop3D';
 import type { StoreInfo } from '../settings';
 import { canPrompt, isInstalled, isIOS, onInstallChange, promptInstall } from '../install';
+import { STORE_APK_URL, inNativeApp } from '../components/AppLinks';
 import { fingerprint, newSecret, openReply, sealFor, type WebOrder } from '../orderCrypto';
 
 /** Send an order straight to the pharmacy app (encrypted on this phone). Returns false if it could not (no key, offline, no server). */
@@ -72,6 +74,9 @@ type TStep = { sel: string; center?: boolean; t: [string, string]; b: [string, s
 const STORE_TOUR: TStep[] = [
   { sel: 'body', center: true, t: ['أهلاً فيك 👋', 'Welcome 👋'], b: ['من هون فيك تشوف الأدوية الموجودة عنا وأسعارها، وتطلب، وتبعتلنا وصفتك، بدون ما تنزل تطبيق.', 'Here you can see our medicines and prices, order and send us your prescription, with no app to install.'] },
   { sel: '[data-tour="store-install"]', t: ['ثبّت التطبيق', 'Install the app'], b: ['كبسة وحدة بتحط أيقونة الصيدلية على شاشة تلفونك، وبتفتح متل التطبيق.', 'One tap puts the pharmacy icon on your phone; it opens like an app.'] },
+  { sel: '[data-tour="store-apk"]', t: ['تطبيق الأندرويد', 'Android app'], b: ['نزّل تطبيق الصيدلية عالأندرويد: بتطلب وبتتابع طلباتك وبتوصلك إشعارات.', 'Download the pharmacy app for Android: order and follow your orders.'] },
+  { sel: '[data-tour="store-dove"]', t: ['شعارنا', 'Our logo'], b: ['يمامة وبقلبها إشارة الصيدلية.', 'A dove with the pharmacy cross in its heart.'] },
+  { sel: '[data-tour="store-offers"]', t: ['عروض الأسبوع', 'Offers of the week'], b: ['الأدوية اللي عليها خصم هلق. كبسة عالعرض بتفرجيك أدويتو.', 'Medicines on discount now. Tap an offer to see its medicines.'] },
   { sel: '.store-search', t: ['دوّر على دوا', 'Search'], b: ['اكتب اسم الدوا أو المادة الفعالة، وبيطلعلك إذا متوفر وسعرو.', 'Type a medicine or active ingredient to see if it is in stock and its price.'] },
   { sel: '[data-tour="store-ask"]', t: ['اسأل الصيدلية', 'Ask the pharmacy'], b: ['اكتب سؤالك متل ما بتحكي: "عندكن أوغمنتين؟" أو "شي بديل عن بانادول؟"، وبيجاوبك إذا موجود وسعرو والبدائل، وفيك تضيفو للسلة.', 'Ask in your own words, e.g. "Do you have Augmentin?". You get availability, price and alternatives, and can add to the basket.'] },
   { sel: '.shop-add', t: ['ضيف للسلة', 'Add to basket'], b: ['كبسة على + بتحط الدوا بالسلة.', 'Tap + to put it in the basket.'] },
@@ -83,6 +88,7 @@ const STORE_TOUR: TStep[] = [
   { sel: '[data-tour="store-map"]', t: ['وين الصيدلية', 'Where we are'], b: ['الخريطة بتفرجيك مكان الصيدلية بالزبط، وزر "الموقع" بيفتحو بخرائط Google لتوصل.', 'The map shows exactly where the pharmacy is; "Directions" opens it in Google Maps.'] },
   { sel: '[data-tour="store-help"]', t: ['شرح الصفحة', 'Help'], b: ['زر "؟" بيعيدلك هالشرح أي وقت.', 'The "?" button replays this guide any time.'] },
   { sel: '.store-actions', t: ['تواصل معنا', 'Contact us'], b: ['من هون بتتصل أو بتحكي واتساب أو بتشوف الموقع عالخريطة (إذا الصيدلية حاطتهن)، وبتشارك الصفحة مع غيرك.', 'Call, WhatsApp or directions (if the pharmacy added them), and share this page.'] },
+  { sel: '[data-tour="store-delivery"]', t: ['توصيل للبيت', 'Home delivery'], b: ['بالسلة: علّم «وصّلولي» واكتب العنوان، والأجرة بتنزاد عالمجموع.', 'In the basket: tick delivery and write the address; the fee is added.'] },
 ];
 function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone: () => void }) {
   const steps = useMemo(() => STORE_TOUR.filter((x) => { const el = document.querySelector(x.sel) as HTMLElement | null; return !!el && el.getClientRects().length > 0; }), []);
@@ -119,18 +125,21 @@ function StoreTour({ L, onDone }: { L: (a: string, e: string) => string; onDone:
 /** "ثبّت تطبيق الصيدلية": the customer page installs as its own small app on the customer's phone (store.webmanifest). */
 function InstallStore({ L, name }: { L: (a: string, e: string) => string; name: string }) {
   const [, tick] = useState(0);
-  const [hidden, setHidden] = useState(() => { try { return !!localStorage.getItem('storeInstallHide'); } catch { return false; } });
+  const [hidden, setHidden] = useState(false); // Basel: × only hides it for this visit; it comes back each time the page opens
   const [ios, setIos] = useState(false);
   useEffect(() => onInstallChange(() => tick((x) => x + 1)), []);
-  if (isInstalled() || hidden || (!canPrompt() && !isIOS())) return null;
-  const hide = () => { setHidden(true); try { localStorage.setItem('storeInstallHide', '1'); } catch { /* */ } };
+  const android = /Android/i.test(navigator.userAgent);
+  if (inNativeApp() || hidden || ((isInstalled() || (!canPrompt() && !isIOS())) && !android)) return null;
+  const hide = () => setHidden(true);
   return (
-    <section className="store-card col store-install" data-tour="store-install" style={{ gap: 8 }}>
+    <section className="store-card col store-install store-install-float" role="dialog" data-tour="store-install" style={{ gap: 8 }}>
       <div className="spread" style={{ gap: 8 }}>
         <div className="col" style={{ gap: 2 }}><b>{L('ثبّت تطبيق', 'Install the app of')} {name}</b><span className="small muted">{L('بيصير عندك أيقونة عالشاشة: بتطلب وبتتابع طلباتك بكبسة.', 'Get an icon on your screen: order and follow your orders in one tap.')}</span></div>
         <button className="sheet-x" onClick={hide} aria-label={L('سكّر', 'Close')}>×</button>
       </div>
-      {canPrompt() ? <button className="btn pri" onClick={async () => { if (await promptInstall()) hide(); }}>{L('ثبّت التطبيق', 'Install')}</button>
+      {android && <a className="btn pri" data-tour="store-apk" href={STORE_APK_URL}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>{L('نزّل تطبيق الأندرويد', 'Download the Android app')}</a>}
+      {android && <span className="small muted">{L('بعد التنزيل افتح الملف، وإذا طلب «السماح بالتثبيت من هالمصدر» اسمحلو.', 'After downloading, open the file; if asked to allow installing from this source, allow it.')}</span>}
+      {android && (isInstalled() || !canPrompt()) ? null : canPrompt() ? <button className={android ? 'btn' : 'btn pri'} onClick={async () => { if (await promptInstall()) hide(); }}>{android ? L('أو ثبّت نسخة خفيفة من المتصفح', 'Or install a light version from the browser') : L('ثبّت التطبيق', 'Install')}</button>
         : <><button className="btn pri" onClick={() => setIos(!ios)}>{L('ثبّت التطبيق', 'Install')}</button>
           {ios && <span className="small" style={{ lineHeight: 1.9 }}>{L('بالآيفون: اكبس زر المشاركة', 'On iPhone: tap Share')} <b>⎋</b> {L('تحت، بعدين "إضافة إلى الشاشة الرئيسية".', 'then "Add to Home Screen".')}</span>}</>}
     </section>
@@ -159,7 +168,8 @@ const phoneOk = (p: string) => p.replace(/[^\d]/g, '').length >= 7;
 
 /** What the customer link carries. Everything travels inside the link, so the page works on any phone with no server and no login. */
 export interface StoreProduct { id: string; name: string; generic?: string; form?: string; strength?: string; cat?: string; price?: number; rx?: boolean; inStock: boolean; pic?: string; ai?: boolean }
-export interface StoreCard extends StoreInfo { name: string; address: string; phone: string; lang: string; cur?: { symbol: string; decimals: number; after: boolean }; products?: StoreProduct[]; updated?: string; theme?: string; orderKey?: string; }
+export interface StoreCard extends StoreInfo { name: string; address: string; phone: string; lang: string; cur?: { symbol: string; decimals: number; after: boolean }; products?: StoreProduct[]; updated?: string; theme?: string; orderKey?: string; offers?: StoreOffer[]; delivery?: { fee: number }; }
+export interface StoreOffer { name: string; type: 'bxgy' | 'pct'; pct?: number; buy?: number; free?: number; to?: string; ids: string[]; cat?: string; items: string[] }
 
 const enc = (o: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const dec = (t: string) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
@@ -169,6 +179,8 @@ export function storeLink(card: StoreCard) {
   void _a; void _b;
   return `${location.origin}${location.pathname}#store=${enc(small)}`;
 }
+/** The basket link sent with a refill reminder (idea 5). */
+export const reorderLink = (base: string, lines: { i?: string; n: string; q: number }[]) => `${base}#reorder=${enc(lines)}`;
 export function readStoreLink(hash = location.hash): StoreCard | null {
   const m = hash.match(/^#store=(.+)$/);
   if (!m) return null;
@@ -247,10 +259,11 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
   cartOpen: boolean; setCartOpen: (b: boolean) => void; rxOpen: boolean; setRxOpen: (b: boolean) => void; lines: Line[]; setLines: (f: (l: Line[]) => Line[]) => void;
 }) {
   const products = card.products || [];
-  const [cat, setCat] = useState('');
+  const [cat, setCat] = useState(''); const [offer, setOffer] = useState(-1);
   const cats = useMemo(() => Array.from(new Set(products.map((p) => p.cat).filter(Boolean))).slice(0, 12) as string[], [products]);
   const q = nrm(search.trim());
-  const list = products.filter((p) => (!cat || p.cat === cat) && (!q || nrm([p.name, p.generic, p.cat].join(' ')).includes(q))).slice(0, 60);
+  const of = offer >= 0 ? card.offers?.[offer] : undefined;
+  const list = products.filter((p) => (!cat || p.cat === cat) && (!of || of.ids.includes(p.id) || (!!of.cat && p.cat === of.cat)) && (!q || nrm([p.name, p.generic, p.cat].join(' ')).includes(q))).slice(0, 60);
   const money = (v: number) => { const c = card.cur || { symbol: 'ل.س', decimals: 0, after: true }; const n = v.toLocaleString('en-US', { minimumFractionDigits: c.decimals, maximumFractionDigits: c.decimals }); return c.after ? <span className="money"><bdi dir="ltr" className="num">{n}</bdi>{' '}<bdi>{c.symbol}</bdi></span> : <span className="money"><bdi>{c.symbol}</bdi><bdi dir="ltr" className="num">{n}</bdi></span>; };
   const add = (p: StoreProduct, el: Element) => { flyToCart(el); setLines((ls) => { const i = ls.findIndex((l) => l.p.id === p.id); if (i >= 0) { const n = [...ls]; n[i] = { ...n[i], qty: n[i].qty + 1 }; return n; } return [...ls, { p, qty: 1 }]; }); };
   const total = lines.reduce((a, l) => a + (l.p.price || 0) * l.qty, 0);
@@ -260,10 +273,13 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
   };
   // straight to the pharmacy app (Prescriptions › to dispense), when the page carries the pharmacy's key
   const [who, setWho] = useContact(); const [note, setNote] = useState(''); const [state, setState] = useState<'' | 'sending' | 'ok' | 'fail'>('');
+  // home delivery (idea 8): asked here, the address goes inside the encrypted order
+  const [deliv, setDeliv] = useState(false); const [addr, setAddr] = useState(() => { try { return localStorage.getItem('storeAddr') || ''; } catch { return ''; } }); const [when, setWhen] = useState('');
+  const fee = card.delivery && deliv ? card.delivery.fee : 0;
   const sendDirect = async () => {
-    if (!card.orderKey || !who.name.trim() || !phoneOk(who.phone)) { setState('fail'); return; }
-    setState('sending');
-    const ok = await sendOrder(card.orderKey, { kind: 'basket', name: who.name.trim(), phone: who.phone.trim(), note: note.trim() || undefined, total: total || undefined, lines: lines.map((l) => ({ id: l.p.id, name: [l.p.name, l.p.strength].filter(Boolean).join(' '), qty: l.qty })) });
+    if (!card.orderKey || !who.name.trim() || !phoneOk(who.phone) || (deliv && !addr.trim())) { setState('fail'); return; }
+    setState('sending'); if (deliv) try { localStorage.setItem('storeAddr', addr.trim()); } catch { /* */ }
+    const ok = await sendOrder(card.orderKey, { kind: 'basket', name: who.name.trim(), phone: who.phone.trim(), note: note.trim() || undefined, total: total || undefined, delivery: deliv && card.delivery ? { address: addr.trim(), time: when.trim() || undefined } : undefined, lines: lines.map((l) => ({ id: l.p.id, name: [l.p.name, l.p.strength].filter(Boolean).join(' '), qty: l.qty })) });
     setState(ok ? 'ok' : 'fail');
     if (ok) { setLines(() => []); setNote(''); }
   };
@@ -273,6 +289,15 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
         <section className="shop">
           <div className="shop-head"><h2>{L('أدويتنا ومنتجاتنا', 'Our medicines & products')}</h2>{card.updated && <span className="small muted">{L('آخر تحديث', 'Updated')} <span className="num">{card.updated}</span></span>}</div>
           <AskBox card={card} L={L} money={money} onAdd={add} />
+          {(card.offers?.length || 0) > 0 && <div className="store-offers" data-tour="store-offers">
+            <h3>{L('عروض الأسبوع', "This week's offers")}</h3>
+            <div className="store-offers-row">{card.offers!.map((o, k) => (
+              <button key={k} className="store-offer" onClick={() => { setOffer(offer === k ? -1 : k); document.querySelector('.shop-grid')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }} aria-pressed={offer === k}>
+                <span className="so-badge">{o.type === 'pct' ? <><span className="num">{o.pct}%</span> {L('خصم', 'off')}</> : <>{L('اشتري', 'Buy')} <span className="num">{o.buy}</span> {L('وخود', 'get')} <span className="num">{o.free}</span> {L('ببلاش', 'free')}</>}</span>
+                <b>{o.name}</b><span className="small muted">{o.items.length ? o.items.join('، ') : o.cat ? L('كل ', 'All ') + o.cat : ''}</span>
+                {o.to && <span className="small muted">{L('لحد', 'Until')} <span className="num">{o.to}</span></span>}
+              </button>))}</div>
+          </div>}
           {cats.length > 1 && <div className="chips shop-cats"><button className={'chip' + (!cat ? ' on' : '')} onClick={() => setCat('')}>{L('الكل', 'All')}</button>{cats.map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>}
           {list.length > 6 && <div className="shop-hint small muted"><span className="num">{list.length}</span> {L('صنف · مرّر جوّا القائمة لتشوف الباقي', 'items · scroll inside the list to see more')}</div>}
           <div className="shop-grid" ref={(el) => { if (el && el.dataset.k !== cat + '|' + search) { el.dataset.k = cat + '|' + search; el.scrollTop = 0; } }}>
@@ -312,9 +337,15 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
                 <span>{L('بالسلة أدوية ما بتنصرف إلا بوصفة طبية: ', 'Your basket has prescription-only medicines: ')}<b>{lines.filter((l) => l.p.rx).map((l) => l.p.name).join('، ')}</b>. {L('ابعت صورة الوصفة كمان، وإلا ممكن ما ينقبل الطلب.', 'Please send the prescription photo too, or the order may not be accepted.')}</span>
                 <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => { setCartOpen(false); setRxOpen(true); }}>{L('ارفع الوصفة', 'Upload prescription')}</button>
               </div>}
-              <input className="in" placeholder={L('ملاحظة (اختياري): توصيل، عنوان، وقت…', 'Note (optional): delivery, address, time…')} value={note} onChange={(e) => setNote(e.target.value)} />
+              {card.delivery && <div className="col store-deliv" data-tour="store-delivery" style={{ gap: 6 }}>
+                <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={deliv} onChange={(e) => setDeliv(e.target.checked)} /><b>{L('بدي توصيل للبيت', 'Deliver to my home')}</b><span className="small muted">{card.delivery.fee ? <>{L('أجرة التوصيل', 'Delivery fee')} {money(card.delivery.fee)}</> : L('التوصيل ببلاش', 'Free delivery')}</span></label>
+                {deliv && <><input className="in" placeholder={L('العنوان بالتفصيل (الحي، الشارع، البناية، علامة مميزة)', 'Full address (area, street, building, landmark)')} value={addr} onChange={(e) => setAddr(e.target.value)} />
+                  <input className="in" placeholder={L('أنسب وقت (اختياري)', 'Best time (optional)')} value={when} onChange={(e) => setWhen(e.target.value)} /></>}
+              </div>}
+              {fee > 0 && card.showPrices !== false && total > 0 && <div className="spread small"><span>{L('مع التوصيل', 'With delivery')}</span><b>{money(total + fee)}</b></div>}
+              <input className="in" placeholder={L('ملاحظة (اختياري): وقت، تحسس، عمر…', 'Note (optional): time, allergies, age…')} value={note} onChange={(e) => setNote(e.target.value)} />
               <button className="btn pri" style={{ minHeight: 52 }} disabled={state === 'sending'} onClick={sendDirect}>{state === 'sending' ? L('عم نبعت…', 'Sending…') : L('ابعت الطلب للصيدلية', 'Send order to the pharmacy')}</button>
-              {state === 'fail' && <div className="small" style={{ color: 'var(--red)' }}>{!who.name.trim() || !phoneOk(who.phone) ? L('اكتب اسمك ورقم تلفونك لنقدر نتواصل معك.', 'Write your name and phone so we can reach you.') : L('ما قدرنا نبعت هلق. جرّب واتساب.', 'Could not send now. Try WhatsApp.')}</div>}
+              {state === 'fail' && <div className="small" style={{ color: 'var(--red)' }}>{deliv && !addr.trim() ? L('اكتب عنوانك للتوصيل.', 'Write your address for the delivery.') : !who.name.trim() || !phoneOk(who.phone) ? L('اكتب اسمك ورقم تلفونك لنقدر نتواصل معك.', 'Write your name and phone so we can reach you.') : L('ما قدرنا نبعت هلق. جرّب واتساب.', 'Could not send now. Try WhatsApp.')}</div>}
             </>}
             {wa ? <button className={card.orderKey ? 'btn' : 'btn pri'} style={{ minHeight: card.orderKey ? 44 : 52 }} onClick={order}>{L('اطلب على واتساب', 'Order on WhatsApp')}</button> : !card.orderKey && <div className="small muted">{L('اتصل فينا لتطلب.', 'Call us to order.')}</div>}
             <span className="small muted" style={{ textAlign: 'center' }}>{L('الصيدلية بتأكدلك الطلب والسعر النهائي.', 'The pharmacy confirms your order and final price.')}</span>
@@ -376,8 +407,6 @@ function RxSheet({ open, onClose, L, wa, name, orderKey }: { open: boolean; onCl
 // The page's front: a deep panel with the pharmacist standing in front of the pharmacy shelves (Basel: "like the examples":
 // MediHeal / AC Pharmacy on Dribbble). Her photo is cut out once (public/owner-cut.webp, made with rembg); a photo set in
 // Settings is shown in an arch instead. The shelves behind her are drawn (no photo of the inside yet), or the shop photo, blurred.
-const CUBES: [number, number, number][] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-const lit = (c: number, f: number) => (c * 7 + f * 3) % 5 === 0 || (c === 3 && f === 0) || (c === 1 && f === 2);
 const ownerCut = (card: StoreCard) => card.ownerCut || (card.ownerPhoto && card.ownerPhoto !== './owner.jpg' ? '' : './owner-cut.webp');
 function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { card: StoreCard; open: boolean; L: (a: string, e: string) => string; onShop: () => void; onRx: () => void; closes: string; inStock: number; feature?: StoreProduct }) {
   const box = useRef<HTMLElement>(null);
@@ -407,11 +436,12 @@ function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { ca
         {card.shopPhoto ? <div className="hp-shopphoto" style={{ backgroundImage: `url("${card.shopPhoto}")` }} /> : <Shop3D L={L} showcase name={card.name} />}
         <div className="hp-scene" aria-hidden="true">
           <div className="cross-spot">
-            <div className="cross3d">
-              {CUBES.map(([x, y, z], ci) => (
-                <div key={ci} className="cube" style={{ transform: `translate3d(calc(${x} * var(--s)), calc(${y} * var(--s)), calc(${z} * var(--s)))` }}>
-                  {[0, 1, 2, 3, 4, 5].map((f) => <i key={f} className={'f f' + f + (lit(ci, f) ? ' lit' : '')} />)}
-                </div>
+            <div className="cross3d dove3d" data-tour="store-dove">
+              {/* Basel (2026-12-19): the pharmacy's dove with its cross, extruded (12 layers of the same shape) instead of the cube cross */}
+              {Array.from({ length: 12 }, (_, k) => (
+                <svg key={k} viewBox="0 0 100 100" className={'dv' + (k === 11 ? ' front' : k === 0 ? ' back' : '')} style={{ transform: `translateZ(calc(${(k - 5.5) * 0.018} * var(--s) * 3))` }}>
+                  <path d={DOVE_PATH} /><path className="dv-x" d="M48.5 56H55.5V62.5H62V69.5H55.5V76H48.5V69.5H42V62.5H48.5Z" /><circle className="dv-x" cx="24" cy="45" r="2.6" />
+                </svg>
               ))}
             </div>
           </div>
@@ -476,6 +506,17 @@ export default function Store({ card }: { card: StoreCard }) {
   const [lines, setLinesRaw] = useState<Line[]>(() => { try { return JSON.parse(sessionStorage.getItem('storeCart') || '[]'); } catch { return []; } });
   const setLines = (f: (l: Line[]) => Line[]) => setLinesRaw((l) => { const n = f(l); try { sessionStorage.setItem('storeCart', JSON.stringify(n)); } catch { /* private mode */ } return n; });
   const count = lines.reduce((a, l) => a + l.qty, 0);
+  // "prepare it for me" (idea 5): the refill reminder links here with #reorder=…; the medicines go into the basket and it opens
+  useEffect(() => {
+    const m = location.hash.match(/#reorder=([^&]+)/); if (!m || !card.products?.length) return;
+    try {
+      const want = dec(m[1]) as { i?: string; n?: string; q?: number }[]; const ps = card.products;
+      const got = want.map((w) => ({ p: ps.find((p) => p.id === w.i) || ps.find((p) => nrm(p.name) === nrm(w.n || '')), qty: Math.max(1, Math.min(20, Number(w.q) || 1)) })).filter((x): x is Line => !!x.p);
+      if (got.length) { setLines((ls) => [...ls.filter((l) => !got.some((g) => g.p.id === l.p.id)), ...got]); setCartOpen(true); }
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch { /* a broken link: ignore */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.products?.length]);
   const [tour, setTour] = useState(false);
   useEffect(() => { let seen = false; try { seen = !!localStorage.getItem('storeTour'); } catch { /* */ } if (!seen && !location.hash.includes('preview')) { const t = setTimeout(() => setTour(true), 1500); return () => clearTimeout(t); } }, []);
   const endTour = useCallback(() => { setTour(false); try { localStorage.setItem('storeTour', '1'); } catch { /* */ } }, []);
@@ -490,7 +531,7 @@ export default function Store({ card }: { card: StoreCard }) {
   return (
     <div className="store" data-busy={cartOpen || rxOpen ? 1 : 0}>
       <div className="store-bar">
-        <span className="store-bar-logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f6b4f" /><rect x="16" y="8" width="8" height="24" rx="2" fill="#fff" /><rect x="8" y="16" width="24" height="8" rx="2" fill="#fff" /></svg></span>
+        <span className="store-bar-logo"><DoveMark size={40} /></span>
         {hasShop ? <input className="store-search" type="search" placeholder={L('دوّر على دوا…', 'Search medicines…')} value={search} onChange={(e) => { setSearch(e.target.value); if (e.target.value) document.querySelector('.shop')?.scrollIntoView({ block: 'start' }); }} aria-label={L('بحث', 'Search')} /> : <b className="store-bar-name">{card.name}</b>}
         <button className="store-bar-btn" onClick={() => setTour(true)} aria-label={L('كيف بستعمل الصفحة', 'How to use this page')} title={L('شرح', 'Help')} data-tour="store-help"><b style={{ fontSize: 18 }}>?</b></button>
         <button className="store-bar-btn" onClick={() => setRxOpen(true)} aria-label={L('ارفع وصفة', 'Upload prescription')} title={L('ارفع وصفة', 'Upload prescription')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg></button>

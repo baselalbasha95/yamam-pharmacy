@@ -94,6 +94,16 @@ export class SyncDB extends DurableObject {
     if (this.pres.size > 60) this.pres.clear();
     return [...this.pres].map(([id, v]) => ({ id, ...v, ago: now - v.at })).sort((x, y) => x.ago - y.ago);
   }
+  /** The customer display (idea 13): the invoice being prepared on a sell device, kept in memory only for a few minutes.
+   *  `put` = what the sell page shows now (null = invoice done/emptied); with no `put` it just returns the latest one. */
+  private cart: { dev: string; at: number; data: string } | null = null;
+  async liveCart(key: string, put?: { dev: string; data: string | null }) {
+    const k = this.meta('siteKey'); if (!k || k !== key) return { ok: false };
+    const now = Date.now();
+    if (put) { if (put.data) this.cart = { dev: put.dev, at: now, data: put.data }; else if (!this.cart || this.cart.dev === put.dev) this.cart = { dev: put.dev, at: now, data: '' }; }
+    if (this.cart && now - this.cart.at > 15 * 60_000) this.cart = null;
+    return { ok: true, cart: this.cart ? { dev: this.cart.dev, ago: now - this.cart.at, data: this.cart.data } : null };
+  }
   async isKey(key: string) { const k = this.meta('siteKey'); return !!k && k === key; }
   /** A small budget for things an open page may do (notes and their files): at most `max` in `ms`. */
   async allow(name: string, max: number, ms: number) { const now = Date.now(); const t = (JSON.parse(this.meta('rate:' + name) || '[]') as number[]).filter((x) => now - x < ms); if (t.length >= max) return false; this.setMeta('rate:' + name, JSON.stringify([...t, now])); return true; }

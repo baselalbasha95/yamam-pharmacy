@@ -11,7 +11,7 @@ android {
     namespace = "com.yamam.pharmacy"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.yamam.pharmacy"
+        applicationId(System.getenv("APP_ID") ?: "com.yamam.pharmacy")
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode((System.getenv("VERSION_CODE") ?: "1") as Integer)

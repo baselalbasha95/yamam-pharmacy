@@ -1,3 +1,4 @@
+# Builds the two Android apps (the pharmacy's app, and the customers' app that opens /store),
 # Builds the Android app (a Capacitor shell that opens the live site, so web updates need no new APK) and publishes it as the
 # release "android": https://github.com/<owner>/<repo>/releases/download/android/yamam-pharmacy.apk
 # Runs by hand (Actions › Android APK › Run workflow) and when the native project changes. Needs the secret ANDROID_KEYSTORE
@@ -7,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['android/**', 'capacitor.config.json', '.github/workflows/android.yml']
+    paths: ['android/**', 'capacitor.config.json', 'package.json', '.github/workflows/android.yml']
 permissions:
   contents: write
 jobs:
@@ -42,3 +43,23 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk yamam-pharmacy.apk
           gh release delete android --yes --cleanup-tag 2>/dev/null || true
           gh release create android yamam-pharmacy.apk --title "Android app (build ${{ github.run_number }})" --notes "Install yamam-pharmacy.apk on the phone. It opens the live site, so app updates arrive by themselves; a new APK is only needed when this page shows a newer build."
+      # ---- the customers' app (idea from Basel, 2026-12-19): the same shell opening the customer page /store
+      - name: Customers app config
+        run: |
+          node -e "const f='capacitor.config.json',c=require('./'+f);c.appId='com.yamam.store';c.server.url=c.server.url.replace(/\/$/,'')+'/store';delete c.plugins;require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          sed -i 's|<string name="app_name">.*</string>|<string name="app_name">صيدلية يمام</string>|; s|<string name="title_activity_main">.*</string>|<string name="title_activity_main">صيدلية يمام</string>|' android/app/src/main/res/values/strings.xml
+          npx cap sync android
+      - name: Build the customers APK
+        working-directory: android
+        env:
+          APP_ID: com.yamam.store
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Publish the customers APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk yamam-store.apk
+          gh release delete android-store --yes --cleanup-tag 2>/dev/null || true
+          gh release create android-store yamam-store.apk --title "Customers app (build ${{ github.run_number }})" --notes "The customer page as an app. It opens the live page, so updates arrive by themselves."

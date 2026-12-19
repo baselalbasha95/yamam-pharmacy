@@ -18,7 +18,7 @@ interface Synced { updatedAt?: number; _dirty?: number }
 
 export interface Item extends Synced {
   id: string; name: string; nameEn?: string; generic?: string; company?: string; form?: string; strength?: string;
-  barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; shelf?: string; createdAt: number; docId?: string /* the file it was imported from */; priceDocId?: string /* the price list its official price came from */;
+  barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; controlled?: boolean /* narcotic / controlled: sold only with a recorded prescription (doctor, patient, photo) */; shelf?: string; createdAt: number; docId?: string /* the file it was imported from */; priceDocId?: string /* the price list its official price came from */;
   image?: string;   // photo: small data URL (camera/file) or a web address from an imported list
   icon?: string;    // AI-made SVG icon (data URL), shown with an "AI" mark when there is no photo or it fails to load
 }
@@ -44,7 +44,7 @@ export interface Audit extends Synced { id: string; at: number; userId?: string;
 export interface Request extends Synced { id: string; at: number; name: string; itemId?: string; customerName?: string; phone?: string; qty?: number; status: 'open' | 'arrived' | 'done'; arrivedAt?: number; userId?: string; }
 export interface Shift extends Synced { id: string; device: string; userId?: string; openedAt: number; openingCash: number; closedAt?: number; closedBy?: string; counted?: number; expected?: number; notes?: string; }
 export interface RxLine { name: string; dose?: string; qty?: number; itemId?: string; refused?: boolean; reason?: string; }
-export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; phone?: string; source?: 'online'; webState?: 'received' | 'ready' | 'done' | 'unavailable'; webStateSent?: string; webReason?: string /* the pharmacy's answer, sent to the customer encrypted */; webKey?: string /* the customer's per-order secret, to encrypt that answer */; }
+export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; phone?: string; source?: 'online'; webState?: 'received' | 'ready' | 'done' | 'unavailable'; webStateSent?: string; webReason?: string /* the pharmacy's answer, sent to the customer encrypted */; webKey?: string /* the customer's per-order secret, to encrypt that answer */; delivery?: { address: string; fee: number; area?: string; time?: string; done?: boolean } /* home delivery asked from the customer page (idea 8) */; }
 export interface PurchaseLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchNo?: string; }
 export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; image?: string; userId?: string; docId?: string /* the original invoice file (photo/PDF) */; }
 /** Exchange with a supplier: what we gave (usually near expiry) and what came back (same item with a later date, or another item). */
@@ -57,6 +57,8 @@ export interface Setting { key: string; value: unknown; }                 // thi
 /** An original file (invoice photo/PDF, import sheet, price list). Only this small record syncs; the file itself stays on the device
  *  that uploaded it (docfiles, local) and, encrypted, in the cloud (/api/files), and is fetched only when someone opens it. */
 export interface Doc extends Synced { id: string; at: number; name: string; type: string; size: number; kind: 'purchase' | 'import' | 'prices' | 'other'; note?: string; remote?: boolean; userId?: string; }
+/** One injection given in the shop's injection room (idea 14). */
+export interface Injection extends Synced { id: string; at: number; customerId?: string; patient: string; itemId?: string; medicine: string; dose?: string; route: 'im' | 'iv' | 'sc' | 'other'; site?: string; prescriptionId?: string; doctor?: string; notes?: string; userId?: string; }
 export interface DocFile { id: string; data: Blob; }
 export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
 export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
@@ -73,7 +75,7 @@ export const db = new Dexie('pharmacy') as Dexie & {
   offers: EntityTable<Offer, 'id'>; insurers: EntityTable<Insurer, 'id'>; counts: EntityTable<StockCount, 'id'>;
   feedback: EntityTable<Feedback, 'id'>;
   drugref: EntityTable<DrugRef, 'id'>;
-  exchanges: EntityTable<Exchange, 'id'>; docs: EntityTable<Doc, 'id'>; docfiles: EntityTable<DocFile, 'id'>;
+  exchanges: EntityTable<Exchange, 'id'>; docs: EntityTable<Doc, 'id'>; docfiles: EntityTable<DocFile, 'id'>; injections: EntityTable<Injection, 'id'>;
 };
 
 db.version(1).stores({
@@ -126,9 +128,10 @@ db.version(6).stores({ feedback: 'id, at, status, _dirty' });
 db.version(7).stores({ drugref: 'id, name, barcode, source, _dirty' });
 db.version(8).stores({ exchanges: 'id, at, supplierId, status, _dirty' });
 db.version(9).stores({ docs: 'id, at, kind, _dirty', docfiles: 'id' });
+db.version(10).stores({ injections: 'id, at, customerId, _dirty' });
 
 /** Tables copied between devices. chats, settings and tombstones stay on the device. */
-export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref', 'exchanges', 'docs'] as const;
+export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref', 'exchanges', 'docs', 'injections'] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto && typeof crypto.randomUUID === 'function' && isSecureContext ? crypto.randomUUID() : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));

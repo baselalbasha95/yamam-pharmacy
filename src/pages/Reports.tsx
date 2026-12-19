@@ -32,9 +32,10 @@ export default function Reports() {
   const [tab, setTab] = useState<'reports' | 'audit'>('reports');
   const users = useLiveQuery(() => db.users.toArray(), []) || [];
   const r = useLiveQuery(async () => {
-    const [sales, batches, items, pays, purchases] = await Promise.all([
+    const [sales, batches, items, pays, purchases, suppliers, moves] = await Promise.all([
       db.sales.where('at').between(startOfDay(from), startOfDay(addDays(to, 1))).toArray(), db.batches.toArray(), db.items.toArray(),
       db.payments.where('at').between(startOfDay(from), startOfDay(addDays(to, 1))).toArray(), db.purchases.where('at').between(startOfDay(from), startOfDay(addDays(to, 1))).toArray(),
+      db.suppliers.toArray(), db.moves.where('at').between(startOfDay(from) - 6e4, startOfDay(addDays(to, 1)) + 6e4).toArray(),
     ]);
     const live = sales.filter((x) => !x.returned);
     const revenue = live.reduce((a, x) => a + x.total, 0);
@@ -45,13 +46,22 @@ export default function Reports() {
     live.forEach((x) => { const k = x.userId || '-'; const o = byUser.get(k) || { n: 0, v: 0 }; o.n++; o.v += x.total; byUser.set(k, o); });
     const byItem = new Map<string, { name: string; qty: number; rev: number; profit: number }>();
     live.forEach((x) => x.lines.forEach((l) => { const o = byItem.get(l.itemId) || { name: l.name, qty: 0, rev: 0, profit: 0 }; o.qty += l.qty; o.rev += l.qty * l.price; o.profit += l.qty * (l.price - l.cost); byItem.set(l.itemId, o); }));
+    // profit by supplier (idea 10): each sale took its boxes from batches (FEFO); a batch knows the supplier it came from and its cost
+    const saleById = new Map(live.map((x) => [x.id, x])), batchById = new Map(batches.map((b) => [b.id, b]));
+    const bySup = new Map<string, { qty: number; rev: number; cost: number }>();
+    for (const m of moves) {
+      if (!m.ref.startsWith('sale:') || m.delta >= 0) continue; const sale = saleById.get(m.ref.slice(5)); if (!sale) continue;
+      const line = sale.lines.find((l) => l.itemId === m.itemId); if (!line) continue; const b = batchById.get(m.batchId), q = -m.delta;
+      const k = b?.supplierId || '-', o = bySup.get(k) || { qty: 0, rev: 0, cost: 0 }; o.qty += q; o.rev += q * line.price; o.cost += q * (b ? b.cost : line.cost); bySup.set(k, o);
+    }
+    const supplierProfit = [...bySup].map(([id, o]) => ({ id, name: id === '-' ? '' : suppliers.find((x) => x.id === id)?.name || '?', ...o, profit: o.rev - o.cost })).sort((a, b) => b.profit - a.profit);
     const perDay = new Map<string, number>(); for (const x of live) { const k = fmtDate(x.at); perDay.set(k, (perDay.get(k) || 0) + x.total); }
     const days: { d: string; v: number }[] = [];
     for (let d = from; d <= to; d = addDays(d, 1)) days.push({ d, v: perDay.get(d) || 0 });
     const stockValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * b.cost, 0);
     const retailValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * (items.find((i) => i.id === b.itemId)?.price || 0), 0);
     const expiring = batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= s.expiryWarnDays).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => ({ ...b, name: items.find((i) => i.id === b.itemId)?.name || '?' }));
-    return { byUser: [...byUser], live, revenue, cost, byMethod: [...byMethod], top: [...byItem.values()].sort((a, b) => b.rev - a.rev), days, stockValue, retailValue, expiring, returned: sales.length - live.length, collected: pays.filter((p) => p.customerId).reduce((a, p) => a + p.amount, 0), bought: purchases.reduce((a, p) => a + p.total, 0) };
+    return { supplierProfit, byUser: [...byUser], live, revenue, cost, byMethod: [...byMethod], top: [...byItem.values()].sort((a, b) => b.rev - a.rev), days, stockValue, retailValue, expiring, returned: sales.length - live.length, collected: pays.filter((p) => p.customerId).reduce((a, p) => a + p.amount, 0), bought: purchases.reduce((a, p) => a + p.total, 0) };
   }, [from, to, s.expiryWarnDays]);
   if (tab === 'audit') return <><div className="head"><h1>{L('التقارير', 'Reports')}</h1></div><ReportTabs tab={tab} setTab={setTab} owner={can('users')} /><AuditLog /></>;
   if (!r) return <Skeleton kind="dash" />;
@@ -87,6 +97,10 @@ export default function Reports() {
         <div className="card col"><h2>{L('حسب الموظف', 'By staff member')}</h2>
           {r.byUser.map(([u, o]) => <div key={u} className="col" style={{ gap: 4 }}><div className="spread small"><span>{users.find((x) => x.id === u)?.name || L('غير معروف', 'Unknown')} · <span className="num">{o.n}</span></span><Money v={o.v} /></div><div className="hbar"><i style={{ width: `${(o.v / Math.max(1, r.revenue)) * 100}%` }} /></div></div>)}</div>
       </div>
+      {can('profit') && <div className="card col" data-tour="rep-suppliers"><h2>{L('الربح حسب المورد', 'Profit by supplier')}</h2>
+        <span className="small muted">{L('من وين إجت البضاعة اللي انباعت بهالفترة، وقديش ربّحت (المبيع ناقص كلفة الدفعة اللي انسحبت منها).', 'Where the goods sold in this period came from, and what they earned (sale price minus the cost of the batch they were taken from).')}</span>
+        {r.supplierProfit.map((o) => <div key={o.id} className="col" style={{ gap: 4 }}><div className="spread small"><span><b>{o.name || L('بلا مورد (رصيد أول مدة أو جرد)', 'No supplier (opening stock or count)')}</b> · <span className="num">{o.qty}</span> {L('علبة', 'boxes')}</span><span className="row" style={{ gap: 6 }}><Money v={o.profit} /><span className="muted"><span className="num">{o.rev ? Math.round((o.profit / o.rev) * 100) : 0}%</span></span></span></div><div className="hbar"><i style={{ width: `${(Math.max(0, o.profit) / Math.max(1, ...r.supplierProfit.map((x) => x.profit))) * 100}%` }} /></div></div>)}
+        {!r.supplierProfit.length && <Empty>—</Empty>}</div>}
       <div className="card col"><div className="spread"><h2>{L('تقرير الصلاحية', 'Expiry report')}</h2><span className="pill a">{L('خلال', 'Within')} <span className="num">{s.expiryWarnDays}</span> {L('يوم', 'days')}</span></div>
         <div className="scroll"><table className="tbl stack exp-rows" data-tour="rep-expiry"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('القيمة', 'Value')}</th></tr></thead>
           <tbody>{r.expiring.map((b) => <tr key={b.id}><td data-l={L('الصنف', 'Item')}>{b.name}</td><td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : 'a')}><span className="num">{b.expiry}</span></span></td><td data-l={L('الكمية', 'Qty')}><span className="num">{b.qty}</span></td><td data-l={L('القيمة', 'Value')}>{can('profit') ? <Money v={b.qty * b.cost} /> : '—'}</td></tr>)}</tbody></table></div>

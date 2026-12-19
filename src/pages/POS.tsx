@@ -14,8 +14,12 @@ import { aiChat, SAFETY_NOTE_AR } from '../ai';
 import { BarcodeScanner } from '../components/Scanner';
 import { useAuth } from '../auth';
 import { RequestModal } from './Shortages';
+import { ItemInfoModal } from '../components/ItemInfo';
+import { ControlledModal } from './RxExtras';
+import { pushCart } from '../liveCart';
+import { btAvailable, btPrint } from '../btPrint';
 import { MicButton } from '../components/Voice';
-import { waNumber, CustomerModal } from './Customers';
+import { waNumber, CustomerModal, cardCode } from './Customers';
 
 interface Line { item: Item; qty: number; price: number }
 
@@ -59,6 +63,8 @@ export default function POS() {
   const [newCust, setNewCust] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [scan, setScan] = useState(false);
+  const [info, setInfo] = useState<Item | null>(null);
+  const [ctl, setCtl] = useState(false); const [disp, setDisp] = useState(false);
   const [check, setCheck] = useState<string | null>(null);
   const [req, setReq] = useState(false);
   const inp = useRef<HTMLInputElement>(null);
@@ -110,6 +116,8 @@ export default function POS() {
   const insurer = insurers.find((x) => x.id === insurerId);
   const insurerShare = insurer ? Math.round((total * insurer.coverPct) / 100) : 0;
   const due = total - insurerShare;
+  // idea 13: the customer display shows this invoice as it is prepared
+  useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: l.item.name, qty: l.qty, price: l.price })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) - due), total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const paid = method === 'debt' ? 0 : paidStr === '' ? due : Number(paidStr);
   const change = paid - due;
 
@@ -117,7 +125,10 @@ export default function POS() {
     setCart((c) => { const i = c.findIndex((l) => l.item.id === it.id); if (i >= 0) { const n = [...c]; n[i] = { ...n[i], qty: n[i].qty + 1 }; return n; } return [...c, { item: it, qty: 1, price: it.price }]; });
     setQ(''); if (!isTouch) inp.current?.focus();
   }
+  /** A customer card scanned (idea 6): pick that customer instead of searching for an item. */
+  function cardHit(code: string) { const k = code.trim().toUpperCase(); const c = /^C[A-Z0-9]{9}$/.test(k) ? customers.find((x) => cardCode(x.id) === k) : undefined; if (c) { setCustomerId(c.id); setQ(''); } return !!c; }
   function onEnter() {
+    if (cardHit(q)) return;
     const exact = items.find((i) => i.barcode && i.barcode === q.trim());
     if (exact) return add(exact);
     if (results.length === 1) add(results[0]);
@@ -146,11 +157,14 @@ export default function POS() {
     setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setMethod('cash'); setCustomerId(''); setCheck(null);
   }
 
-  async function checkout() {
+  async function checkout(rxOverride?: string) {
     if (!cart.length) return;
+    // idea 12: a controlled drug is sold only with a recorded prescription (doctor, patient, photo)
+    const rxNow = rxOverride || rxId;
+    if (!rxNow && cart.some((l) => l.item.controlled)) { setCtl(true); return; }
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
     const note = [...offerHits.map((d) => d.offer.name), custDisc ? `${L('خصم زبون', 'Customer discount')} ${cust?.discountPct}%` : '', pointsUsed ? `${L('نقاط', 'Points')} ${pointsUsed}` : ''].filter(Boolean).join(' · ') || undefined;
-    const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: l.item.name, qty: l.qty, price: l.price, cost: 0 })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: rxId, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
+    const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: l.item.name, qty: l.qty, price: l.price, cost: 0 })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: rxNow, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
     setUsePoints(false); setInsurerId('');
     setReceipt(sale); setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setMethod('cash'); setCustomerId('');
   }
@@ -168,6 +182,7 @@ export default function POS() {
   return (
     <>
       <div className="head"><h1>{L('البيع', 'Sell')}<Help id="pos" /></h1>
+        <button className="btn sm" data-tour="pos-display" onClick={() => setDisp(true)}><Icon n="users" />{L('شاشة الزبون', 'Customer display')}</button>
         <div className="tabs" data-tour="pos-tabs"><button className={'tab' + (tab === 'sell' ? ' on' : '')} onClick={() => setTab('sell')}>{L('فاتورة جديدة', 'New sale')}</button><button className={'tab' + (tab === 'history' ? ' on' : '')} onClick={() => setTab('history')}>{L('الفواتير والمرتجعات', 'Invoices & returns')}</button></div>
       </div>
       {shift === null && tab === 'sell' && <div className="alert small">{L('الصندوق مسكّر على هالجهاز. افتحه من صفحة "الصندوق" مشان ينحسب النقدي صح آخر النهار.', 'The cash drawer is closed on this device. Open it on the "Cash drawer" page so cash adds up at closing.')}</div>}
@@ -184,6 +199,7 @@ export default function POS() {
               {results.map((i) => { const st = stock.get(i.id) || 0; return (
                 <button key={i.id} className="prod" onClick={(e) => { flyToCart(e.currentTarget); add(i); }}>
                   <ItemPic item={i} size={32} />
+                  <span role="button" tabIndex={0} className="prod-info" data-tour="pos-item-info" title={L('تفاصيل الدوا والباركود', 'Details and barcode')} aria-label={L('تفاصيل الدوا والباركود', 'Details and barcode')} onClick={(e) => { e.stopPropagation(); setInfo(i); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setInfo(i); } }}>i</span>
                   <span role="button" tabIndex={0} className="prod-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + i.id); }}>3D</span>
                   <b>{i.name}</b>
                   <span className="small muted">{[i.generic, i.strength].filter(Boolean).join(' · ')}</span>
@@ -238,13 +254,19 @@ export default function POS() {
               {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
               {lo.enabled && cust && <div className="small muted">{L('رح يكسب', 'Will earn')} <span className="num">{Math.floor(Math.min(paid, due) / lo.earnPer)}</span> {L('نقطة', 'points')} · {L('رصيده', 'balance')} <span className="num">{cust.points || 0}</span></div>}
               {method !== 'debt' && paidStr !== '' && <div className="spread small"><span>{change >= 0 ? L('الباقي للزبون', 'Change') : L('يُسجّل ديناً', 'Goes on account')}</span><Money v={Math.abs(change)} /></div>}
-              <div className="row pos-end" style={{ flexWrap: 'nowrap', gap: 8 }}><button className="btn pri" style={{ minHeight: 54, fontSize: 18, flex: 1 }} onClick={checkout}>{L('إتمام البيع', 'Complete sale')}</button><button className="btn danger" style={{ minHeight: 54 }} onClick={clearAll}>{L('إلغاء', 'Cancel')}</button></div>
+              <div className="row pos-end" style={{ flexWrap: 'nowrap', gap: 8 }}><button className="btn pri" style={{ minHeight: 54, fontSize: 18, flex: 1 }} onClick={() => checkout()}>{L('إتمام البيع', 'Complete sale')}</button><button className="btn danger" style={{ minHeight: 54 }} onClick={clearAll}>{L('إلغاء', 'Cancel')}</button></div>
               <div id="cart-end" style={{ height: 1, scrollMarginBottom: 110 }} />
             </>}
           </div>
         </div>
       )}
-      {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(code) => { setScan(false); const it = items.find((i) => i.barcode === code); if (it) add(it); else setQ(code); }} />}
+      {disp && <Modal title={L('شاشة الزبون', 'Customer display')} onClose={() => setDisp(false)} footer={<><button className="btn" onClick={() => setDisp(false)}>{L('إغلاق', 'Close')}</button><button className="btn pri" onClick={() => { location.hash = '#display'; }}>{L('اعرض على هالجهاز', 'Show on this device')}</button></>}>
+        <p style={{ margin: 0, lineHeight: 1.8 }}>{L('حطّي تابلت (أو تلفون قديم) عالطاولة ووجهو للزبون. فوتي عليه بحساب أي موظف، وافتحي هالشاشة منو (زر «اعرض على هالجهاز»). كل ما تضيفي دوا للفاتورة هون، بيطلع عندو مع السعر والمجموع، وQR المحفظة إذا اختاري الدفع بالمحفظة.', 'Put a tablet (or an old phone) on the counter facing the customer. Sign in on it with any staff account and open this screen there ("Show on this device"). Whatever you add to the invoice here appears there with prices, the total and the wallet QR when paying by wallet.')}</p>
+        <span className="small muted">{L('بدها المزامنة السحابية ونت. للرجوع من شاشة الزبون اكبسي × بالزاوية.', 'Needs cloud sync and internet. To leave the display, tap × in the corner.')}</span>
+      </Modal>}
+      {ctl && <ControlledModal items={cart.filter((l) => l.item.controlled)} customerId={customerId || undefined} patient={cust?.name} onClose={() => setCtl(false)} onDone={(id) => { setCtl(false); setRxId(id); checkout(id); }} />}
+      {info && <ItemInfoModal item={info} stock={stock.get(info.id) || 0} onClose={() => setInfo(null)} onAdd={() => { add(info); setInfo(null); }} on3D={() => go('shop', 'item:' + info.id)} />}
+      {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(code) => { setScan(false); if (cardHit(code)) return; const it = items.find((i) => i.barcode === code); if (it) add(it); else setQ(code); }} />}
       {receipt && <Receipt sale={receipt} onClose={() => setReceipt(null)} />}
       {req && <RequestModal initialName={q} onClose={() => setReq(false)} />}
       {newCust && <CustomerModal c={null} onClose={() => setNewCust(false)} onSaved={setCustomerId} />}
@@ -283,11 +305,20 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
     const lines = sale.lines.map((l) => `• ${l.name} ×${l.qty} = ${money(l.qty * l.price)}`).join('\n');
     return `${s.pharmacyName}\n${L('فاتورة', 'Invoice')} #${sale.no} · ${fmtDate(sale.at)} ${fmtTime(sale.at)}\n${lines}${sale.discount ? `\n${L('خصم', 'Discount')}: ${money(sale.discount)}` : ''}\n${L('المجموع', 'Total')}: ${money(sale.total)}\n${L('مدفوع', 'Paid')}: ${money(sale.paid)}${sale.total > sale.paid ? `\n${L('على الحساب', 'On account')}: ${money(sale.total - sale.paid)}` : ''}\n${s.receiptFooter}`;
   }
+  // idea 2: the Bluetooth thermal printer (inside the Android app)
+  const [bt, setBt] = useState<'' | 'busy'>('');
+  async function btGo() {
+    const node = document.querySelector('.modal .print-area') as HTMLElement | null; if (!node) return;
+    setBt('busy');
+    try { await btPrint(node); } catch (e) { const m = (e as Error).message; if (!/cancel/i.test(m)) alert(L('ما زبطت الطباعة بالبلوتوث: ', 'Bluetooth printing failed: ') + m + '\n' + L('تأكدي إنو الطابعة شغّالة وقريبة، وجرّبي تختاريها من جديد من الإعدادات.', 'Check the printer is on and near, and try choosing it again in Settings.')); }
+    setBt('');
+  }
   async function doReturn() { if (confirm(L('متأكد بدك ترجع كل الفاتورة؟ الأصناف بترجع للمخزون.', 'Return the whole invoice? Items go back to stock.'))) { await returnSale(sale.id); onClose(); } }
   return (
     <Modal title={`${L('فاتورة', 'Invoice')} #${sale.no}`} onClose={onClose} footer={<>
       {!sale.returned && can('returns') && <button className="btn danger" onClick={doReturn}>{L('مرتجع', 'Return')}</button>}
       <button className="btn" onClick={() => window.print()}><Icon n="print" />{L('طباعة', 'Print')}</button>
+      {btAvailable() && <button className="btn" data-tour="pos-btprint" disabled={bt === 'busy'} onClick={btGo}><Icon n="print" />{bt === 'busy' ? L('عم يطبع…', 'Printing…') : L('بلوتوث', 'Bluetooth')}</button>}
       <a className="btn" href={`https://wa.me/${waNumber(phone || cust?.phone || '')}?text=${encodeURIComponent(receiptText())}`} target="_blank" rel="noreferrer"><Icon n="whatsapp" />{L('واتساب', 'WhatsApp')}</a>
       <button className="btn pri" onClick={onClose}>{L('تم', 'Done')}</button></>}>
       {!cust?.phone && <input className="in" dir="ltr" inputMode="tel" placeholder={L('رقم الزبون لإرسال الفاتورة واتساب', 'Customer phone to send the receipt on WhatsApp')} value={phone} onChange={(e) => setPhone(e.target.value)} />}

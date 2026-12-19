@@ -56,4 +56,4 @@ export async function openReply(secret: string, blob: string) {
 }
 
 /** What a customer sends. */
-export interface WebOrder { id: string; at: number; name: string; phone: string; note?: string; lines: { id?: string; name: string; qty: number }[]; total?: number; kind: 'basket' | 'rx'; hasImage?: boolean; rk?: string /* per-order secret for the pharmacy's answer */ }
+export interface WebOrder { id: string; at: number; name: string; phone: string; note?: string; lines: { id?: string; name: string; qty: number }[]; total?: number; kind: 'basket' | 'rx'; hasImage?: boolean; rk?: string /* per-order secret for the pharmacy's answer */; delivery?: { address: string; time?: string } /* home delivery (idea 8) */ }

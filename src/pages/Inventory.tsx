@@ -1,3 +1,4 @@
+import { ItemBarcode } from '../components/ItemInfo';
 import { saveDoc } from '../docs';
 import { DocLink } from '../components/DocLink';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -155,11 +156,12 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
           <button type="button" className="btn sm" disabled={busy} onClick={async () => { setBusy(true); try { set({ icon: await makeIcon(it, s.ai) }); } catch (e) { alert((e as Error).message); } setBusy(false); }}><Icon n="spark" />{it.icon ? L('أيقونة AI جديدة', 'New AI icon') : L('ولّد أيقونة بالـ AI', 'Make an AI icon')}</button>
           {(it.image || it.icon) && <button type="button" className="btn sm ghost" onClick={() => set({ image: undefined, icon: undefined })}>{L('شيل الصورة', 'Remove picture')}</button>}
         </div><span className="small muted">{L('إذا ما في صورة أو ما تحمّلت، بتطلع أيقونة مرسومة بالذكاء الاصطناعي وعليها علامة AI.', 'With no photo (or one that fails to load) an AI-drawn icon is shown, marked AI.')}</span></Field>
-        <Field label={L('الباركود', 'Barcode')}><input className="in" dir="ltr" value={it.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} /></Field>
+        <Field label={L('الباركود', 'Barcode')}><input className="in" dir="ltr" value={it.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} /><ItemBarcode code={it.barcode} small /></Field>
         <Field label={L('سعر المبيع', 'Sell price')}><input className="in" inputMode="decimal" value={it.price || ''} onChange={(e) => set({ price: Number(e.target.value) })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
         <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><input className="in" inputMode="numeric" value={it.minStock} onChange={(e) => set({ minStock: Number(e.target.value) })} /></Field>
         <Field label={L('مكانه بالرفوف', 'Shelf')}><select className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })}><option value="">{L('تلقائي (حسب التصنيف)', 'Automatic (by category)')}</option>{SHELF_PLACES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}{it.shelf && !SHELF_PLACES.some((p) => p[0] === it.shelf) ? <option value={it.shelf}>{it.shelf}</option> : null}</select></Field>
         <label className="check"><input type="checkbox" checked={it.rx} onChange={(e) => set({ rx: e.target.checked })} />{L('يحتاج وصفة', 'Needs prescription')}</label>
+        <label className="check" data-tour="item-controlled"><input type="checkbox" checked={!!it.controlled} onChange={(e) => set({ controlled: e.target.checked, rx: e.target.checked || it.rx })} />{L('دوا مخدّر (ما بينباع إلا بوصفة مسجّلة)', 'Controlled drug (sold only with a recorded prescription)')}</label>
       </div>
       <div className="row"><button className="btn sm" onClick={aiFill} disabled={busy || !it.name}><Icon n="spark" />{L('عبّي التفاصيل بالذكاء الاصطناعي', 'Fill details with AI')}</button><button className="btn sm" onClick={aiAlt} disabled={busy || !it.name}><Icon n="spark" />{L('البدائل والجرعة', 'Alternatives & dose')}</button>{busy && <span className="spin" />}</div>
       {ai && <div className="alert g small" style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{ai}</div>}

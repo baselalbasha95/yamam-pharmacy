@@ -117,7 +117,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   // auto-lock after inactivity
   useEffect(() => {
-    if (!user || !s.autoLockMin) return;
+    if (!user || !s.autoLockMin || location.hash.startsWith('#display')) return; // the customer display (idea 13) stays signed in
     let t = setTimeout(lock, s.autoLockMin * 60000);
     const reset = () => { clearTimeout(t); t = setTimeout(lock, s.autoLockMin * 60000); };
     const ev = ['pointerdown', 'keydown', 'scroll'];

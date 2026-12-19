@@ -504,6 +504,13 @@ export default {
           const list = await site.presence(req.headers.get('x-sync-key') || '', b.id ? { id: cut(b.id, 24), name: cut(b.name, 40), role: cut(b.role, 16), page: cut(b.page, 24), away: !!b.away } : null);
           return list ? json({ list }) : json({ error: 'not the site pharmacy' }, 403);
         }
+        if (url.pathname === '/api/site/cart' && (req.method === 'POST' || req.method === 'GET')) {
+          const key = req.headers.get('x-sync-key') || '';
+          let put: { dev: string; data: string | null } | undefined;
+          if (req.method === 'POST') { const raw = await req.text(); if (raw.length > 40_000) return json({ error: 'too big' }, 413); const b = JSON.parse(raw || '{}') as { dev?: string; cart?: unknown }; put = { dev: String(b.dev || '').slice(0, 24), data: b.cart ? JSON.stringify(b.cart) : null }; }
+          const r = await site.liveCart(key, put);
+          return r.ok ? new Response(JSON.stringify({ cart: r.cart || null }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }) : json({ error: 'not the site pharmacy' }, 403);
+        }
         if (url.pathname === '/api/site/mine' && req.method === 'POST') return json({ mine: await site.isKey(req.headers.get('x-sync-key') || '') });
         if (url.pathname === '/api/site/release' && req.method === 'POST') return json({ ok: await site.release(req.headers.get('x-sync-key') || '') });
         return json({ error: 'not found' }, 404);

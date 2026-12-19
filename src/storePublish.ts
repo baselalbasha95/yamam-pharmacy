@@ -13,8 +13,12 @@ import { today } from './util';
 /** Everything the customer page shows. */
 export async function buildStoreCard(d: AppSettings, orderKey?: string): Promise<StoreCard> {
   const c: StoreCard = { ...d.store, orderKey: orderKey || undefined, theme: d.theme, name: d.pharmacyName, address: d.address, phone: d.phone, lang: d.lang === 'ar' ? 'ar' : 'en', cur: { symbol: d.currency.symbol, decimals: d.currency.decimals, after: d.currency.symbolAfter }, updated: today() };
+  if (d.store.deliveryOn) c.delivery = { fee: d.store.deliveryFee || 0 };
   if (d.store.showProducts === false) return c;
-  const [items, sm] = await Promise.all([db.items.toArray(), stockMap()]);
+  const [items, sm, offers] = await Promise.all([db.items.toArray(), stockMap(), db.offers.toArray()]);
+  // this week's offers (idea 7): the active ones, with their medicines' names
+  const day = today();
+  c.offers = offers.filter((o) => o.active && (!o.from || o.from <= day) && (!o.to || o.to >= day)).slice(0, 12).map((o) => ({ name: o.name, type: o.type, pct: o.pct, buy: o.buy, free: o.free, to: o.to, ids: o.itemIds.slice(0, 30), cat: o.category, items: o.itemIds.map((id) => items.find((i) => i.id === id)?.name).filter(Boolean).slice(0, 8) as string[] }));
   c.products = items.sort((a, b) => a.name.localeCompare(b.name, 'ar')).slice(0, 600).map((i) => {
     const photo = i.image && i.image.length < 60000 ? i.image : undefined;
     return { id: i.id, name: i.name, generic: i.generic, form: i.form, strength: i.strength, cat: i.category, price: d.store.showPrices === false ? undefined : i.price, rx: i.rx || undefined, inStock: (sm.get(i.id) || 0) > 0, pic: photo || i.icon, ai: !photo && !!i.icon ? true : undefined };

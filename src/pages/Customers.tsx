@@ -5,6 +5,7 @@ import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel } from '../components/ui';
 import { fmtDate, matches, isTouch } from '../util';
+import { code128Svg } from '../components/barcode';
 import { useAuth } from '../auth';
 import RefillsTab, { RefillEditor, dueRefills } from './Refills';
 import ShortagesTab from './Shortages';
@@ -23,7 +24,7 @@ export default function Customers() {
   const dueN = dueRefills(all, s.refillDaysBefore).length;
   const [q, setQ] = useState(''); const [onlyDebt, setOnlyDebt] = useState(false);
   const [edit, setEdit] = useState<Customer | 'new' | null>(null);
-  const list = (useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || []).filter((c) => matches(q, c.name, c.phone) && (!onlyDebt || c.balance > 0));
+  const list = (useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || []).filter((c) => matches(q, c.name, c.phone, cardCode(c.id)) && (!onlyDebt || c.balance > 0));
   const totalDebt = list.reduce((a, c) => a + Math.max(0, c.balance), 0);
   return (
     <>
@@ -42,10 +43,28 @@ export default function Customers() {
   );
 }
 
+/** The code on the customer's card (idea 6): scanned at the sell page it picks the customer. */
+export const cardCode = (id: string) => 'C' + id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 9).toUpperCase();
+
+/** A printable customer card: the pharmacy's name, the customer's name and phone, and the card's barcode. */
+function CustomerCard({ c, onClose }: { c: Customer; onClose: () => void }) {
+  const { L, s } = useSettings();
+  return (
+    <Modal title={L('بطاقة الزبون', 'Customer card')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" onClick={() => window.print()}><Icon n="print" />{L('اطبعي', 'Print')}</button></>}>
+      <span className="small muted">{L('اطبعيها وقصّيها (قياس بطاقة البنك). لما الزبون يجيبها، امسحي الباركود بالبيع (بالقارئ أو الكاميرا) فبيطلع حسابو ونقاطو فوراً.', 'Print and cut it (bank-card size). When the customer brings it, scan the barcode on the sell page (reader or camera) and their account and points come up at once.')}</span>
+      <div className="print-area wide"><div className="cust-card" data-tour="cust-card">
+        <div className="cust-card-top"><b>{s.pharmacyName}</b><span>{L('بطاقة زبون', 'Customer card')}</span></div>
+        <div className="cust-card-name">{c.name}</div>{c.phone && <div className="num" dir="ltr" style={{ fontSize: 12 }}>{c.phone}</div>}
+        <div className="cust-card-bc" dangerouslySetInnerHTML={{ __html: code128Svg(cardCode(c.id), 38, 1.4) }} /><div className="num" style={{ fontSize: 10, letterSpacing: 2 }}>{cardCode(c.id)}</div>
+      </div></div>
+    </Modal>
+  );
+}
+
 export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onClose: () => void; onSaved?: (id: string) => void }) {
   const { L, s, money } = useSettings();
   const [x, setX] = useState<Customer>(c || { id: uid(), name: '', balance: 0, createdAt: Date.now() });
-  const [amt, setAmt] = useState(''); const [m, setM] = useState<PayMethod>('cash');
+  const [amt, setAmt] = useState(''); const [m, setM] = useState<PayMethod>('cash'); const [card, setCard] = useState(false);
   const live = useLiveQuery(() => (c ? db.customers.get(c.id) : undefined), [c?.id]);
   const sales = useLiveQuery(() => (c ? db.sales.where('customerId').equals(c.id).reverse().sortBy('at') : Promise.resolve([] as Sale[])), [c?.id]) || [];
   const pays = useLiveQuery(() => (c ? db.payments.where('customerId').equals(c.id).toArray() : Promise.resolve([] as Payment[])), [c?.id]) || [];
@@ -67,6 +86,8 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
       </div>
       {c && s.loyalty.enabled && <div className="card spread"><span>{L('نقاط الولاء', 'Loyalty points')}</span><span><b className="num">{live?.points || 0}</b> = <Money v={(live?.points || 0) * s.loyalty.pointValue} /></span></div>}
       {c && <>
+        <button className="btn" data-tour="cust-card-btn" onClick={() => setCard(true)} style={{ alignSelf: 'flex-start' }}><Icon n="barcode" />{L('بطاقة الزبون (باركود)', 'Customer card (barcode)')}</button>
+        {card && <CustomerCard c={{ ...x }} onClose={() => setCard(false)} />}
         <RefillEditor c={c} />
         <div className="card spread"><span>{L('الرصيد عليه', 'Balance owed')}</span><span className="big"><Money v={balance} /></span></div>
         {balance > 0 && x.phone && <a className="btn" href={`https://wa.me/${waNumber(x.phone)}?text=${reminder}`} target="_blank" rel="noreferrer">{L('تذكير بالدين على واتساب', 'Send WhatsApp reminder')}</a>}

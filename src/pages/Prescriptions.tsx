@@ -11,33 +11,38 @@ import { useAuth } from '../auth';
 import { fmtDate, imageToDataURL, norm } from '../util';
 import { aiChat, parseJSON } from '../ai';
 import { DoseLabels } from './InventoryExtras';
+import { ControlledLog, InjectionLog } from './RxExtras';
 
 export default function Prescriptions() {
   const { L } = useSettings();
-  const [tab, setTab] = useState<'open' | 'dispensed' | 'doctors'>('open');
+  const [tab, setTab] = useState<'open' | 'dispensed' | 'doctors' | 'controlled' | 'injections' | 'delivery'>(() => (['controlled', 'injections', 'delivery'].includes(location.hash.split('/')[1] || '') ? location.hash.split('/')[1] : 'open') as 'open');
   const [edit, setEdit] = useState<Prescription | 'new' | null>(null);
-  const list = useLiveQuery((): Promise<Prescription[]> => (tab === 'doctors' ? Promise.resolve([]) : db.prescriptions.where('status').equals(tab).reverse().sortBy('at')), [tab]) || [];
+  const list = useLiveQuery((): Promise<Prescription[]> => (tab === 'doctors' || tab === 'controlled' || tab === 'injections' ? Promise.resolve([]) : tab === 'delivery' ? db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).reverse().sortBy('at') : db.prescriptions.where('status').equals(tab).reverse().sortBy('at')), [tab]) || [];
   const customers = useLiveQuery(() => db.customers.toArray(), []) || [];
+  const deliveries = useLiveQuery(() => db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).count(), []) || 0;
   const [bell, setBell] = useState(typeof Notification !== 'undefined' && Notification.permission === 'default');
   useEffect(() => { void syncOrders(); }, []);
   return (
     <>
       <div className="head"><h1>{L('الوصفات', 'Prescriptions')}<Help id="rx" /></h1><button className="btn pri" data-tour="rx-new" onClick={() => setEdit('new')}><Icon n="camera" />{L('وصفة جديدة', 'New prescription')}</button></div>
       {bell && <div className="alert g row" style={{ justifyContent: 'space-between' }} data-tour="rx-bell"><span>{L('بدك إشعار لما يوصل طلب من صفحة الزبائن؟', 'Get a notification when a customer orders from the customer page?')}</span><button className="btn sm pri" onClick={async () => { try { await Notification.requestPermission(); } catch { /* unsupported */ } setBell(false); }}>{L('إيه، نبّهني', 'Yes, notify me')}</button></div>}
-      <div className="tabs"><button className={'tab' + (tab === 'open' ? ' on' : '')} onClick={() => setTab('open')}>{L('بانتظار الصرف', 'To dispense')}</button><button className={'tab' + (tab === 'dispensed' ? ' on' : '')} onClick={() => setTab('dispensed')}>{L('مصروفة', 'Dispensed')}</button><button className={'tab' + (tab === 'doctors' ? ' on' : '')} onClick={() => setTab('doctors')}>{L('الأطباء', 'Doctors')}</button></div>
+      <div className="tabs"><button className={'tab' + (tab === 'open' ? ' on' : '')} onClick={() => setTab('open')}>{L('بانتظار الصرف', 'To dispense')}</button><button className={'tab' + (tab === 'dispensed' ? ' on' : '')} onClick={() => setTab('dispensed')}>{L('مصروفة', 'Dispensed')}</button><button className={'tab' + (tab === 'doctors' ? ' on' : '')} onClick={() => setTab('doctors')}>{L('الأطباء', 'Doctors')}</button><button className={'tab' + (tab === 'delivery' ? ' on' : '')} data-tour="rx-tab-delivery" onClick={() => setTab('delivery')}>{L('توصيل', 'Delivery')}{deliveries > 0 && <span className="num"> ({deliveries})</span>}</button><button className={'tab' + (tab === 'controlled' ? ' on' : '')} data-tour="rx-tab-controlled" onClick={() => setTab('controlled')}>{L('سجل المخدّرات', 'Controlled drugs')}</button><button className={'tab' + (tab === 'injections' ? ' on' : '')} data-tour="rx-tab-injections" onClick={() => setTab('injections')}>{L('الحقن', 'Injections')}</button></div>
       {tab === 'doctors' && <Doctors />}
+      {tab === 'controlled' && <ControlledLog />}
+      {tab === 'injections' && <InjectionLog />}
       <div className="grid">
         {list.map((p) => (
           <button key={p.id} className="card col" style={{ textAlign: 'start', cursor: 'pointer', gap: 6 }} onClick={() => setEdit(p)}>
             {p.image && <img src={p.image} alt="" style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 10 }} />}
-            {p.source === 'online' && <span className="row" style={{ gap: 4 }}><span className="pill g" data-tour="rx-online">{L('طلب أونلاين', 'Online order')}</span>{p.webState === 'unavailable' && <span className="pill r">{L('ما انقبل', 'Refused')}</span>}{p.webState === 'ready' && <span className="pill">{L('جاهز', 'Ready')}</span>}{p.lines.some((l) => l.refused) && p.webState !== 'unavailable' && <span className="pill a">{L('في دوا مرفوض', 'Part refused')}</span>}</span>}
+            {p.source === 'online' && <span className="row" style={{ gap: 4 }}><span className="pill g" data-tour="rx-online">{L('طلب أونلاين', 'Online order')}</span>{p.delivery && <span className="pill a">{L('توصيل', 'Delivery')}</span>}{p.webState === 'unavailable' && <span className="pill r">{L('ما انقبل', 'Refused')}</span>}{p.webState === 'ready' && <span className="pill">{L('جاهز', 'Ready')}</span>}{p.lines.some((l) => l.refused) && p.webState !== 'unavailable' && <span className="pill a">{L('في دوا مرفوض', 'Part refused')}</span>}</span>}
+            {p.delivery && <span className="small" style={{ whiteSpace: 'pre-wrap' }}>📍 {p.delivery.address}{p.delivery.time ? ' · ' + p.delivery.time : ''}{p.delivery.done ? ' · ' + L('انوصل ✓', 'delivered ✓') : ''}</span>}
             <b>{p.patient || customers.find((c) => c.id === p.customerId)?.name || L('بدون اسم', 'No name')}</b>
             {p.phone && <span className="small num" dir="ltr" style={{ alignSelf: 'flex-start' }}>{p.phone}</span>}
             <span className="small muted">{p.doctor && `${L('د.', 'Dr.')} ${p.doctor} · `}<span className="num">{fmtDate(p.at)}</span></span>
             <span className="small">{p.lines.map((l) => l.name).join('، ')}</span>
           </button>))}
       </div>
-      {!list.length && tab !== 'doctors' && <Empty>{L('ما في وصفات', 'No prescriptions')}</Empty>}
+      {!list.length && !['doctors', 'controlled', 'injections'].includes(tab) && <Empty>{L('ما في وصفات', 'No prescriptions')}</Empty>}
       {edit && <RxModal rx={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </>
   );
@@ -81,6 +86,13 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
       <PhotoPick onFile={onPhoto} camLabel={p.image ? L('صوّر من جديد', 'Retake') : L('صوّر الوصفة', 'Photograph')} pickLabel={L('من الصور', 'From gallery')} />
       {p.source === 'online' && <div className="alert g col" style={{ gap: 8 }}>
         <b>{L('طلب من صفحة الزبائن', 'Order from the customer page')}</b>
+        {p.delivery && <div className="card col rx-deliv" data-tour="rx-delivery" style={{ gap: 4 }}>
+          <span className="row" style={{ gap: 6 }}><span className="pill a">{L('توصيل للبيت', 'Home delivery')}</span>{p.delivery.done && <span className="pill g">{L('انوصل ✓', 'Delivered ✓')}</span>}</span>
+          <b style={{ whiteSpace: 'pre-wrap' }}>{p.delivery.address}</b>{p.delivery.time && <span className="small">{L('الوقت: ', 'Time: ')}{p.delivery.time}</span>}
+          <label className="row small" style={{ gap: 6 }}>{L('أجرة التوصيل', 'Delivery fee')}<input className="in" inputMode="decimal" style={{ width: 110 }} value={p.delivery.fee || ''} placeholder="0" onChange={(e) => set({ delivery: { ...p.delivery!, fee: Number(e.target.value) || 0 } })} /><span className="muted">{L('(0 = ببلاش هالمرة)', '(0 = free this time)')}</span></label>
+          <div className="row" style={{ gap: 6 }}><a className="btn sm" href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.delivery.address)} target="_blank" rel="noreferrer">{L('على الخريطة', 'On the map')}</a>
+            <button className="btn sm" onClick={() => set({ delivery: { ...p.delivery!, done: !p.delivery!.done } })}>{p.delivery.done ? L('لسا ما انوصل', 'Not delivered yet') : L('انوصل', 'Mark delivered')}</button></div>
+        </div>}
         <span className="small">{L('اتصلي بالزبون أو ابعتيلو واتساب لتأكدي الطلب والسعر ووقت الاستلام أو التوصيل. والزبون بيشوف حالة طلبو بصفحة الزبائن.', 'Call or WhatsApp the customer to confirm the order. The customer sees its state on the customer page.')}</span>
         <span className="small muted" data-tour="rx-webstate">{L('حالة الطلب عند الزبون:', 'State shown to the customer:')} <b>{({ received: L('وصل', 'Received'), ready: L('جاهز', 'Ready'), done: L('انستلم', 'Collected'), unavailable: L('ما انقبل', 'Not accepted') } as Record<string, string>)[p.webState || 'received']}</b></span>
         <OnlineAnswer p={p} set={set} items={items} />

@@ -16,6 +16,16 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-19d', steps: [
+    { route: 'home', t: ['١٤ شغلة جديدة 🎉', '14 new things 🎉'], b: ['الشعار صار اليمامة وبقلبها إشارة الصيدلية. ورح نفرجيكي الجديد بالبيع والوصفات والتقارير والإعدادات.', 'The logo is now the dove with the pharmacy cross. Here is what is new.'] },
+    { route: 'pos', sel: '[data-tour="pos-item-info"]', t: ['تفاصيل الدوا والباركود', 'Medicine details & barcode'], b: ['الـ «i» على بطاقة الدوا بتفتح تفاصيلو مع الباركود مرسوم. وبنافذة الدوا بالأدوية كمان.', 'The "i" opens the details with the barcode drawn.'] },
+    { route: 'pos', sel: '[data-tour="pos-display"]', t: ['شاشة الزبون', 'Customer display'], b: ['تابلت تاني وجهو للزبون بيفرجيه الأصناف والمجموع وانتي عم تبيعي. وبطاقة الزبون (من نافذة الزبون) بتنمسح هون فبينختار لحالو.', 'A second tablet shows the customer the items and total. Customer cards scan here too.'] },
+    { route: 'rx', sel: '[data-tour="rx-tab-delivery"]', t: ['توصيل، مخدّرات، وحقن', 'Delivery, controlled drugs, injections'], b: ['تبويبات جديدة: طلبات التوصيل، سجل الأدوية المخدّرة (علّمي الدوا «مخدّر» من نافذتو، وما بينباع إلا بوصفة مسجّلة)، وسجل الحقن.', 'New tabs: delivery orders, the controlled drugs log, and the injections log.'] },
+    { route: 'reports', sel: '[data-tour="rep-suppliers"]', t: ['الربح حسب المورد', 'Profit by supplier'], b: ['مين المستودع اللي بتربحي من بضاعتو أكتر. وبالإعدادات جنب كل موظف فواتيرو ومبيعو.', 'Which supplier earns you most. Staff sales are in Settings.'] },
+    { route: 'settings', sel: '[data-tour="settings-delivery"]', t: ['التوصيل وعروض الأسبوع', 'Delivery and weekly offers'], b: ['شغّلي التوصيل وحطي الأجرة. وعروضك بتطلع لحالها بصفحة الزبائن، وتذكير الدوا المزمن فيه رابط «جهّزيلي ياه».', 'Turn on delivery and set the fee. Your offers appear on the customer page by themselves.'] },
+    { route: 'settings', sel: '[data-tour="settings-apk"]', t: ['تطبيقين أندرويد', 'Two Android apps'], b: ['تطبيق الصيدلية وتطبيق الزبائن. بتطبيق الصيدلية: مسح باركود أسرع، عدّ بالكاميرا بالجرد، وطباعة فواتير بالبلوتوث.', 'The pharmacy app and the customers app. In the app: faster scanning, camera counting, Bluetooth printing.'] },
+    { route: 'shop', sel: '[data-tour="shop3d-shelfcam"]', t: ['صوّري رف', 'Photograph a shelf'], b: ['صوّري الرف والذكاء الاصطناعي بيقرا العلب، بتأكّدي، وكل دوا بينحطّ بمكانو بالمحل 3D.', 'Photograph a shelf; AI reads the boxes and each medicine gets its place.'] },
+  ] },
   { id: '2026-12-19c', steps: [
     { route: 'items', sel: '[data-tour="items-list"]', t: ['باركود للأدوية اللي بلا باركود', 'Barcodes for medicines without one'], b: ['بالأدوية والمخزون، جنب كل دوا مكتوب عليه «بلا باركود» صار في زر «اطبع باركود». وبفلتر «بلا باركود» في زر «اطبع باركود لكلهن». وبنافذة «ملصقات» صار في فلتر «بلا باركود بس».', 'In Medicines & stock, each medicine marked "No barcode" has a "Print barcode" button. The "No barcode" filter has "Print barcodes for all of them". And the "Labels" window has a "No barcode only" filter.'] },
   ] },

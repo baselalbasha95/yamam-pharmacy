@@ -1,6 +1,7 @@
 // Chronic-medicine refill reminders.
 // Each customer can have refills: [{itemId, name, everyDays, last}]. A sale to that customer of that item
 // updates `last` automatically (db.commitSale). A refill is due when last + everyDays − daysBefore <= today.
+import { reorderLink } from './Store';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db, type Customer, type Refill } from '../db';
@@ -47,7 +48,7 @@ export default function RefillsTab() {
         <div className="spread"><h2>{L('لازم نذكّرهم', 'Due for a reminder')} (<span className="num">{due.length}</span>)<Help id="customers.refills" /></h2><button className="btn sm" onClick={() => setSuggest(true)}><Icon n="spark" />{L('اقترح من سجل المشتريات', 'Suggest from purchase history')}</button></div>
         <div className="small muted">{L('التطبيق بيحسب امتى بيخلص الدواء من آخر مرة اشتراه الزبون. لما يشتريه من جديد، التذكير بيتجدد لحالو.', 'The app works out when each medicine runs out from the last purchase. When the customer buys it again, the reminder resets by itself.')}</div>
         {due.map((d) => {
-          const msg = refillMessage(s.refillMsg, { name: d.c.name, med: d.r.name, pharmacy: s.pharmacyName, date: d.next });
+          const msg = refillMessage(s.refillMsg, { name: d.c.name, med: d.r.name, pharmacy: s.pharmacyName, date: d.next }) + '\n\n' + L('بدك نجهّزلك ياه؟ اكبس هون وابعت الطلب:', 'Shall we prepare it for you? Tap here and send the order:') + '\n' + reorderLink(new URL('store', location.href.split('#')[0]).href, [{ i: d.r.itemId, n: d.r.name, q: 1 }]);
           return (
             <div key={d.c.id + d.idx} className="cart-line" style={{ gridTemplateColumns: '1fr auto' }}>
               <div className="col" style={{ gap: 2 }}>

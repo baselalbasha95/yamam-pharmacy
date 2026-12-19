@@ -7,7 +7,7 @@ import { DEMO_AI_KEY, DEMO_FEEDBACK_PHONE } from './demo';
 
 export type AIProvider = 'gemini' | 'openai' | 'anthropic' | 'ollama' | 'none';
 
-export interface StoreInfo { about: string; opens: string; closes: string; closedDay: number; hoursNote: string; mapUrl: string; whatsapp: string; services: string; shopPhoto?: string; ownerPhoto?: string; ownerCut?: string; ownerName?: string; ownerTitle?: string; ownerNote?: string; showProducts?: boolean; showPrices?: boolean; }
+export interface StoreInfo { about: string; opens: string; closes: string; closedDay: number; hoursNote: string; mapUrl: string; whatsapp: string; services: string; shopPhoto?: string; ownerPhoto?: string; ownerCut?: string; ownerName?: string; ownerTitle?: string; ownerNote?: string; showProducts?: boolean; showPrices?: boolean; deliveryOn?: boolean /* home delivery offered on the customer page (idea 8) */; deliveryFee?: number /* 0 = free */; }
 
 export interface AppSettings {
   pharmacyName: string;

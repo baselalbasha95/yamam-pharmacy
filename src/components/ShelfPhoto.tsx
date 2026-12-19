@@ -1,0 +1,57 @@
+// Idea 1, the shelf map by camera (first step): photograph a shelf unit, the AI reads the names on the boxes, the matching
+// medicines are listed and, once confirmed, they are pinned to that unit (item.shelf), so the 3D shop puts them there.
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
+import { db, audit } from '../db';
+import { useSettings } from '../settings';
+import { Field, Modal, PhotoPick } from './ui';
+import { SHELF_PLACES } from '../shop3d/packs';
+import { aiChat, parseJSON } from '../ai';
+import { imageToDataURL } from '../util';
+import { matchItem } from '../orders';
+
+const PROMPT = 'You see a photo of pharmacy shelves. Read every medicine or product box, bottle or tube whose name is legible. Return only JSON: {"names": [{"name": trade name as printed (Latin or Arabic), "strength": if printed}]}. One entry per product (not per box). Do not guess names you cannot read.';
+
+export function ShelfPhotoModal({ onClose }: { onClose: () => void }) {
+  const { L, s } = useSettings();
+  const items = useLiveQuery(() => db.items.toArray(), []) || [];
+  const [unit, setUnit] = useState(SHELF_PLACES[0][0]); const [img, setImg] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [rows, setRows] = useState<{ read: string; id?: string; pick: boolean }[] | null>(null); const [done, setDone] = useState(0);
+  async function read(f: File) {
+    setErr(''); setRows(null); setDone(0);
+    const data = await imageToDataURL(f, 1600, 0.8); setImg(data); setBusy(true);
+    try {
+      const out = parseJSON<{ names?: { name: string; strength?: string }[] }>(await aiChat(s.ai, PROMPT, [{ role: 'user', text: 'Read the products on this shelf.', image: data }], { json: true }));
+      const seen = new Set<string>();
+      setRows((out.names || []).map((n) => { const it = matchItem(items, [n.name, n.strength].filter(Boolean).join(' ')) || matchItem(items, n.name); const r = { read: [n.name, n.strength].filter(Boolean).join(' '), id: it && !seen.has(it.id) ? it.id : undefined, pick: !!it && !seen.has(it.id) }; if (it) seen.add(it.id); return r; }));
+    } catch (e) { setErr(L('ما قدر الذكاء الاصطناعي يقرا الصورة: ', 'The AI could not read the photo: ') + (e as Error).message); }
+    setBusy(false);
+  }
+  async function save() {
+    const pick = (rows || []).filter((r) => r.pick && r.id);
+    await db.transaction('rw', db.items, async () => { for (const r of pick) await db.items.update(r.id!, { shelf: unit }); });
+    audit('shelf-photo', `${unit}: ${pick.length}`); setDone(pick.length);
+  }
+  const place = SHELF_PLACES.find((p) => p[0] === unit)!;
+  return (
+    <Modal title={L('صوّري رف: مين عليه؟', 'Photograph a shelf: what is on it?')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button>{rows && rows.some((r) => r.pick && r.id) && !done && <button className="btn pri" onClick={save}>{L('ثبّتي المختار على ', 'Pin the chosen to ')}{L(place[1], place[2])}</button>}</>}>
+      <span className="small muted" data-tour="shelf-photo">{L('اختاري الوحدة، وصوّري رف رف. الذكاء الاصطناعي بيقرا أسماء العلب، وإنتي بتأكدي. الأدوية المؤكّدة بتنحط بهالوحدة بالمحل 3D. القراءة ممكن تغلط، فراجعي القائمة قبل الحفظ.', 'Choose the unit and photograph one shelf at a time. The AI reads the names on the boxes and you confirm. Confirmed medicines are placed on that unit in the 3D shop. Reading can be wrong: check the list before saving.')}</span>
+      <div className="form">
+        <Field label={L('الوحدة', 'Unit')}><select className="in" value={unit} onChange={(e) => { setUnit(e.target.value); setDone(0); }}>{SHELF_PLACES.map(([k, a, b]) => <option key={k} value={k}>{L(a, b)}</option>)}</select></Field>
+        <Field label={L('صورة الرف', 'Shelf photo')}><PhotoPick small onFile={read} camLabel={L('صوّري', 'Camera')} pickLabel={L('من الصور', 'Gallery')} /></Field>
+      </div>
+      {img && <img src={img} alt="" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 12 }} />}
+      {busy && <div className="row"><span className="spin" />{L('عم يقرا العلب…', 'Reading the boxes…')}</div>}
+      {err && <div className="alert r small">{err}</div>}
+      {rows && <div className="col" style={{ gap: 4 }}>
+        <b className="small">{L('انقرا ', 'Read ')}<span className="num">{rows.length}</span>{L(' اسم، منهن ', ' names, ')}<span className="num">{rows.filter((r) => r.id).length}</span>{L(' بأصنافك:', ' in your items:')}</b>
+        {rows.map((r, k) => { const it = items.find((i) => i.id === r.id); return (
+          <label key={k} className="row small" style={{ gap: 8, opacity: it ? 1 : 0.6 }}>
+            <input type="checkbox" disabled={!it} checked={r.pick} onChange={(e) => setRows((rs) => rs!.map((x, j) => (j === k ? { ...x, pick: e.target.checked } : x)))} />
+            <span>{r.read}</span>{it ? <b>← {it.name}{it.shelf && it.shelf !== unit && <span className="muted"> ({L('كان ب', 'was on ')}{it.shelf})</span>}</b> : <span className="muted">{L('مش بأصنافك', 'not in your items')}</span>}
+          </label>); })}
+      </div>}
+      {done > 0 && <div className="alert g small">{L('انحطّ ', 'Placed ')}<span className="num">{done}</span>{L(' دوا على ', ' medicines on ')}{L(place[1], place[2])}{L('. صوّري الرف الجاي.', '. Photograph the next shelf.')}</div>}
+    </Modal>
+  );
+}

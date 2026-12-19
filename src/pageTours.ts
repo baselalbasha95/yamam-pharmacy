@@ -70,6 +70,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     s('table', ['جدول الفواتير', 'رقم الفاتورة (فيه رمز الجهاز)، والوقت، والأصناف، والمجموع، وطريقة الدفع.'], ['Invoice table', 'Number (with device code), time, items, total, payment.']),
     { sel: '.tabs button', text: 'فاتورة جديدة', click: 'فاتورة جديدة', t: ['رجعنا للبيع', 'Back to selling'], b: ['خلصنا جولة صفحة البيع.', 'That is the sales page.'] },
     s('[data-tour="pos-item-info"]', ['تفاصيل الدوا', 'الـ «i» الصغيرة على بطاقة الدوا بتفتح تفاصيلو: المادة الفعالة، الشكل، التركيز، السعر، المخزون، وإذا بوصفة أو مخدّر، والباركود مرسوم (ممكن تمسحيه من الشاشة).'], ['Medicine details', 'The small "i" on a card opens its details: ingredient, form, strength, price, stock, Rx/controlled, and the barcode drawn (scannable from the screen).']),
+    s('[data-tour="pos-fee"]', ['أجرة التوصيل', 'لما تصرفي طلب توصيل، أجرتو بتنحط هون لحالها وبتنزاد عالمجموع. فيكي تغيّريها، أو × بتشيلها.'], ['Delivery fee', 'When you dispense a delivery order its fee is added here; change it or remove it with ×.']),
     s('[data-tour="pos-display"]', ['شاشة الزبون', 'تابلت أو تلفون تاني عالطاولة وجهو للزبون: بيفرجيه الأصناف والمجموع وكود المحفظة وانتي عم تبيعي. افتحيه على الجهاز التاني من نفس الزر.'], ['Customer display', 'A second tablet facing the customer shows the items, total and wallet QR while you sell.']),
   ],
   cash: [

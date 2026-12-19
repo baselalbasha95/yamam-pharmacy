@@ -213,6 +213,19 @@ with sync_playwright() as p:
         check('online order arrives with the delivery address', got)
         nav(a, 'rx'); a.locator('[data-tour="rx-tab-delivery"]').click(); a.wait_for_timeout(600)
         check('delivery tab lists it', 'المزة' in a.locator('body').inner_text())
+        # dispensing it: the delivery fee goes on the invoice and into the total
+        a.locator('.card', has_text='المزة').last.click(); a.wait_for_timeout(700)
+        a.locator('.modal button:has-text("اصرف للبيع")').click(); a.wait_for_timeout(1500); close_tours(a)
+        fv = a.locator('[data-tour="pos-fee"] input').input_value() if a.locator('[data-tour="pos-fee"]').count() else ''
+        check('dispensing puts the delivery fee on the invoice', fv == '5000', fv)
+        n0 = len(a.evaluate(READ, 'sales'))
+        a.locator('button:has-text("إتمام البيع")').first.click(); a.wait_for_timeout(1500)
+        if a.locator('[data-tour="pos-controlled"]').count(): close_modals(a)
+        sales = sorted(a.evaluate(READ, 'sales'), key=lambda x: x['at'])
+        last = sales[-1] if len(sales) > n0 else {}
+        check('sale total includes the fee', last.get('fee') == 5000 and abs(last['total'] - (sum(l['qty'] * l['price'] for l in last['lines']) - last['discount'] + 5000)) < 1, {k: last.get(k) for k in ('fee', 'total', 'discount')})
+        check('receipt shows the delivery fee', 'أجرة التوصيل' in a.locator('.modal').inner_text() if a.locator('.modal').count() else False)
+        close_modals(a)
         # weekly offers: make one, then the published page shows it
         it2 = items[10]
         a.evaluate("""(id) => new Promise((res) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const t = r.result.transaction('offers', 'readwrite'); t.objectStore('offers').put({ id: 'o-test', name: 'عرض الأسبوع', kind: 'pct', pct: 15, itemIds: [id], active: true, from: '', to: '', updatedAt: Date.now(), _dirty: 1 }); t.oncomplete = res; }; })""", it2['id'])

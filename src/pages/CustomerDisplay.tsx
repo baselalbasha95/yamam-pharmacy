@@ -31,6 +31,7 @@ export default function CustomerDisplay() {
           <div className="cdisp-sum">
             {cart.customer && <div className="cdisp-row"><span>{L('الزبون', 'Customer')}</span><b>{cart.customer}</b></div>}
             {cart.discount > 0 && <div className="cdisp-row"><span>{L('الخصم', 'Discount')}</span><Money v={-cart.discount} /></div>}
+            {!!cart.fee && <div className="cdisp-row"><span>{L('أجرة التوصيل', 'Delivery fee')}</span><Money v={cart.fee} /></div>}
             <div className="cdisp-row big"><span>{L('المطلوب', 'To pay')}</span><Money v={cart.due} /></div>
             <div className="cdisp-row"><span>{L('طريقة الدفع', 'Payment')}</span><b>{payLabel(cart.method, L)}</b></div>
             {qr && <div className="cdisp-qr"><img src={qr} alt="" /><span>{L('امسح لتدفع', 'Scan to pay')}</span></div>}

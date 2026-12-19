@@ -25,7 +25,7 @@ interface Line { item: Item; qty: number; price: number }
 
 /** The invoice being prepared survives moving to another page (and an app reload) until it is sold or emptied. */
 const DRAFT = 'posDraft';
-interface Draft { cart: Line[]; customerId: string; discount: number; method: PayMethod; paidStr: string; ref: string; rxId?: string; insurerId: string; usePoints: boolean }
+interface Draft { cart: Line[]; customerId: string; discount: number; method: PayMethod; paidStr: string; ref: string; rxId?: string; insurerId: string; usePoints: boolean; fee?: number }
 function readDraft(): Draft | null { try { const v = sessionStorage.getItem(DRAFT); return v ? JSON.parse(v) as Draft : null; } catch { return null; } }
 function writeDraft(d: Draft) {
   try {
@@ -56,6 +56,7 @@ export default function POS() {
   useCartInView(cart.length > 0);
   const [discount, setDiscount] = useState(draft?.discount || 0);
   const [customerId, setCustomerId] = useState(draft?.customerId || '');
+  const [fee, setFee] = useState(draft?.fee || 0); // delivery fee of the order being dispensed
   const [method, setMethod] = useState<PayMethod>(draft?.method || 'cash');
   const [paidStr, setPaidStr] = useState(draft?.paidStr || '');
   const [ref, setRef] = useState(draft?.ref || '');
@@ -81,6 +82,7 @@ export default function POS() {
     db.prescriptions.get(param.slice(3)).then(async (rx) => {
       if (!rx) return;
       setRxId(rx.id); if (rx.customerId) setCustomerId(rx.customerId);
+      setFee(rx.delivery && !rx.delivery.done ? rx.delivery.fee || 0 : 0); // home delivery: its fee goes on the invoice (editable)
       const lines: Line[] = [];
       for (const l of rx.lines) { const it = l.itemId ? await db.items.get(l.itemId) : undefined; if (it) lines.push({ item: it, qty: l.qty || 1, price: it.price }); }
       setCart(lines);
@@ -101,7 +103,7 @@ export default function POS() {
       setCart((c) => c.filter((l) => fresh.has(l.item.id)).map((l) => ({ ...l, item: fresh.get(l.item.id)!, price: fresh.get(l.item.id)!.price })));
     });
   }, [draft]);
-  useEffect(() => { writeDraft({ cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints }); }, [cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints]);
+  useEffect(() => { writeDraft({ cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints, fee }); }, [cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints, fee]);
   const cust = customers.find((x) => x.id === customerId);
   const sub = cart.reduce((a, l) => a + l.qty * l.price, 0);
   const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, category: l.item.category })), offers, today());
@@ -112,12 +114,13 @@ export default function POS() {
   const canRedeem = !!(lo.enabled && cust && (cust.points || 0) >= lo.minRedeem && lo.pointValue > 0);
   const pointsDisc = usePoints && canRedeem ? Math.min(beforePoints, (cust!.points || 0) * lo.pointValue) : 0;
   const pointsUsed = pointsDisc ? Math.ceil(pointsDisc / lo.pointValue) : 0;
-  const total = Math.max(0, beforePoints - pointsDisc);
+  const meds = Math.max(0, beforePoints - pointsDisc);
+  const total = meds + (fee > 0 ? fee : 0);
   const insurer = insurers.find((x) => x.id === insurerId);
-  const insurerShare = insurer ? Math.round((total * insurer.coverPct) / 100) : 0;
+  const insurerShare = insurer ? Math.round((meds * insurer.coverPct) / 100) : 0; // insurance covers the medicines, not the delivery
   const due = total - insurerShare;
   // idea 13: the customer display shows this invoice as it is prepared
-  useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: l.item.name, qty: l.qty, price: l.price })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) - due), total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: l.item.name, qty: l.qty, price: l.price })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) + (fee > 0 ? fee : 0) - total), fee: fee > 0 ? fee : undefined, total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const paid = method === 'debt' ? 0 : paidStr === '' ? due : Number(paidStr);
   const change = paid - due;
 
@@ -154,7 +157,7 @@ export default function POS() {
   /** Drop the whole invoice in one go (asked first: it cannot be brought back). Nothing was saved yet, so stock is untouched. */
   function clearAll() {
     if (!confirm(L('إلغاء الفاتورة كلها؟ كل الأصناف اللي فيها بتنشال.', 'Cancel the whole invoice? Every item in it is removed.'))) return;
-    setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setMethod('cash'); setCustomerId(''); setCheck(null);
+    setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setFee(0); setMethod('cash'); setCustomerId(''); setCheck(null);
   }
 
   async function checkout(rxOverride?: string) {
@@ -164,9 +167,9 @@ export default function POS() {
     if (!rxNow && cart.some((l) => l.item.controlled)) { setCtl(true); return; }
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
     const note = [...offerHits.map((d) => d.offer.name), custDisc ? `${L('خصم زبون', 'Customer discount')} ${cust?.discountPct}%` : '', pointsUsed ? `${L('نقاط', 'Points')} ${pointsUsed}` : ''].filter(Boolean).join(' · ') || undefined;
-    const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: l.item.name, qty: l.qty, price: l.price, cost: 0 })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: rxNow, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
+    const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: l.item.name, qty: l.qty, price: l.price, cost: 0 })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, fee: fee > 0 ? fee : undefined, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: rxNow, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
     setUsePoints(false); setInsurerId('');
-    setReceipt(sale); setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setMethod('cash'); setCustomerId('');
+    setReceipt(sale); setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setFee(0); setMethod('cash'); setCustomerId('');
   }
 
   async function aiCheck() {
@@ -250,6 +253,7 @@ export default function POS() {
               {custDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('خصم الزبون', 'Customer discount')} <span className="num">{cust?.discountPct}%</span></span><span>−<Money v={custDisc} /></span></div>}
               {canRedeem && <label className="check small"><input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />{L('استعمل نقاط الولاء', 'Use loyalty points')} (<span className="num">{cust!.points}</span> = <Money v={(cust!.points || 0) * lo.pointValue} />)</label>}
               {pointsDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('نقاط', 'Points')} <span className="num">{pointsUsed}</span></span><span>−<Money v={pointsDisc} /></span></div>}
+              {(fee > 0 || rxId) && <div className="spread small" data-tour="pos-fee"><span className="muted">{L('أجرة التوصيل', 'Delivery fee')}</span><span className="row" style={{ gap: 6 }}><input className="in" inputMode="decimal" dir="ltr" style={{ width: 100 }} placeholder="0" value={fee || ''} onChange={(e) => setFee(Math.max(0, Number(e.target.value.replace(/[^\d.]/g, '')) || 0))} />{fee > 0 && <button className="btn ghost sm" onClick={() => setFee(0)} aria-label={L('بلا أجرة', 'No fee')}>×</button>}</span></div>}
               <div className="spread"><span className="muted">{L('المجموع', 'Total')}</span><span className="total tick" key={total}><Money v={total} /></span></div>
               {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
               {lo.enabled && cust && <div className="small muted">{L('رح يكسب', 'Will earn')} <span className="num">{Math.floor(Math.min(paid, due) / lo.earnPer)}</span> {L('نقطة', 'points')} · {L('رصيده', 'balance')} <span className="num">{cust.points || 0}</span></div>}
@@ -303,7 +307,7 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
   const [phone, setPhone] = useState('');
   function receiptText() {
     const lines = sale.lines.map((l) => `• ${l.name} ×${l.qty} = ${money(l.qty * l.price)}`).join('\n');
-    return `${s.pharmacyName}\n${L('فاتورة', 'Invoice')} #${sale.no} · ${fmtDate(sale.at)} ${fmtTime(sale.at)}\n${lines}${sale.discount ? `\n${L('خصم', 'Discount')}: ${money(sale.discount)}` : ''}\n${L('المجموع', 'Total')}: ${money(sale.total)}\n${L('مدفوع', 'Paid')}: ${money(sale.paid)}${sale.total > sale.paid ? `\n${L('على الحساب', 'On account')}: ${money(sale.total - sale.paid)}` : ''}\n${s.receiptFooter}`;
+    return `${s.pharmacyName}\n${L('فاتورة', 'Invoice')} #${sale.no} · ${fmtDate(sale.at)} ${fmtTime(sale.at)}\n${lines}${sale.discount ? `\n${L('خصم', 'Discount')}: ${money(sale.discount)}` : ''}${sale.fee ? `\n${L('أجرة التوصيل', 'Delivery fee')}: ${money(sale.fee)}` : ''}\n${L('المجموع', 'Total')}: ${money(sale.total)}\n${L('مدفوع', 'Paid')}: ${money(sale.paid)}${sale.total > sale.paid ? `\n${L('على الحساب', 'On account')}: ${money(sale.total - sale.paid)}` : ''}\n${s.receiptFooter}`;
   }
   // idea 2: the Bluetooth thermal printer (inside the Android app)
   const [bt, setBt] = useState<'' | 'busy'>('');
@@ -329,6 +333,7 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
         {seller && <div className="small">{L('البائع', 'Served by')}: {seller.name}</div>}
         <table className="tbl"><tbody>{sale.lines.map((l, i) => <tr key={i}><td>{l.name}</td><td><span className="num">{l.qty}</span></td><td style={{ textAlign: 'end' }}><Money v={l.qty * l.price} /></td></tr>)}</tbody></table>
         {sale.discount > 0 && <div className="spread"><span>{L('خصم', 'Discount')}</span><Money v={sale.discount} /></div>}
+        {!!sale.fee && <div className="spread"><span>{L('أجرة التوصيل', 'Delivery fee')}</span><Money v={sale.fee} /></div>}
         <div className="spread" style={{ fontSize: 18, fontWeight: 800 }}><span>{L('المجموع', 'Total')}</span><Money v={sale.total} /></div>
         <div className="spread small"><span>{payLabel(sale.method, L)}{sale.ref ? ` · ${sale.ref}` : ''}</span><span>{L('مدفوع', 'Paid')} <Money v={sale.paid} /></span></div>
         {sale.note && <div className="small muted">{sale.note}</div>}

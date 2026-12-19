@@ -4,7 +4,7 @@ import { cloudUrl, getConfig } from './sync';
 import { siteCapable } from './site';
 import { deviceId } from './db';
 
-export interface LiveCart { lines: { name: string; qty: number; price: number }[]; discount: number; total: number; due: number; method: string; customer?: string; at: number }
+export interface LiveCart { lines: { name: string; qty: number; price: number }[]; discount: number; fee?: number; total: number; due: number; method: string; customer?: string; at: number }
 
 async function key() { if (!siteCapable() || !navigator.onLine) return ''; const c = await getConfig(); return c.enabled && c.url === cloudUrl() && c.key.length >= 16 ? c.key : ''; }
 let timer = 0; let lastSent = '';

@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-19e', steps: [
+    { route: 'rx', sel: '[data-tour="rx-tab-delivery"]', t: ['أجرة التوصيل عالفاتورة', 'Delivery fee on the invoice'], b: ['لما تصرفي طلب توصيل للبيع، أجرتو بتنحط عالفاتورة لحالها وبتنزاد عالمجموع وعالإيصال. فيكي تغيّريها أو تشيليها قبل «إتمام البيع».', 'Dispensing a delivery order adds its fee to the invoice, total and receipt. You can change or remove it.'] },
+  ] },
   { id: '2026-12-19d', steps: [
     { route: 'home', t: ['١٤ شغلة جديدة 🎉', '14 new things 🎉'], b: ['الشعار صار اليمامة وبقلبها إشارة الصيدلية. ورح نفرجيكي الجديد بالبيع والوصفات والتقارير والإعدادات.', 'The logo is now the dove with the pharmacy cross. Here is what is new.'] },
     { route: 'pos', sel: '[data-tour="pos-item-info"]', t: ['تفاصيل الدوا والباركود', 'Medicine details & barcode'], b: ['الـ «i» على بطاقة الدوا بتفتح تفاصيلو مع الباركود مرسوم. وبنافذة الدوا بالأدوية كمان.', 'The "i" opens the details with the barcode drawn.'] },

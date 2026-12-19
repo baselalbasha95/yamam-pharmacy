@@ -28,7 +28,7 @@ export default function Inventory() {
   const { can } = useAuth();
   const canEdit = can('items.edit');
   const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref'>(param === 'ref' ? 'ref' : 'items');
-  const [prices, setPrices] = useState(false); const [labels, setLabels] = useState(false);
+  const [prices, setPrices] = useState(false); const [labels, setLabels] = useState<string[] | null>(null);
 
   const rows = useLiveQuery(async () => {
     const [items, batches] = await Promise.all([db.items.orderBy('name').toArray(), db.batches.toArray()]);
@@ -54,7 +54,7 @@ export default function Inventory() {
   return (
     <>
       <div className="head"><h1>{L('الأدوية والمخزون', 'Medicines & stock')}<Help id="items" /></h1>
-        <div className="row" data-tour="items-tools">{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}<button className="btn" onClick={() => setLabels(true)}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}</div>
+        <div className="row" data-tour="items-tools">{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}</div>
       </div>
       {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
       {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
@@ -63,11 +63,12 @@ export default function Inventory() {
         {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')]] as [Filter, string][]).map(([k, t]) => <button key={k} className={'tab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{t}</button>)}
       </div>
       <input className="in" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
+      {f === 'nobarcode' && list.length > 0 && <div className="row"><button className="btn" data-tour="items-print-all-bc" onClick={() => setLabels(list.map((r) => r.i.id))}><Icon n="barcode" />{L('اطبع باركود لكلهن', 'Print barcodes for all of them')} <span className="num">({list.length})</span></button></div>}
       <div className="card scroll" data-tour="items-list">
         <table className="tbl stack item-rows"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المادة الفعالة', 'Ingredient')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('السعر', 'Price')}</th><th>{L('أقرب انتهاء', 'Next expiry')}</th><th></th></tr></thead>
           <tbody>{list.map((r) => (
             <tr key={r.i.id} className={canEdit ? 'click' : ''} onClick={() => canEdit && setEdit(r.i)}>
-              <td data-l={L('الصنف', 'Item')}><span className="row ir-item" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}><ItemPic item={r.i} size={38} /><span className="ir-text"><b>{r.i.name}</b> <span className="small muted">{r.i.strength}</span>{r.i.barcode ? <div className="small muted"><span className="num">{r.i.barcode}</span></div> : <div className="small" style={{ color: 'var(--amber, #b7791f)' }}>{L('بلا باركود', 'No barcode')}</div>}</span></span></td>
+              <td data-l={L('الصنف', 'Item')}><span className="row ir-item" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}><ItemPic item={r.i} size={38} /><span className="ir-text"><b>{r.i.name}</b> <span className="small muted">{r.i.strength}</span>{r.i.barcode ? <div className="small muted"><span className="num">{r.i.barcode}</span></div> : <div className="small row" style={{ color: 'var(--amber, #b7791f)', gap: 6 }}>{L('بلا باركود', 'No barcode')}<button className="btn sm ghost" data-tour="item-print-bc" title={L('اعملّو باركود واطبعي ملصق', 'Make a barcode and print a label')} onClick={(e) => { e.stopPropagation(); setLabels([r.i.id]); }}><Icon n="barcode" />{L('اطبع باركود', 'Print barcode')}</button></div>}</span></span></td>
               <td data-l={L('المادة الفعالة', 'Ingredient')} className="muted">{r.i.generic}</td>
               <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><span className="num">{r.stock}</span></span></td>
               <td data-l={L('السعر', 'Price')}><Money v={r.i.price} />{r.i.officialPrice != null && r.i.price > r.i.officialPrice && <span className="pill r" title={L('أعلى من السعر الرسمي', 'Above official price')}>{L('فوق الرسمي', 'Above official')}</span>}</td>
@@ -78,7 +79,7 @@ export default function Inventory() {
       </div>
       </>}
       {prices && <PriceImportModal onClose={() => setPrices(false)} />}
-      {labels && <LabelsModal onClose={() => setLabels(false)} />}
+      {labels && <LabelsModal preset={labels} onClose={() => setLabels(null)} />}
       {edit && <ItemModal item={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
       {imp && <ImportModal onClose={() => setImp(false)} />}
     </>

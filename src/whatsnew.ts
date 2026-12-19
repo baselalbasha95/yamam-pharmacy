@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-19c', steps: [
+    { route: 'items', sel: '[data-tour="items-list"]', t: ['باركود للأدوية اللي بلا باركود', 'Barcodes for medicines without one'], b: ['بالأدوية والمخزون، جنب كل دوا مكتوب عليه «بلا باركود» صار في زر «اطبع باركود». وبفلتر «بلا باركود» في زر «اطبع باركود لكلهن». وبنافذة «ملصقات» صار في فلتر «بلا باركود بس».', 'In Medicines & stock, each medicine marked "No barcode" has a "Print barcode" button. The "No barcode" filter has "Print barcodes for all of them". And the "Labels" window has a "No barcode only" filter.'] },
+  ] },
     { id: '2026-12-19b', steps: [
         { route: 'shop', sel: '[data-tour="shop3d-look"]', t: ['خزانة صغيرة جنب الباب، وغرفة الإبر', 'A small cabinet by the door, and the injection room'], b: ['بخيارات شكل المحل 3D صار في شريط صور جديد «خزانة صغيرة جنب باب الغرفة الخلفية»: 6 أشكال بخشبي وأبيض، والرفوف اللي عالحيط بتضل متل ما هي. وبالقوائم تحت قائمة «غرفة الإبر»: بلا غرفة، أو واحد من 3 أماكن (الزاوية اليمين ورا، الزاوية اليسار ورا الطاولة، أو جوّا الغرفة الخلفية قبل الحمّام).', 'The 3D shop look has a new picture strip, "Small cabinet by the back-room door": 6 designs in oak and white, the wall shelves stay as they are. And a new list, "Injection room": none, or one of 3 places (right back corner, left back corner behind the counter, or inside the back room before the WC).'] },
     ] },

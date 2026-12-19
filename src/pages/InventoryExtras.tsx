@@ -298,10 +298,11 @@ export function CountTab() {
 }
 
 // ---------------- Labels ----------------
-export function LabelsModal({ onClose }: { onClose: () => void }) {
+export function LabelsModal({ onClose, preset = [] }: { onClose: () => void; preset?: string[] }) {
   const { L, s, money } = useSettings();
   const items = useLiveQuery(() => db.items.orderBy('name').toArray(), []) || [];
-  const [sel, setSel] = useState<Record<string, number>>({}); const [q, setQ] = useState('');
+  const [sel, setSel] = useState<Record<string, number>>(() => Object.fromEntries(preset.map((id) => [id, 1]))); const [q, setQ] = useState('');
+  const [noBc, setNoBc] = useState(false);
   const chosen = items.filter((i) => sel[i.id]);
   async function ensureBarcodes() {
     for (const it of chosen) if (!it.barcode) await db.items.update(it.id, { barcode: makeInternalBarcode() });
@@ -310,7 +311,8 @@ export function LabelsModal({ onClose }: { onClose: () => void }) {
     <Modal title={L('طباعة ملصقات باركود', 'Print barcode labels')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" disabled={!chosen.length} onClick={async () => { await ensureBarcodes(); setTimeout(() => window.print(), 300); }}><Icon n="print" />{L('اطبع', 'Print')}</button></>}>
       <div className="small muted">{L('اختار الأصناف وعدد الملصقات. الصنف اللي ما إلو باركود بينعملّو باركود داخلي (بيبلّش بـ 200) وبينحفظ.', 'Pick items and how many labels. Items without a barcode get an internal one (starting 200) saved to them.')}</div>
       <input className="in" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
-      <div className="scroll" style={{ maxHeight: 260 }}><table className="tbl"><tbody>{items.filter((i) => !q || norm(i.name).includes(norm(q))).map((i) => (
+      <div className="tabs" data-tour="labels-filter"><button className={'tab' + (!noBc ? ' on' : '')} onClick={() => setNoBc(false)}>{L('الكل', 'All')}</button><button className={'tab' + (noBc ? ' on' : '')} onClick={() => setNoBc(true)}>{L('بلا باركود بس', 'No barcode only')}</button></div>
+      <div className="scroll" style={{ maxHeight: 260 }}><table className="tbl"><tbody>{items.filter((i) => (!q || norm(i.name).includes(norm(q))) && (!noBc || !i.barcode)).map((i) => (
         <tr key={i.id}><td>{i.name} <span className="small muted">{i.barcode ? '' : L('(بدون باركود)', '(no barcode)')}</span></td><td><input className="in" inputMode="numeric" style={{ width: 70, minHeight: 36 }} value={sel[i.id] || ''} placeholder="0" onChange={(e) => setSel({ ...sel, [i.id]: Number(e.target.value) || 0 })} aria-label={L('العدد', 'Count')} /></td></tr>))}</tbody></table></div>
       <div className="print-area wide" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {chosen.flatMap((it) => Array.from({ length: sel[it.id] }, (_, k) => (

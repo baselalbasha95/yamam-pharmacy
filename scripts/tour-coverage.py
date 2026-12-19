@@ -4,7 +4,7 @@
 import re, pathlib, sys
 src = pathlib.Path(__file__).resolve().parent.parent / 'src'
 # explained elsewhere: inside windows (each has a "?" help button) or before sign-in
-MODAL = {'cloud-login': 'sign-in screen (help: login)', 'pur-all': 'purchase window (help: suppliers.exchange)', 'pur-exchange': 'purchase window', 'pur-return': 'purchase window',
+MODAL = {'labels-filter': 'labels window (help: items)', 'cloud-login': 'sign-in screen (help: login)', 'pur-all': 'purchase window (help: suppliers.exchange)', 'pur-exchange': 'purchase window', 'pur-return': 'purchase window',
          'item-recall': 'item window (help: items.recall)', 'supplier-abroad': 'supplier window (help: suppliers.find)', 'shop3d-newlook': 'floating notice shown only when someone saved a new look (page tour: shop3d-save)', 'shop3d-saved': 'line under the save button (page tour: shop3d-save)', 'ask-bar': 'bar shown only while a question waits (help: shop)', 'shop3d-ask': 'bar shown only while a question waits (help: shop)', 'more-groups': 'phone More window (help: menu)', 'doc-link': 'file chips in windows and lists (help: docs)', 'update-bar': 'shows only when an update is waiting (help: update)'}
 ids = {}
 for f in src.rglob('*.tsx'):

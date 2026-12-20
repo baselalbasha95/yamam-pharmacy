@@ -9,11 +9,12 @@ const SAMPLE: Row[] = [["جوينتاروي", "JOINTA ROY", "لتعزيز صحة
 
 export async function loadSample() {
   if ((await db.items.count()) > 0) return;
+  const { SAMPLE_ICONS, iconUrl } = await import('./sampleIcons');
   const items: Item[] = [], batches: Batch[] = [], moves: Move[] = [];
   const t = today();
   SAMPLE.forEach(([name, nameEn, generic, form, strength, category, price, cost, barcode], i) => {
     const id = uid();
-    items.push({ id, name, nameEn, generic, form, strength, category, company: 'Royvit Pharma', price, officialPrice: price, minStock: 10, rx: false, barcode: barcode || undefined, createdAt: Date.now() });
+    items.push({ id, name, nameEn, generic, form, strength, category, company: 'Royvit Pharma', price, officialPrice: price, minStock: 10, rx: false, barcode: barcode || undefined, icon: SAMPLE_ICONS[barcode || nameEn + '|' + strength] ? iconUrl(SAMPLE_ICONS[barcode || nameEn + '|' + strength]) : undefined, createdAt: Date.now() });
     const qty = i % 9 === 0 ? 4 : 20 + ((i * 13) % 60);
     const exp = i % 7 === 0 ? addDays(t, 40 + i) : addDays(t, 200 + i * 23);
     const add = (q: number, expiry: string, no: string) => { const b: Batch = { id: uid(), itemId: id, qty: q, expiry, cost, createdAt: Date.now(), batchNo: no }; batches.push(b); moves.push({ id: uid(), at: Date.now(), batchId: b.id, itemId: id, delta: q, ref: 'sample' }); };
@@ -53,4 +54,17 @@ export async function loadSample() {
     ]);
     await db.settings.put({ key: 'sample', value: true });
   });
+}
+
+/** Sample medicines already on a device (from before 2026-12-20) get our drawn icons instead of none or the AI ones. Once per device. */
+export async function applySampleIcons() {
+  try { if (localStorage.getItem('sampleIcons1')) return; } catch { return; }
+  const items = await db.items.filter((i) => i.company === 'Royvit Pharma' && !i.image).toArray();
+  if (!items.length) return; // nothing synced yet: try again next time
+  const { SAMPLE_ICONS, iconUrl } = await import('./sampleIcons');
+  for (const it of items) {
+    const svg = SAMPLE_ICONS[it.barcode || (it.nameEn || '') + '|' + (it.strength || '')];
+    if (svg && !(it.icon || '').includes('data-yp')) await db.items.update(it.id, { icon: iconUrl(svg) });
+  }
+  try { localStorage.setItem('sampleIcons1', '1'); } catch { /* */ }
 }

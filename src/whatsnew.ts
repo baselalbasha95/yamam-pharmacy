@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-20a', steps: [
+    { route: 'items', t: ['أيقونات جديدة للأدوية', 'New medicine icons'], b: ['أدوية القائمة التجريبية صار إلها أيقونات مرسومة: شكل العلبة حسب نوع الدوا، ولونها وعلامتها حسب شو بيعالج. ما عادت بتحتاج الذكاء الاصطناعي. وزر «الفاتورة» العايم بالتلفون صار يوصل للفاتورة كل مرة.', 'The sample medicines now have drawn icons (package by form, colour and mark by use), no AI needed. The floating Invoice button on the phone now always reaches the invoice.'] },
+  ] },
   { id: '2026-12-19e', steps: [
     { route: 'rx', sel: '[data-tour="rx-tab-delivery"]', t: ['أجرة التوصيل عالفاتورة', 'Delivery fee on the invoice'], b: ['لما تصرفي طلب توصيل للبيع، أجرتو بتنحط عالفاتورة لحالها وبتنزاد عالمجموع وعالإيصال. فيكي تغيّريها أو تشيليها قبل «إتمام البيع».', 'Dispensing a delivery order adds its fee to the invoice, total and receipt. You can change or remove it.'] },
   ] },

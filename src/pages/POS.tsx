@@ -46,6 +46,18 @@ function useCartInView(on: boolean) {
   }, [on]);
 }
 
+/** Scroll down to the invoice (phone). A smooth scroll is sometimes cut short on phones (a flick still moving,
+ *  the page re-rendering), so check after it and jump the rest of the way if it did not get there. (note #28) */
+function goToCart() {
+  const el = document.getElementById('cart-end'); if (!el) return;
+  el.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  const check = (last: boolean) => {
+    const r = el.getBoundingClientRect(), h = window.visualViewport?.height || window.innerHeight;
+    if (r.bottom > h + 4 || r.bottom < 40) { el.scrollIntoView({ block: 'end' }); if (!last) setTimeout(() => check(true), 250); }
+  };
+  setTimeout(() => check(false), 650);
+}
+
 export default function POS() {
   const { L, s, money } = useSettings();
   const { param, go } = useNav();
@@ -217,10 +229,10 @@ export default function POS() {
             </div>
           </div>
 
-          {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end', behavior: 'smooth' })}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + l.qty, 0)}</span>)</span><Money v={total} /></button>}
+          {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={goToCart}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + l.qty, 0)}</span>)</span><Money v={total} /></button>}
           <div id="cart" data-tour="pos-cart" data-cart-lines={cart.length} className="card col" style={{ position: 'sticky', top: 0 }}>
             <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2><span className="row" style={{ gap: 6 }}>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}{cart.length > 0 && <button className="btn sm ghost danger" data-tour="pos-clear" onClick={clearAll}><Icon n="trash" />{L('إلغاء الفاتورة', 'Cancel invoice')}</button>}</span></div>
-            {cart.length > 1 && <button className="btn sm pos-jump" onClick={() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end', behavior: 'smooth' })}>{L('انزلي للدفع وإتمام البيع', 'Go to payment and complete the sale')} ↓</button>}
+            {cart.length > 1 && <button className="btn sm pos-jump" onClick={goToCart}>{L('انزلي للدفع وإتمام البيع', 'Go to payment and complete the sale')} ↓</button>}
             {!cart.length && <Empty>{L('اختار أصناف لتبدأ', 'Pick items to start')}</Empty>}
             {cart.map((l) => { const st = stock.get(l.item.id) || 0; return (
               <div key={l.item.id} className="cart-line">

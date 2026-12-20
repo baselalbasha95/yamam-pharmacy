@@ -9,7 +9,7 @@ import { db } from './db';
 import { installHooks, startSync, readJoinLink, saveConfig } from './sync';
 import { getSite } from './site';
 import { DEMO, demoResetIfNeeded } from './demo';
-import { loadSample } from './seed';
+import { loadSample, applySampleIcons } from './seed';
 import { AuthGate } from './auth';
 import './install'; // start listening for the browser's install offer as early as possible
 import { watchViewport } from './viewport';
@@ -50,6 +50,7 @@ if (storeCard) {
   if (DEMO && (await db.items.count()) === 0 && !(await db.settings.get('sampleLoaded')) && !(await getSite(3000))?.claimed) { await loadSample(); await db.settings.put({ key: 'sampleLoaded', value: true }); }
   // one pharmacy per site: a separate (test) device is cleared before its lock screen shows (never waits long offline)
   await Promise.race([autoCloud().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+  setTimeout(() => { applySampleIcons().catch(() => {}); }, 20000); // after the first sync has brought the items
   createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SettingsProvider><AuthGate><App /></AuthGate></SettingsProvider>

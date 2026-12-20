@@ -56,15 +56,21 @@ export async function loadSample() {
   });
 }
 
-/** Sample medicines already on a device (from before 2026-12-20) get our drawn icons instead of none or the AI ones. Once per device. */
-export async function applySampleIcons() {
-  try { if (localStorage.getItem('sampleIcons1')) return; } catch { return; }
-  const items = await db.items.filter((i) => i.company === 'Royvit Pharma' && !i.image).toArray();
-  if (!items.length) return; // nothing synced yet: try again next time
-  const { SAMPLE_ICONS, iconUrl } = await import('./sampleIcons');
-  for (const it of items) {
-    const svg = SAMPLE_ICONS[it.barcode || (it.nameEn || '') + '|' + (it.strength || '')];
-    if (svg && !(it.icon || '').includes('data-yp')) await db.items.update(it.id, { icon: iconUrl(svg) });
+/** Sample medicines get our drawn icons: any of them with no picture and no icon, every time (cheap and safe to repeat,
+ *  so items that arrive later by sync are covered too); and once per device, also over icons the AI drew earlier.
+ *  Returns how many it filled. */
+export async function applySampleIcons(): Promise<number> {
+  let replaceAI = false;
+  try { replaceAI = !localStorage.getItem('sampleIcons1'); } catch { /* */ }
+  const items = await db.items.filter((i) => i.company === 'Royvit Pharma' && !i.image && (!i.icon || (replaceAI && !i.icon.includes('data-yp')))).toArray();
+  let n = 0;
+  if (items.length) {
+    const { SAMPLE_ICONS, iconUrl } = await import('./sampleIcons');
+    for (const it of items) {
+      const svg = SAMPLE_ICONS[it.barcode || (it.nameEn || '') + '|' + (it.strength || '')];
+      if (svg) { await db.items.update(it.id, { icon: iconUrl(svg) }); n++; }
+    }
   }
-  try { localStorage.setItem('sampleIcons1', '1'); } catch { /* */ }
+  if (replaceAI && (await db.items.count()) > 0) try { localStorage.setItem('sampleIcons1', '1'); } catch { /* */ }
+  return n;
 }

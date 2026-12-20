@@ -1,3 +1,4 @@
+import { applySampleIcons } from '../seed';
 import { ItemBarcode } from '../components/ItemInfo';
 import { saveDoc } from '../docs';
 import { DocLink } from '../components/DocLink';
@@ -95,7 +96,7 @@ function IconsButton({ items }: { items: Item[] }) {
   const missing = items.filter((i) => !i.image && !i.icon);
   if (left > 0) return <span className="pill"><span className="spin" /> {L('عم ارسم أيقونات', 'Drawing icons')} <span className="num">{left}</span></span>;
   if (!missing.length) return null;
-  return <button className="btn" onClick={() => queueIcons(missing.map((i) => i.id), s.ai)} title={L('أيقونات صغيرة بالذكاء الاصطناعي للأصناف اللي ما إلها صورة', 'Small AI icons for items without a picture')}><Icon n="spark" />{L('أيقونات AI', 'AI icons')} (<span className="num">{missing.length}</span>)</button>;
+  return <button className="btn" onClick={async () => { await applySampleIcons(); const still = (await db.items.toArray()).filter((i) => !i.image && !i.icon); if (still.length) queueIcons(still.map((i) => i.id), s.ai); }} title={L('أيقونات صغيرة بالذكاء الاصطناعي للأصناف اللي ما إلها صورة', 'Small AI icons for items without a picture')}><Icon n="spark" />{L('أيقونات AI', 'AI icons')} (<span className="num">{missing.length}</span>)</button>;
 }
 
 function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }) {

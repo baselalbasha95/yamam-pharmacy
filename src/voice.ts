@@ -95,18 +95,34 @@ function listenRecord({ lang, ai, onLevel, long, pauseMs, maxMs = long ? 180000 
 }
 
 // ---------- text to speech ----------
-export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
+// Inside the Android app the WebView has no voices, so the phone's own speech engine is used (plugin
+// @capacitor-community/text-to-speech, called through window.Capacitor so the site bundle does not carry it).
+type NativeTTS = { speak: (o: { text: string; lang: string; rate?: number }) => Promise<void>; stop: () => Promise<void>; isLanguageSupported: (o: { lang: string }) => Promise<{ supported: boolean }> };
+function nativeTTS(): NativeTTS | null {
+  const c = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: Record<string, unknown> } }).Capacitor;
+  const p = c?.isNativePlatform?.() ? c.Plugins?.TextToSpeech as NativeTTS | undefined : undefined;
+  return p && typeof p.speak === 'function' ? p : null;
+}
+const nativeLangs: Record<string, boolean> = {};
+if (typeof window !== 'undefined') setTimeout(() => { const t = nativeTTS(); if (t) for (const l of ['ar', 'en']) t.isLanguageSupported({ lang: speechLang(l) }).then((r) => { nativeLangs[l] = r.supported; }).catch(() => {}); }, 0);
+export const canSpeak = () => typeof window !== 'undefined' && (!!nativeTTS() || 'speechSynthesis' in window);
 
 function pickVoice(lang: string) {
   const vs = speechSynthesis.getVoices();
   const want = speechLang(lang).toLowerCase(), base = want.split('-')[0];
   return vs.find((v) => v.lang.toLowerCase() === want) || vs.find((v) => v.lang.toLowerCase().startsWith(base + '-') && /google|natural|online/i.test(v.name)) || vs.find((v) => v.lang.toLowerCase().startsWith(base));
 }
-export const hasVoiceFor = (lang: string) => canSpeak() && !!pickVoice(lang);
+export const hasVoiceFor = (lang: string) => (nativeTTS() ? nativeLangs[lang] !== false : canSpeak() && !!pickVoice(lang));
 
 /** Speak text; resolves when finished or cancelled. Markdown and long lists are flattened for listening. */
 export function speak(text: string, lang: string): { done: Promise<void>; cancel: () => void } {
   if (!canSpeak()) return { done: Promise.resolve(), cancel: () => {} };
+  const tts = nativeTTS();
+  if (tts) {
+    const clean = text.replace(/[*#_`>|]/g, ' ').replace(/\[(.*?)\]\(.*?\)/g, '$1').replace(/\s+/g, ' ').trim();
+    void tts.stop().catch(() => {});
+    return { done: tts.speak({ text: clean, lang: speechLang(lang), rate: 1.0 }).catch(() => {}), cancel: () => { void tts.stop().catch(() => {}); } };
+  }
   speechSynthesis.cancel();
   const clean = text.replace(/[*#_`>|]/g, ' ').replace(/\[(.*?)\]\(.*?\)/g, '$1').replace(/\s+\n/g, '\n').trim();
   // Chrome cuts long utterances: speak sentence by sentence
@@ -127,4 +143,4 @@ export function speak(text: string, lang: string): { done: Promise<void>; cancel
   return { done, cancel: () => { cancelled = true; speechSynthesis.cancel(); } };
 }
 // voices load asynchronously on some browsers
-if (canSpeak()) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }

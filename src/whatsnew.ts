@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-20b', steps: [
+    { route: 'items', t: ['التطبيق صار يحكي ويسمع', 'The app now speaks and listens'], b: ['بتطبيق الأندرويد الجديد: أول ما ينفتح بيطلب إذن الكاميرا والمايك والإشعارات، والمكالمة الصوتية مع المساعد بتحكي بصوت التلفون نفسو. وكل أدوية القائمة التجريبية صار إلها أيقونات.', 'In the new Android app: it asks for camera, mic and notifications on first open, and the assistant speaks with the phone\'s own voice. All sample medicines now have icons.'] },
+  ] },
   { id: '2026-12-20a', steps: [
     { route: 'items', t: ['أيقونات جديدة للأدوية', 'New medicine icons'], b: ['أدوية القائمة التجريبية صار إلها أيقونات مرسومة: شكل العلبة حسب نوع الدوا، ولونها وعلامتها حسب شو بيعالج. ما عادت بتحتاج الذكاء الاصطناعي. وزر «الفاتورة» العايم بالتلفون صار يوصل للفاتورة كل مرة.', 'The sample medicines now have drawn icons (package by form, colour and mark by use), no AI needed. The floating Invoice button on the phone now always reaches the invoice.'] },
   ] },

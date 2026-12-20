@@ -1,3 +1,4 @@
+import { addOrderCustomer } from '../orders';
 import { setWebState, getReasons, rememberReasons, suggestReason, type Reasons } from '../orders';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
@@ -96,6 +97,12 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
         <span className="small">{L('اتصلي بالزبون أو ابعتيلو واتساب لتأكدي الطلب والسعر ووقت الاستلام أو التوصيل. والزبون بيشوف حالة طلبو بصفحة الزبائن.', 'Call or WhatsApp the customer to confirm the order. The customer sees its state on the customer page.')}</span>
         <span className="small muted" data-tour="rx-webstate">{L('حالة الطلب عند الزبون:', 'State shown to the customer:')} <b>{({ received: L('وصل', 'Received'), ready: L('جاهز', 'Ready'), done: L('انستلم', 'Collected'), unavailable: L('ما انقبل', 'Not accepted') } as Record<string, string>)[p.webState || 'received']}</b></span>
         <OnlineAnswer p={p} set={set} items={items} />
+        <div className="row" style={{ gap: 8 }} data-tour="rx-addcust">
+          {p.customerId
+            ? <span className="pill g">{L('زبون مسجّل: ', 'On file: ')}{customers.find((c) => c.id === p.customerId)?.name || p.patient}</span>
+            : (p.patient || p.phone) && <button className="btn sm pri" onClick={async () => { const id = await addOrderCustomer(p); if (id) set({ customerId: id }); }}><Icon n="plus" />{L('ضيفيه عالزبائن', 'Add to customers')}</button>}
+          {!p.customerId && <span className="small muted">{L('بكبسة وحدة: اسمو ورقمو بينحفظوا بالزبائن، وطلباتو الجاية بتنربط فيه لحالها.', 'One tap: name and phone are saved as a customer, and later orders link by themselves.')}</span>}
+        </div>
         {p.phone && <div className="row" style={{ gap: 8 }}>
           <a className="btn sm" href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}>{L('اتصال', 'Call')} <span className="num" dir="ltr">{p.phone}</span></a>
           <a className="btn sm pri" target="_blank" rel="noreferrer" href={`https://wa.me/${p.phone.replace(/[^\d]/g, '').replace(/^0/, '963')}?text=${encodeURIComponent(L('مرحبا ' + (p.patient || '') + '، وصلنا طلبك من ' + s.pharmacyName + '.', 'Hello ' + (p.patient || '') + ', we received your order at ' + s.pharmacyName + '.'))}`}>{L('واتساب', 'WhatsApp')}</a>

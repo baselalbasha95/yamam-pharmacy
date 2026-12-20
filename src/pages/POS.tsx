@@ -4,6 +4,7 @@ import { flyToCart } from '../fx';
 import { ItemPic } from '../components/ItemPic';
 import { takeCart } from '../cartQueue';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSavedOrder, useDragOrder } from '../components/Sortable';
 import { db, uid, commitSale, returnSale, currentShift, offerDiscounts, type Item, type PayMethod, type Sale } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
@@ -102,7 +103,24 @@ export default function POS() {
   }, [param]);
 
   const refHits = useLiveQuery(async () => (q.trim().length < 2 ? [] : (await db.drugref.toArray()).filter((r) => matches(q, r.name, r.nameAr, r.generic, r.barcode)).slice(0, 6)), [q]) || [];
-  const results = useMemo(() => (q ? items.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : items.slice(0, 12)), [q, items]);
+  // the order of the medicines (Basel 2026-12-20): the pharmacist's own order (drag the cards), best sellers, or A–Z.
+  // Both the choice and the order are shared, so every device of the pharmacy shows the same.
+  const posOrder = useSavedOrder('posOrder');
+  const sortMode = (useLiveQuery(async () => (await db.shared.get('posSort'))?.value as string | undefined, []) || (posOrder.has ? 'mine' : 'default')) as 'mine' | 'top' | 'az' | 'default';
+  const setSortMode = (m: string) => db.shared.put({ key: 'posSort', value: m });
+  const [arrange, setArrange] = useState(false);
+  const sold30 = useLiveQuery(async () => { const m = new Map<string, number>(); (await db.sales.where('at').above(Date.now() - 30 * 864e5).toArray()).forEach((x) => { if (!x.returned) x.lines.forEach((l) => m.set(l.itemId, (m.get(l.itemId) || 0) + l.qty)); }); return m; }, []);
+  const sorted = useMemo(() => {
+    if (sortMode === 'mine') { const by = new Map(items.map((i) => [i.id, i])); return posOrder.sort(items.map((i) => i.id)).map((id) => by.get(id)!); }
+    if (sortMode === 'top') return items.slice().sort((a, b) => (sold30?.get(b.id) || 0) - (sold30?.get(a.id) || 0));
+    if (sortMode === 'az') return items.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return items;
+  }, [items, sortMode, posOrder.order, sold30]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drag = useDragOrder('pos-items', sorted.map((i) => i.id), (ids) => { void posOrder.save(ids); void setSortMode('mine'); });
+  const results = useMemo(() => {
+    if (arrange) { const by = new Map(items.map((i) => [i.id, i])); return drag.ids.map((id) => by.get(id)!).filter(Boolean); }
+    return q ? sorted.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : sorted.slice(0, 18);
+  }, [q, sorted, arrange, drag.ids, items]);
   const offers = useLiveQuery(() => db.offers.toArray(), []) || [];
   const insurers = useLiveQuery(() => db.insurers.orderBy('name').toArray(), []) || [];
   const [usePoints, setUsePoints] = useState(draft?.usePoints || false);
@@ -210,9 +228,20 @@ export default function POS() {
               <MicButton append={false} onText={setQ} />
               <button className="btn" onClick={() => setScan(true)} aria-label={L('مسح بالكاميرا', 'Scan with camera')}><Icon n="barcode" /></button>
             </div>
+            <div className="pos-sort small" data-tour="pos-sort">
+              <span className="muted">{L('ترتيب الأدوية', 'Order')}</span>
+              <select className="in" value={sortMode} disabled={!can('items.edit') || arrange} onChange={(e) => setSortMode(e.target.value)}>
+                <option value="default">{L('متل ما انضافوا', 'As added')}</option>
+                <option value="mine">{L('ترتيبي (الأهم أول)', 'My order (most important first)')}</option>
+                <option value="top">{L('الأكثر مبيعاً', 'Best sellers')}</option>
+                <option value="az">{L('أبجدي', 'A–Z')}</option>
+              </select>
+              {can('items.edit') && <button className={'btn sm' + (arrange ? ' pri' : '')} data-tour="pos-arrange" onClick={() => { setQ(''); setArrange(!arrange); }}><Icon n="move" />{arrange ? L('خلصت الترتيب', 'Done') : L('رتّبي بالسحب', 'Arrange by dragging')}</button>}
+              {arrange && <span className="muted">{L('امسكي بطاقة الدوا واسحبيها لمكانها (عالتلفون: كبسة مطوّلة شوي وبعدين اسحبي). الترتيب بيطلع على كل الأجهزة.', 'Hold a card and drag it to its place (on a phone: press for a moment, then drag). The order shows on every device.')}</span>}
+            </div>
             <div className="results">
               {results.map((i) => { const st = stock.get(i.id) || 0; return (
-                <button key={i.id} className="prod" onClick={(e) => { flyToCart(e.currentTarget); add(i); }}>
+                <button key={i.id} className={'prod' + (arrange ? ' arr' : '') + (drag.dragging === i.id ? ' drag' : '')} data-sort-group="pos-items" data-sort-id={i.id} {...(arrange ? drag.handle(i.id, true) : { onClick: (e: React.MouseEvent<HTMLButtonElement>) => { flyToCart(e.currentTarget); add(i); } })}>
                   <ItemPic item={i} size={32} />
                   <span role="button" tabIndex={0} className="prod-info" data-tour="pos-item-info" title={L('تفاصيل الدوا والباركود', 'Details and barcode')} aria-label={L('تفاصيل الدوا والباركود', 'Details and barcode')} onClick={(e) => { e.stopPropagation(); setInfo(i); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setInfo(i); } }}>i</span>
                   <span role="button" tabIndex={0} className="prod-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + i.id); }}>3D</span>

@@ -16,6 +16,11 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-20d', steps: [
+    { route: 'home', sel: '[data-tour="home-arrange"]', t: ['رتّبي الرئيسية على كيفك', 'Arrange Home your way'], b: ['«رتّبي البطاقات» وبعدها اسحبي أي بطاقة لمكانها. وطلبات الزبائن صارت توصل خلال ثواني بلا ما تسكّري الصفحة.', 'Arrange cards, then drag any card. Customer orders now arrive within seconds without reopening.'] },
+    { route: 'pos', sel: '[data-tour="pos-sort"]', t: ['ترتيب الأدوية بالبيع', 'Order of medicines'], b: ['اختاري الترتيب، أو «رتّبي بالسحب» وامسكي بطاقة الدوا وحطّيها بمكانها. بيطلع على كل الأجهزة.', 'Choose the order, or drag the cards. Shared with every device.'] },
+    { route: 'rx', t: ['ضيفي زبون الطلب بكبسة', 'Add the customer in one tap'], b: ['بالطلب الأونلاين زر «+ ضيفيه عالزبائن»: اسمو ورقمو بينحفظوا لحالهن. وبصفحة الزبائن «طلباتي» صارت فوق الأدوية وبتنفتح وبتتسكّر.', 'Online orders have "+ Add to customers". On the customer page "My orders" is above the medicines and folds.'] },
+  ] },
   { id: '2026-12-20c', steps: [
     { route: 'items', t: ['النوافذ صارت أوضح', 'Clearer windows'], b: ['نافذة تفاصيل الدوا وكل النوافذ التانية صارت خلفيتها شبه سادة والصفحة وراها أغمق، فالكتابة بتنقرا منيح.', 'The medicine details window and all other windows now have a near-solid background and a darker page behind, so text is easy to read.'] },
   ] },

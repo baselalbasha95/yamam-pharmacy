@@ -104,6 +104,13 @@ export class SyncDB extends DurableObject {
     if (this.cart && now - this.cart.at > 15 * 60_000) this.cart = null;
     return { ok: true, cart: this.cart ? { dev: this.cart.dev, ago: now - this.cart.at, data: this.cart.data } : null };
   }
+  /** A counter that moves whenever a customer order arrives or its state changes. Open pages poll it (cheap: no GitHub)
+   *  every few seconds and fetch the real data only when it moved, so the home page and "my orders" update by themselves. */
+  async ordersVer(bump?: boolean) {
+    let v = Number(this.meta('ordVer') || 0);
+    if (bump) { v = Math.max(v + 1, Date.now()); this.setMeta('ordVer', String(v)); }
+    return v;
+  }
   async isKey(key: string) { const k = this.meta('siteKey'); return !!k && k === key; }
   /** A small budget for things an open page may do (notes and their files): at most `max` in `ms`. */
   async allow(name: string, max: number, ms: number) { const now = Date.now(); const t = (JSON.parse(this.meta('rate:' + name) || '[]') as number[]).filter((x) => now - x < ms); if (t.length >= max) return false; this.setMeta('rate:' + name, JSON.stringify([...t, now])); return true; }

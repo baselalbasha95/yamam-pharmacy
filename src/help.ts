@@ -88,6 +88,10 @@ export const HELP: Record<string, { t: T; b: T }> = {
   'customers.refillask': { t: ['«جهّزيلي ياه»', '"Get it ready"'], b: ['رسالة تذكير الدوا المزمن صار فيها رابط: الزبون بيكبسو فبتنفتح صفحة الزبائن والدوا بالسلة، وبيبعت الطلب بكبسة.', 'The refill reminder now has a link that opens the customer page with the medicine in the basket.'] },
   'reports.suppliers': { t: ['الربح حسب المورد', 'Profit by supplier'], b: ['بالتقارير (للمالك): قديش ربحتي من بضاعة كل مستودع بالفترة، فبتعرفي مين أحسن تشتري منو. وبالإعدادات › الموظفين جنب كل واحد عدد فواتيرو ومبيعو هالشهر.', 'Reports (owner): profit from each supplier\'s goods. Settings › Staff shows each employee\'s invoices and sales this month.'] },
   'settings.apps': { t: ['تطبيقات الأندرويد', 'Android apps'], b: ['في تطبيقين: تطبيق الصيدلية (للموظفين) وتطبيق الزبائن. روابط التنزيل بالإعدادات، وتطبيق الصيدلية كمان بصفحة المحل، وتطبيق الزبائن بصفحة الزبائن. التطبيقين بيفتحوا الموقع فالتحديثات بتوصل لحالها. بعد التنزيل افتحي الملف واسمحي بالتثبيت.', 'Two apps: the staff app and the customers app; download links in Settings, the shop page and the customer page.'] },
+  'home.arrange': { t: ['ترتيب بطاقات الرئيسية', 'Arranging the home cards'], b: ['بالرئيسية «رتّبي البطاقات»: بيطلع زر أخضر على كل بطاقة، امسكيه واسحبي البطاقة لمكانها (البطاقات الجانبية بين بعضها، والأقسام الكبيرة بين بعضها). الترتيب بينحفظ لحالو وبيطلع على كل أجهزة الصيدلية. «خلصت الترتيب» لترجعي تشتغلي، و«رجّعي الترتيب الأصلي» إذا بدك.', 'On Home, "Arrange cards" shows a green grip on each card; drag it to move the card. The order is saved for every device.'] },
+  'pos.order': { t: ['ترتيب الأدوية بالبيع', 'Order of medicines in Sell'], b: ['فوق قائمة الأدوية بالبيع في «ترتيب الأدوية»: ترتيبك انتي (الأهم أول)، الأكثر مبيعاً (آخر 30 يوم)، أبجدي، أو متل ما انضافوا. «رتّبي بالسحب» بيفرجيكي كل الأدوية: امسكي بطاقة الدوا واسحبيها لمكانها (الصفحة بتنزل لحالها عند الطرف). الترتيب والاختيار بيطلعوا على كل الأجهزة. للصيدلانية والمالك.', 'Above the medicines in Sell: your own order, best sellers, A–Z, or as added. "Arrange by dragging" shows all medicines; hold a card and drag it. Shared with every device.'] },
+  'rx.addcust': { t: ['ضيفي زبون الطلب بكبسة', 'Add the ordering customer in one tap'], b: ['بالطلب الجاي من صفحة الزبائن في زر «+ ضيفيه عالزبائن»: اسمو ورقمو (وعنوانو إذا توصيل) بينحفظوا بالزبائن بلا ما تكتبي شي، والطلب بينربط فيه. وإذا رقمو موجود عندك من قبل، الطلب بينربط فيه لحالو أول ما يوصل.', 'An online order has "+ Add to customers": name and phone are saved without typing, and the order is linked. A known phone is linked by itself.'] },
+  'home.live': { t: ['الطلبات بتوصل لحالها', 'Orders arrive by themselves'], b: ['لما زبون يبعت طلب أو وصفة، بيطلع عندك خلال ثواني بلا ما تسكّري وتفتحي (والتطبيق مفتوح وفي نت). ونفس الشي عند الزبون: لما تقبلي أو ترفضي، «طلباتي» عندو بتتحدّث لحالها.', 'A customer order shows within seconds without reopening; and the customer\'s "My orders" updates by itself when you answer.'] },
 };
 
 // Guided tour: element selector, page to open, help topic.
@@ -103,6 +107,7 @@ export const TOUR: { sel: string; route?: string; topic: string }[] = [
   { sel: '[data-tour="pos-search"]', route: 'pos', topic: 'pos.scan' },
   { sel: '[data-tour="pos-cart"]', route: 'pos', topic: 'pos.cart' },
   { sel: '[data-tour="pos-tabs"]', route: 'pos', topic: 'pos.history' },
+  { sel: '[data-tour="pos-sort"]', route: 'pos', topic: 'pos.order' },
   { sel: '[data-tour="pos-item-info"]', route: 'pos', topic: 'pos.info' },
   { sel: '[data-tour="pos-display"]', route: 'pos', topic: 'pos.display' },
   { sel: '[data-tour="nav-cash"]', route: 'cash', topic: 'cash' },
@@ -144,10 +149,10 @@ export const TOUR: { sel: string; route?: string; topic: string }[] = [
 
 /** Groups for the user guide page. */
 export const GUIDE: { title: T; topics: string[] }[] = [
-  { title: ['البداية', 'Getting started'], topics: ['start', 'menu', 'update', 'home', 'home.auto', 'home.smart', 'home.time', 'home.online', 'topbar', 'pagetour', 'login', 'settings.install', 'offline'] },
-  { title: ['البيع', 'Selling'], topics: ['pos', 'pos.scan', 'pos.cart', 'pos.check', 'pos.payment', 'pos.history', 'cash', 'cash.expense', 'cash.summary', 'pos.info', 'pos.display', 'pos.bt'] },
+  { title: ['البداية', 'Getting started'], topics: ['start', 'menu', 'update', 'home', 'home.auto', 'home.smart', 'home.time', 'home.online', 'topbar', 'pagetour', 'login', 'settings.install', 'offline', 'home.arrange'] },
+  { title: ['البيع', 'Selling'], topics: ['pos', 'pos.scan', 'pos.cart', 'pos.check', 'pos.payment', 'pos.history', 'cash', 'cash.expense', 'cash.summary', 'pos.info', 'pos.display', 'pos.bt', 'pos.order'] },
   { title: ['المخزون', 'Stock'], topics: ['items', 'items.batches', 'items.ai', 'items.import', 'items.pics', 'items.icons', 'items.prices', 'items.drugref', 'items.offers', 'items.count', 'items.labels', 'items.recall', 'items.controlled', 'items.countcam', 'items.shelfcam'] },
-  { title: ['الزبائن والوصفات', 'Customers & prescriptions'], topics: ['rx.online', 'customers', 'customers.debt', 'customers.points', 'customers.refills', 'customers.shortages', 'rx', 'rx.dispense', 'rx.answer', 'rx.doctors', 'customers.card', 'customers.refillask', 'rx.delivery', 'rx.injections'] },
+  { title: ['الزبائن والوصفات', 'Customers & prescriptions'], topics: ['rx.online', 'customers', 'customers.debt', 'customers.points', 'customers.refills', 'customers.shortages', 'rx', 'rx.dispense', 'rx.answer', 'rx.doctors', 'customers.card', 'customers.refillask', 'rx.delivery', 'rx.injections', 'rx.addcust', 'home.live'] },
   { title: ['الموردين والتأمين', 'Suppliers & insurance'], topics: ['suppliers', 'suppliers.receive', 'suppliers.pay', 'suppliers.exchange', 'suppliers.order', 'suppliers.find', 'suppliers.insurers'] },
   { title: ['التقارير والذكاء الاصطناعي', 'Reports & AI'], topics: ['reports', 'reports.monthly', 'reports.audit', 'ai', 'ai.fab', 'ai.voice', 'reports.suppliers'] },
   { title: ['الإعدادات', 'Settings'], topics: ['settings', 'shop', 'settings.look', 'settings.store', 'settings.fx', 'settings.lang', 'settings.ai', 'settings.users', 'settings.sync', 'settings.backup', 'docs', 'feedback', 'settings.apps'] },

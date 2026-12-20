@@ -2,7 +2,7 @@
 // The pharmacy's key pair lives in db.shared 'orderKey' (synced, so every device of the pharmacy can read orders).
 // The app asks the site's Worker for new encrypted orders every 2 minutes, decrypts them here and saves them as prescriptions
 // with id 'web-<order id>' (the same id on every device, so sync never duplicates them).
-import { db, type Prescription } from './db';
+import { db, uid, type Prescription, type Customer } from './db';
 import { fingerprint, newKeyPair, open, sealReply, type WebOrder } from './orderCrypto';
 import { aiChat, parseJSON } from './ai';
 import { norm } from './util';
@@ -75,6 +75,8 @@ export async function syncOrders(): Promise<number> {
         notes: o.note || undefined, lines: o.lines.map((l) => ({ name: l.name, qty: l.qty, itemId: l.id && items0.some((x) => x.id === l.id) ? l.id : matchItem(items0, l.name)?.id })),
       };
       if (o.delivery?.address) { const st = ((await db.shared.get('app'))?.value || {}) as { store?: { deliveryFee?: number } }; p.delivery = { address: String(o.delivery.address).slice(0, 300), time: o.delivery.time ? String(o.delivery.time).slice(0, 80) : undefined, fee: st.store?.deliveryFee || 0 }; }
+      // a customer already on file with the same phone: link the order to them by itself
+      const known = p.phone ? await customerByPhone(p.phone) : undefined; if (known) p.customerId = known.id;
       await db.prescriptions.put({ ...p, webState: 'received' }); added++;
       if (p.image && !p.lines.length) void autoRead(p, items0).then((x) => x && db.prescriptions.update(p.id, x));
     }
@@ -142,6 +144,28 @@ export function startOrderSync(settings?: () => AppSettings) {
   const run = () => { void syncOrders(); };
   setTimeout(run, 3000);
   setInterval(run, 2 * 60 * 1000);
+  // near-live: a cheap counter on the Worker moves when an order arrives; look at it every 8 s while the app is on screen
+  let seen = -1, miss = 0;   // no Worker behind this site (the pharmacy's own server): stop asking after 3 misses
+  setInterval(async () => {
+    if (document.hidden || !navigator.onLine || miss >= 3) return;
+    try { const r = await fetch('./api/orders/ver', { cache: 'no-store' }); if (!r.ok) { miss++; return; } miss = 0; const { v } = await r.json() as { v: number }; if (seen >= 0 && v !== seen) { run(); setTimeout(run, 6000); } seen = v; } catch { /* offline, or served without the Worker */ }
+  }, 8000);
   addEventListener('online', run);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
+}
+
+/** Phone numbers the same whatever way they are written (0933…, +963 933…, spaces): the last 9 digits. */
+export const phoneKey = (p?: string) => (p || '').replace(/\D/g, '').slice(-9);
+export async function customerByPhone(phone: string) {
+  const k = phoneKey(phone); if (k.length < 7) return undefined;
+  return (await db.customers.toArray()).find((c) => phoneKey(c.phone) === k);
+}
+/** "+" on an online order: put the person who ordered into the customers (or find them by phone) and link the order. */
+export async function addOrderCustomer(p: { id: string; patient?: string; phone?: string; delivery?: { address: string } }): Promise<string | undefined> {
+  if (!p.patient && !p.phone) return undefined;
+  const old = p.phone ? await customerByPhone(p.phone) : undefined;
+  const id = old?.id || uid();
+  if (!old) await db.customers.put({ id, name: (p.patient || p.phone || '').trim(), phone: p.phone, notes: p.delivery?.address ? p.delivery.address : undefined, balance: 0, createdAt: Date.now() } as Customer);
+  await db.prescriptions.update(p.id, { customerId: id });
+  return id;
 }

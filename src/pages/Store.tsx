@@ -48,18 +48,35 @@ function MyOrders({ L, name }: { L: (a: string, e: string) => string; name: stri
         if (changed) writeMine(all);
       } catch { /* offline */ }
     };
-    void poll(); const t = setInterval(poll, 60000); return () => clearInterval(t);
+    void poll(); const t = setInterval(poll, 60000);
+    // near-live: the Worker's counter moves when the pharmacy answers; watch it every 8 s while there is an order waiting
+    let seen = -1;
+    const t2 = setInterval(async () => {
+      if (document.hidden || !readMine().some((o) => Date.now() - o.at < 14 * 864e5 && o.state !== 'done' && o.state !== 'unavailable')) return;
+      try { const r = await fetch('./api/orders/ver', { cache: 'no-store' }); if (!r.ok) return; const { v } = await r.json() as { v: number }; if (seen >= 0 && v !== seen) { void poll(); setTimeout(poll, 6000); } seen = v; } catch { /* offline */ }
+    }, 8000);
+    const vis = () => { if (!document.hidden) void poll(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); clearInterval(t2); document.removeEventListener('visibilitychange', vis); };
   }, [L, name]);
   const shown = m.filter((o) => Date.now() - o.at < 14 * 864e5);
+  const waiting = shown.filter((o) => !o.state || o.state === 'sent' || o.state === 'received').length, ready = shown.filter((o) => o.state === 'ready').length;
+  // opens and closes (Basel); it starts open while an order is still waiting or ready, and remembers what the customer chose
+  const [open, setOpen] = useState(() => { try { const v = localStorage.getItem('myOrdersOpen'); if (v) return v === '1'; } catch { /* */ } return true; });
   if (!shown.length) return null;
   const lab: Record<string, [string, string, string]> = {
     sent: ['انبعت', 'Sent', ''], received: ['وصل للصيدلية', 'Received', ''], ready: ['جاهز، تعا خدو', 'Ready to pick up', 'ok'],
     done: ['انستلم ✓', 'Collected ✓', 'ok'], unavailable: ['ما انقبل', 'Not accepted', 'bad'],
   };
   return (
-    <section className="store-card" data-tour="store-myorders">
-      <h2>{L('طلباتي', 'My orders')}</h2>
-      {shown.map((o) => { const s = lab[o.state || 'sent'] || lab.sent; return (
+    <section className={'store-card my-orders' + (open ? ' open' : '')} data-tour="store-myorders">
+      <button className="my-orders-head" aria-expanded={open} onClick={() => { const v = !open; setOpen(v); try { localStorage.setItem('myOrdersOpen', v ? '1' : '0'); } catch { /* */ } }}>
+        <h2>{L('طلباتي', 'My orders')} <span className="pill small num">{shown.length}</span></h2>
+        {!open && waiting > 0 && <span className="pill small a">{L('ناطرين الرد: ', 'Waiting: ')}<span className="num">{waiting}</span></span>}
+        {!open && ready > 0 && <span className="pill small g">{L('جاهز: ', 'Ready: ')}<span className="num">{ready}</span></span>}
+        <svg className="my-orders-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && shown.map((o) => { const s = lab[o.state || 'sent'] || lab.sent; return (
         <div key={o.id} className="spread" style={{ gap: 8, alignItems: 'flex-start' }}>
           <div className="col" style={{ gap: 2, minWidth: 0 }}><b className="small">{o.kind === 'rx' ? L('وصفة', 'Prescription') : o.what}</b><span className="small muted num">{new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
             {o.reason && <span className="small" style={{ whiteSpace: 'pre-wrap' }} data-tour="store-reason">💬 {o.reason}</span>}</div>
@@ -544,10 +561,10 @@ export default function Store({ card }: { card: StoreCard }) {
         {card.address && <a className="si-item" href={map || undefined} target="_blank" rel="noreferrer"><span className="si-ico"><I d={ico.pin} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('العنوان', 'Address')}</span><b>{card.address}</b></span></a>}
       </section>
       <InstallStore L={L} name={card.name} />
+      <MyOrders L={L} name={card.name} />
 
       {hasShop && <Shop card={card} L={L} wa={wa} search={search} setSearch={setSearch} cartOpen={cartOpen} setCartOpen={setCartOpen} rxOpen={rxOpen} setRxOpen={setRxOpen} lines={lines} setLines={setLines} />}
       {!hasShop && <><div className={'sheet-bg' + (rxOpen ? ' on' : '')} onClick={() => setRxOpen(false)} /><RxSheet open={rxOpen} onClose={() => setRxOpen(false)} L={L} wa={wa} name={card.name} /></>}
-      <MyOrders L={L} name={card.name} />
       {tour && <StoreTour L={L} onDone={endTour} />}
 
       {(card.about || card.ownerNote) && (

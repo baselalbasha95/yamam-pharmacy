@@ -1443,3 +1443,27 @@ html[data-motion=on] .bars .b{animation:bar-up .5s var(--ease,ease) backwards;tr
 html[data-fx=on] .modal{background:color-mix(in srgb,var(--card) 96%,transparent)}
 @media (min-width:900px){.modal-bg.panel-side{background:rgba(6,14,10,.5)}}
 html[data-fx=on] .modal-foot{background:var(--card)}
+
+/* drag to reorder (home cards, medicines in Sell) */
+.sort-item{position:relative;min-width:0}
+.sort-item.sec{display:flex;flex-direction:column;gap:inherit}
+.sort-item.arr{outline:2px dashed color-mix(in srgb,var(--green) 55%,transparent);outline-offset:3px;border-radius:18px}
+.sort-item.arr>:not(.sort-grip){pointer-events:none}
+.sort-item.drag{opacity:.55;transform:scale(.985);transition:transform .12s}
+.sort-grip{position:absolute;top:8px;inset-inline-end:8px;z-index:5;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--green);color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.25);user-select:none;-webkit-user-select:none}
+.sort-grip:active{cursor:grabbing}
+.prod.arr{outline:2px dashed color-mix(in srgb,var(--green) 55%,transparent);outline-offset:2px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.prod.arr.drag{opacity:.5}
+.pos-sort{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pos-sort select{width:auto}
+
+/* customer page: "my orders" comes before the medicines and folds */
+.my-orders{display:flex;flex-direction:column;gap:10px}
+.my-orders-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:start}
+.my-orders-head h2{margin:0;flex:1;display:flex;align-items:center;gap:8px}
+.my-orders-arrow{transition:transform .2s}.my-orders.open .my-orders-arrow{transform:rotate(180deg)}
+.prod.arr .prod-info,.prod.arr .prod-3d{display:none}
+.sort-item.arr .sort-item,.sort-item.arr .sort-grip{pointer-events:auto}
+.sort-item.sec>.sort-grip{inset-inline-end:auto;inset-inline-start:8px;top:-8px;background:var(--ink,#1c2b33);color:#fff}
+.sort-item:not(:has(> :not(.sort-grip))){display:none}
+.sort-item>.dash-tile{width:100%;box-sizing:border-box}

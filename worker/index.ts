@@ -148,6 +148,8 @@ async function createNote(req: Request, env: Env) {
   return json({ issue: issue.number });
 }
 
+/** Orders changed (a new one, or a state/answer): move the counter that open pages are watching. */
+const ordersTick = (env: Env) => env.SYNC.get(env.SYNC.idFromName('site')).ordersVer(true).catch(() => 0);
 async function createOrder(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   if (req.headers.get('x-app') !== 'yamam-store') return json({ error: 'bad request' }, 400);
@@ -161,6 +163,7 @@ async function createOrder(req: Request, env: Env) {
   }
   const body = ['طلب زبون من صفحة الصيدلية. المحتوى مشفّر بمفتاح الصيدلية، وبيقراه تطبيقها بس.', '', '```order', o.blob, '```', `<!-- to:${o.to} id:${o.id}${file ? ' file:' + file : ''} -->`].join('\n');
   const r = await gh(env, '/issues', { method: 'POST', body: JSON.stringify({ title: 'طلب زبون (مشفّر)', body, labels: ['order'] }) });
+  await ordersTick(env);
   return json({ ok: true, n: (await r.json() as { number: number }).number });
 }
 
@@ -335,6 +338,7 @@ async function setOrderState(req: Request, env: Env) {
   await gh(env, `/issues/${is.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: ['st-' + b.state] }) });
   if (b.reason) await gh(env, `/issues/${is.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- reason:${b.reason} -->` }) }); // encrypted: only the customer's phone can read it
   if (b.state === 'done' || b.state === 'unavailable') await gh(env, `/issues/${is.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
+  await ordersTick(env);
   return json({ ok: true });
 }
 async function orderStates(url: URL, env: Env) {
@@ -530,6 +534,7 @@ export default {
       if (url.pathname === '/api/files' && req.method === 'GET') return await getFile(req, url, env);
       if (url.pathname === '/api/store/ask' && req.method === 'POST') return await storeAsk(req, env);
       if (url.pathname === '/api/maplink' && req.method === 'GET') return await mapLink(url);
+      if (url.pathname === '/api/orders/ver' && req.method === 'GET') return new Response(JSON.stringify({ v: await env.SYNC.get(env.SYNC.idFromName('site')).ordersVer() }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       if (url.pathname === '/api/orders/state' && req.method === 'POST') return await setOrderState(req, env);
       if (url.pathname === '/api/orders/state' && req.method === 'GET') return await orderStates(url, env);
       if (url.pathname === '/api/orders' && req.method === 'POST') return await createOrder(req, env);

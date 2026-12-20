@@ -1,3 +1,4 @@
+import { useSavedOrder, useDragOrder, Grip } from '../components/Sortable';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db } from '../db';
@@ -87,6 +88,7 @@ function OnlineNow({ L, pageName }: { L: (a: string, e: string) => string; pageN
 
 type Period = 'today' | 'yesterday' | 'week' | 'month';
 
+const SIDE_IDS = ['online', 'orders', 'low', 'methods', 'debts'], MAIN_IDS = ['main', 'alerts', 'auto', 'smart', 'ai'];
 export default function Dashboard() {
   const { L, s, money } = useSettings();
   const { go, label } = useNav();
@@ -94,6 +96,11 @@ export default function Dashboard() {
   const [insight, setInsight] = useState(''); const [busy, setBusy] = useState(false);
   const briefing = useLiveQuery(async () => ((await db.settings.get('briefing'))?.value as { date: string; text: string } | undefined), []);
   const [period, setPeriod] = useState<Period>('today');
+  // the cards can be put in the order the pharmacist likes (saved for the whole pharmacy)
+  const [arrange, setArrange] = useState(false);
+  const sideSaved = useSavedOrder('homeSide'), mainSaved = useSavedOrder('homeMain');
+  const sideOrd = useDragOrder('home-side', sideSaved.sort(SIDE_IDS), sideSaved.save);
+  const mainOrd = useDragOrder('home-main', mainSaved.sort(MAIN_IDS), mainSaved.save);
   const [day, setDay] = useState<string | null>(null); // a past day picked on the timeline; null = live
   const data = useLiveQuery(async () => {
     const now = today(), t = day || now;
@@ -143,13 +150,36 @@ export default function Dashboard() {
   }
   const shown = insight || (briefing?.date === today() ? briefing.text : '');
 
-  return (
-    <>
-      <div className="head dash-head"><div><h1>{hello}{user?.name ? L('، ', ', ') + user.name : ''}<Help id="home" /></h1><div className="muted"><span className="dash-dot" />{s.pharmacyName} · <span className="num">{day || today()}</span></div></div>
-        <div className="row"><button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>{can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}</div>
-      </div>
-      {data.sample && <div className="alert g small">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
-      <div className="dash">
+  const sideCards: Record<string, React.ReactNode> = {
+    online: can('users') && <OnlineNow L={L} pageName={pageName} />,
+    orders: (
+          <button className={'card dash-tile' + (data.online ? ' hot' : '')} onClick={() => go('rx')}>
+            <span className="k">{L('طلبات أونلاين بانتظارك', 'Online orders waiting')}</span><span className="v"><Num v={data.online} /></span>
+            <span className="small muted">{data.online ? L('اكبسي لتجهّزيها', 'Tap to prepare them') : L('ما في طلبات جديدة', 'No new orders')}</span>
+          </button>
+    ),
+    low: (
+          <div className="card col" style={{ gap: 10 }}>
+            <div className="spread"><b>{L('رح يخلصوا', 'Running low')}</b><button className="btn sm ghost" onClick={() => go('items', 'low')}>{L('الكل', 'All')} (<span className="num">{data.low.length}</span>)</button></div>
+            {data.lowTop.length ? data.lowTop.map((i) => <div key={i.id} className="dash-low"><span className="dash-low-n">{i.name}</span><span className="dash-bar"><i style={{ width: Math.min(100, (i.qty / Math.max(1, i.min)) * 100) + '%' }} /></span><span className="num small">{i.qty}/{i.min}</span></div>) : <span className="small muted">{L('كل الأصناف فوق حد الطلب.', 'Everything is above its reorder level.')}</span>}
+          </div>
+    ),
+    methods: (
+          <div className="card col" style={{ gap: 10 }}>
+            <b>{L('من وين إجت المبيعات', 'Where sales came from')}</b>
+            {data.methods.length ? <>
+              <div className="dash-split">{data.methods.map(([m, v], i) => <i key={m} className={'c' + (i % 5)} style={{ flexGrow: v }} title={payLabel(m, L)} />)}</div>
+              {data.methods.slice(0, 4).map(([m, v], i) => <div key={m} className="spread small"><span><i className={'dash-key c' + (i % 5)} />{payLabel(m, L)}</span><span><span className="num muted">{Math.round((v / Math.max(1, data.cur.total)) * 100)}%</span> <Money v={v} /></span></div>)}
+            </> : <span className="small muted">{L('ما في مبيعات بهالفترة.', 'No sales in this period.')}</span>}
+          </div>
+    ),
+    debts: (
+          <div className="card stat dash-debt"><span className="k">{L('ديون على الزبائن', 'Customer debts')}</span><span className="v"><Money v={data.debts} /></span><button className="btn sm ghost" style={{ alignSelf: 'flex-start', paddingInline: 0 }} onClick={() => go('customers')}>{L('عرض', 'View')}</button></div>
+    ),
+  };
+  const mainCards: Record<string, React.ReactNode> = {
+    main: (
+<div className="dash">
         <div className="dash-col">
         <section className="card dash-main" data-tour="home-period">
           <div className="dash-kpis">
@@ -169,34 +199,26 @@ export default function Dashboard() {
         {day && <div className="small muted">{L('المبيعات والمخطط وطرق الدفع لليوم المختار. المخزون والديون والتنبيهات هي وضع هلق.', 'Sales, chart and payment methods are for the chosen day. Stock, debts and alerts show the current state.')}</div>}
         </div>
         <aside className={'dash-side' + (day ? ' past' : '')}>
-          {can('users') && <OnlineNow L={L} pageName={pageName} />}
-          <button className={'card dash-tile' + (data.online ? ' hot' : '')} onClick={() => go('rx')}>
-            <span className="k">{L('طلبات أونلاين بانتظارك', 'Online orders waiting')}</span><span className="v"><Num v={data.online} /></span>
-            <span className="small muted">{data.online ? L('اكبسي لتجهّزيها', 'Tap to prepare them') : L('ما في طلبات جديدة', 'No new orders')}</span>
-          </button>
-          <div className="card col" style={{ gap: 10 }}>
-            <div className="spread"><b>{L('رح يخلصوا', 'Running low')}</b><button className="btn sm ghost" onClick={() => go('items', 'low')}>{L('الكل', 'All')} (<span className="num">{data.low.length}</span>)</button></div>
-            {data.lowTop.length ? data.lowTop.map((i) => <div key={i.id} className="dash-low"><span className="dash-low-n">{i.name}</span><span className="dash-bar"><i style={{ width: Math.min(100, (i.qty / Math.max(1, i.min)) * 100) + '%' }} /></span><span className="num small">{i.qty}/{i.min}</span></div>) : <span className="small muted">{L('كل الأصناف فوق حد الطلب.', 'Everything is above its reorder level.')}</span>}
-          </div>
-          <div className="card col" style={{ gap: 10 }}>
-            <b>{L('من وين إجت المبيعات', 'Where sales came from')}</b>
-            {data.methods.length ? <>
-              <div className="dash-split">{data.methods.map(([m, v], i) => <i key={m} className={'c' + (i % 5)} style={{ flexGrow: v }} title={payLabel(m, L)} />)}</div>
-              {data.methods.slice(0, 4).map(([m, v], i) => <div key={m} className="spread small"><span><i className={'dash-key c' + (i % 5)} />{payLabel(m, L)}</span><span><span className="num muted">{Math.round((v / Math.max(1, data.cur.total)) * 100)}%</span> <Money v={v} /></span></div>)}
-            </> : <span className="small muted">{L('ما في مبيعات بهالفترة.', 'No sales in this period.')}</span>}
-          </div>
-          <div className="card stat dash-debt"><span className="k">{L('ديون على الزبائن', 'Customer debts')}</span><span className="v"><Money v={data.debts} /></span><button className="btn sm ghost" style={{ alignSelf: 'flex-start', paddingInline: 0 }} onClick={() => go('customers')}>{L('عرض', 'View')}</button></div>
+          {sideOrd.ids.map((id) => sideCards[id] && <div key={id} className={'sort-item' + (arrange ? ' arr' : '') + (sideOrd.dragging === id ? ' drag' : '')} data-sort-group="home-side" data-sort-id={id}>
+            {arrange && <Grip label={L('اسحبي لتغيّري المكان', 'Drag to move')} {...sideOrd.handle(id)} />}
+            {sideCards[id]}
+          </div>)}
         </aside>
       </div>
-      <div className="grid" data-tour="alerts">
+    ),
+    alerts: (
+<div className="grid" data-tour="alerts">
         <button className={'card alert ' + (data.expired ? 'r' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('items', 'expired')}>{L('دفعات منتهية الصلاحية', 'Expired batches')}: <span className="num">{data.expired}</span></button>
         <button className={'card alert ' + (data.soon ? '' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('items', 'expiring')}>{L('دفعات قربت تنتهي', 'Expiring soon')}: <span className="num">{data.soon}</span></button>
         <button className={'card alert ' + (data.low.length ? 'r' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('items', 'low')}>{L('أصناف ناقصة', 'Low stock items')}: <span className="num">{data.low.length}</span></button>
         <button className={'card alert ' + (data.refills ? '' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'refills')}>{L('زبائن لازم نذكّرهم بدواءهم', 'Customers due a refill reminder')}: <span className="num">{data.refills}</span></button>
         {data.arrived > 0 && <button className="card alert g" style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'shortages')}>{L('وصلت أدوية طلبها زبائن', 'Requested medicines arrived')}: <span className="num">{data.arrived}</span></button>}
       </div>
-      <AutoToday />
-      {(data.smart.runOut.length + data.smart.oldDebts.length + data.smart.oldEx.length) > 0 && <div className="card col" data-tour="smart-alerts">
+    ),
+    auto: (
+<AutoToday />
+    ),
+    smart: (data.smart.runOut.length + data.smart.oldDebts.length + data.smart.oldEx.length) > 0 && <div className="card col" data-tour="smart-alerts">
         <h2>{L('انتبهي لهدول', 'Worth a look')}<Help id="home.smart" /></h2>
         {data.smart.runOut.length > 0 && <button className="alert a col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('suppliers')}>
           <b>{L('رح يخلصوا قريباً حسب البيع', 'Will run out soon at the current pace')}</b>
@@ -210,11 +232,22 @@ export default function Dashboard() {
           <b>{L('تبديلات مستودع عم تستنى', 'Supplier exchanges still waiting')}</b>
           <span className="small">{data.smart.oldEx.slice(0, 6).map((x, i) => <span key={x.id}>{i > 0 && '، '}{x.name} (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
         </button>}
-      </div>}
-      {can('ai.data') && <div className="card col">
+      </div>,
+    ai: can('ai.data') && <div className="card col">
         <div className="spread"><h2>{L('نصيحة اليوم من المساعد الذكي', "Today's AI briefing")}</h2><button className="btn" onClick={getInsight} disabled={busy}>{busy ? <span className="spin" /> : <Icon n="spark" />}{shown ? L('حلّل من جديد', 'Analyse again') : L('حلّل وضع الصيدلية', 'Analyse my pharmacy')}</button></div>
         {shown ? <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{shown}</div> : <div className="muted small">{L('بيقرأ المخزون والمبيعات والديون وبيقلك شو لازم تعمل اليوم.', 'Reads stock, sales and debts and tells you what to do today.')}</div>}
-      </div>}
+      </div>,
+  };
+  return (
+    <>
+      <div className="head dash-head"><div><h1>{hello}{user?.name ? L('، ', ', ') + user.name : ''}<Help id="home" /></h1><div className="muted"><span className="dash-dot" />{s.pharmacyName} · <span className="num">{day || today()}</span></div></div>
+        <div className="row"><button className={'btn' + (arrange ? ' on' : '')} data-tour="home-arrange" onClick={() => setArrange(!arrange)}><Icon n="move" />{arrange ? L('خلصت الترتيب', 'Done arranging') : L('رتّبي البطاقات', 'Arrange cards')}</button>{arrange && (sideSaved.has || mainSaved.has) && <button className="btn ghost" onClick={() => { void sideSaved.reset(); void mainSaved.reset(); }}>{L('رجّعي الترتيب الأصلي', 'Reset order')}</button>}<button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>{can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}</div>
+      </div>
+      {data.sample && <div className="alert g small">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
+      {mainOrd.ids.map((id) => mainCards[id] && <div key={id} className={'sort-item sec' + (arrange ? ' arr' : '') + (mainOrd.dragging === id ? ' drag' : '')} data-sort-group="home-main" data-sort-id={id}>
+        {arrange && <Grip label={L('اسحبي لتغيّري المكان', 'Drag to move')} {...mainOrd.handle(id)} />}
+        {mainCards[id]}
+      </div>)}
     </>
   );
 }

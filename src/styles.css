@@ -1437,3 +1437,9 @@ html[data-motion=on] .bars .b{animation:bar-up .5s var(--ease,ease) backwards;tr
 .store-install-float{position:fixed;top:max(10px,env(safe-area-inset-top));inset-inline:10px;margin-inline:auto;max-width:520px;z-index:60;box-shadow:0 14px 40px rgba(0,0,0,.22);animation:sif-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes sif-in{from{transform:translateY(-130%);opacity:0}to{transform:none;opacity:1}}
 .top-menu-install{padding:6px 10px}.top-menu-install .btn{width:100%;justify-content:center}
+
+/* feedback #29: windows (modals and side panels) readable over the page: solid card and a darker backdrop */
+.modal-bg{background:rgba(6,14,10,.58)}
+html[data-fx=on] .modal{background:color-mix(in srgb,var(--card) 96%,transparent)}
+@media (min-width:900px){.modal-bg.panel-side{background:rgba(6,14,10,.5)}}
+html[data-fx=on] .modal-foot{background:var(--card)}

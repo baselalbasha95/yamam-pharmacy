@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-20c', steps: [
+    { route: 'items', t: ['النوافذ صارت أوضح', 'Clearer windows'], b: ['نافذة تفاصيل الدوا وكل النوافذ التانية صارت خلفيتها شبه سادة والصفحة وراها أغمق، فالكتابة بتنقرا منيح.', 'The medicine details window and all other windows now have a near-solid background and a darker page behind, so text is easy to read.'] },
+  ] },
   { id: '2026-12-20b', steps: [
     { route: 'items', t: ['التطبيق صار يحكي ويسمع', 'The app now speaks and listens'], b: ['بتطبيق الأندرويد الجديد: أول ما ينفتح بيطلب إذن الكاميرا والمايك والإشعارات، والمكالمة الصوتية مع المساعد بتحكي بصوت التلفون نفسو. وكل أدوية القائمة التجريبية صار إلها أيقونات.', 'In the new Android app: it asks for camera, mic and notifications on first open, and the assistant speaks with the phone\'s own voice. All sample medicines now have icons.'] },
   ] },

@@ -160,7 +160,4 @@ export class SyncDB extends DurableObject {
     for (let i = 0; i < 2000; i++) h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(h + u.salt)))].map((x) => x.toString(16).padStart(2, '0')).join('');
     return h === u.pinHash;
   }
-
-  /** Everything, for the daily backup. */
-  async dump(): Promise<string> { return JSON.stringify((this.sql.exec('SELECT * FROM records').toArray() as unknown as Row[]).map(out)); }
 }

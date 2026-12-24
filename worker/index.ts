@@ -1,9 +1,10 @@
 // Cloudflare Worker in front of the static site. Only /api/* reaches this code; everything else is served from ./dist.
-// /api/feedback        POST  a tester's note → GitHub issue (text and screenshot ENCRYPTED, because the repo is public)
+// /api/feedback        POST  a tester's note → GitHub issue (text and screenshot ENCRYPTED, because the repo is public). With the site's sync key
+//                            it is the pharmacy's own (`verified` inside the encrypted block); without it always labelled "public".
 // /api/feedback/media  PUT   ?note=<id>&i=<n>  one picture or video of a note, ENCRYPTED IN THE BROWSER with a random key that travels inside
 //                            the note's own encrypted block; the body (base64 text) is streamed to feedback/<id>-<n>.bin, never read here.
 // /api/feedback/reply  POST  {n, id, text, user}  the note's sender answers the developer's question: an ENCRYPTED comment on the issue
-//                            (only with the note's own id, which only the sender's device knows); the issue is re-opened for the reviewer.
+//                            (with the note's id, and the site's sync key for the pharmacy's own notes); the issue is re-opened for the reviewer.
 // /api/feedback/status GET   ?n=1,2  → state of those issues + the developer's reply, so the app can say "done, refresh"
 // /api/feedback/list   GET   all notes of the site, decrypted (x-sync-key must be the site's key); "deleted" ones left out
 // /api/feedback/close  POST  {n} a note deleted in the app → its issue is closed with the label "deleted" (site key only)
@@ -16,9 +17,6 @@
 // /api/store          PUT   the customer page card, published by the pharmacy app itself (storePublish.ts) → stores/<fp>.json on the
 //                            feedback-assets branch. The first publish sets the owner (hash of a secret token); later ones must match it.
 // /api/store          GET   ?p=<fp> → that pharmacy's card; without p → the pharmacy that published last (stores/latest.txt)
-// /api/backup         PUT   ?fp=<12 hex>&d=<YYYY-MM-DD>  body = base64 of an ENCRYPTED backup (encrypted in the app with the pharmacy's
-//                            backup key; header x-backup-token proves the writer). → backups/<fp>/<d>.bin on feedback-assets, last 14 kept.
-// /api/backup         GET   ?fp=  → list of dates;   /api/backup/file?fp=&d= → the encrypted file (raw bytes)
 // /api/collections/records/records…  cloud sync database (worker/syncdb.ts): one SQLite Durable Object per sync key,
 //                            same API as the PocketBase server, so devices sync without a pharmacy PC.
 // /api/store/ask      POST  { q, catalog, pharmacy, lang } a customer's question on the customer page, answered by Gemini from the
@@ -58,7 +56,7 @@ async function ensureAssetsBranch(env: Env) {
 
 const KIND: Record<string, string> = { problem: 'مشكلة', idea: 'اقتراح', question: 'مش واضح', note: 'ملاحظة' };
 
-/** Notes come from an open page (no login), so the whole site shares a small hourly budget. */
+/** Hourly budget of the whole site for one kind of request. */
 const allow = (env: Env, name: string, max: number) => env.SYNC.get(env.SYNC.idFromName('site')).allow(name, max, 3600_000);
 
 // Who may send design notes from the open /shop page: a short list of first names Basel gave (Arabic or Latin spelling). The repository is
@@ -88,7 +86,7 @@ async function putNoteMedia(req: Request, url: URL, env: Env) {
   if (!req.body || !len || len > 36_000_000) return json({ error: 'too big' }, 413);
   let who = ''; try { who = decodeURIComponent(url.searchParams.get('who') || ''); } catch { /* bad encoding */ }
   if (!(await maySend(env, req, who))) return json({ error: 'name' }, 403);
-  if (!(await allow(env, 'fbmedia', 60))) return json({ error: 'too many' }, 429);
+  if (!(await isSiteKey(env, req) ? await allow(env, 'fbmedia', 60) : await allow(env, 'fbmedia-pub', 40))) return json({ error: 'too many' }, 429);
   await ensureAssetsBranch(env);
   const path = `feedback/${id}-${i}.bin`;
   if (await assetSha(env, path)) return json({ error: 'exists' }, 409); // a file of a note is written once
@@ -121,9 +119,11 @@ async function createNote(req: Request, env: Env) {
   const media = (Array.isArray(f.media) ? f.media : []).slice(0, 12).filter((m) => m.i >= 0 && m.i < 12 && /^(image|video)\/[\w.+-]{1,40}$/.test(m.type || '') && /^[\w+/=-]{40,64}$/.test(m.key || ''))
     .map((m) => ({ path: `feedback/${f.id}-${Number(m.i)}.bin`, type: m.type, key: m.key, name: String(m.name || '').slice(0, 80) }));
   if ((f.style || '').length > 600 || (f.user || '').length > 80) return json({ error: 'bad note' }, 400);
-  if ((f.src === 'public' || media.length || f.page === 'shop') && !(await maySend(env, req, f.user || ''))) return json({ error: 'name' }, 403);
-  if (!(await allow(env, 'fbnote', 40))) return json({ error: 'too many' }, 429);
-  const pub = f.src === 'public';
+  // only the site's sync key makes a note the pharmacy's own, whatever the note says about itself; each side has its own budget
+  const pub = f.src === 'public' || !(await isSiteKey(env, req));
+  const page = /^[\w-]{1,24}$/.test(f.page || '') ? f.page : 'other', kind = KIND[f.kind] || KIND.note, build = String(f.build || '?').replace(/[^\w.-]/g, '').slice(0, 40) || '?';
+  if (pub && (f.src === 'public' || media.length || page === 'shop') && !(await nameAllowed(env, f.user || ''))) return json({ error: 'name' }, 403);
+  if (!(await allow(env, pub ? 'fbnote-pub' : 'fbnote', pub ? 20 : 40))) return json({ error: 'too many' }, 429);
   let imagePath = '';
   if (f.image?.startsWith('data:image/')) {
     await ensureAssetsBranch(env);
@@ -131,10 +131,10 @@ async function createNote(req: Request, env: Env) {
     const enc = await encrypt(env, unb64(f.image.split(',')[1]));
     await gh(env, `/contents/${imagePath}`, { method: 'PUT', body: JSON.stringify({ message: `feedback image ${f.id} [skip ci]`, content: btoa(enc), branch: 'feedback-assets' }) });
   }
-  const tidy = f.page === 'shop' ? await tidyNote(env, f.text || '') : '';
-  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ id: f.id, text: f.text, tidy: tidy || undefined, user: f.user, role: pub ? 'public page (name not verified)' : f.role, device: f.device, imagePath, media, style: f.style || undefined, src: pub ? 'public' : undefined })));
+  const tidy = page === 'shop' ? await tidyNote(env, f.text || '') : '';
+  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ id: f.id, text: f.text, tidy: tidy || undefined, user: pub ? `${f.user || '?'} (name not verified)` : f.user, role: pub ? 'public (name not verified)' : f.role, verified: !pub, device: f.device, imagePath, media, style: f.style || undefined, src: pub ? 'public' : undefined })));
   const body = [
-    `**${KIND[f.kind] || f.kind}** · الصفحة: \`${f.page}\` · النسخة: \`${f.build || '?'}\``,
+    `**${kind}** · الصفحة: \`${page}\` · النسخة: \`${build}\``,
     '',
     'المحتوى مشفّر لأن الـ repository عام. بيفكّو المراجع الآلي بمفتاح FEEDBACK_KEY.',
     '',
@@ -143,18 +143,33 @@ async function createNote(req: Request, env: Env) {
     '```',
     `<!-- fb:${f.id} -->`,
   ].join('\n');
-  const r = await gh(env, '/issues', { method: 'POST', body: JSON.stringify({ title: `ملاحظة تجربة: ${KIND[f.kind] || f.kind} · ${f.page}`, body, labels: pub ? ['feedback', 'public'] : ['feedback'] }) });
+  const r = await gh(env, '/issues', { method: 'POST', body: JSON.stringify({ title: `ملاحظة تجربة: ${kind} · ${page}`, body, labels: pub ? ['feedback', 'public'] : ['feedback'] }) });
   const issue = await r.json() as { number: number };
   return json({ issue: issue.number });
 }
 
 /** Orders changed (a new one, or a state/answer): move the counter that open pages are watching. */
 const ordersTick = (env: Env) => env.SYNC.get(env.SYNC.idFromName('site')).ordersVer(true).catch(() => 0);
+/** The site's orders, page after page (GitHub gives 100 at a time), until `enough` or 1000 of them. */
+type OrderIssue = { number: number; body: string; created_at: string; comments: number; labels: { name: string }[] };
+async function orderIssues(env: Env, q: string, enough?: (all: OrderIssue[]) => boolean) {
+  const all = new Map<number, OrderIssue>();
+  for (let page = 1; page <= 10; page++) {
+    const list = await (await gh(env, `/issues?labels=order&state=all&per_page=100&sort=created&${q}&page=${page}`)).json() as OrderIssue[];
+    const before = all.size; for (const i of list) all.set(i.number, i);
+    if (list.length < 100 || all.size === before || enough?.([...all.values()])) break;
+  }
+  return [...all.values()];
+}
+const tooMany = (ar: string, en: string) => json({ error: 'too many', ar, en }, 429);
 async function createOrder(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   if (req.headers.get('x-app') !== 'yamam-store') return json({ error: 'bad request' }, 400);
   const o = await req.json() as { to: string; id: string; blob: string; image?: string };
   if (!/^[0-9a-f]{12}$/.test(o?.to || '') || !/^[\w-]{6,40}$/.test(o.id || '') || !o.blob || o.blob.length > 40_000 || (o.image || '').length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(o.blob + (o.image || ''))) return json({ error: 'bad order' }, 400);
+  const site = await readAsset(env, 'stores/latest.txt');
+  if (site && site.text.trim() !== o.to) return json({ error: 'not this pharmacy' }, 400); // nobody could read it
+  if (!(await allow(env, 'orders', 60))) return tooMany('في طلبات كتير هالساعة، وطلبك ما انبعت. ابعتيه واتساب أو اتصلي بالصيدلية.', 'Too many orders this hour; yours was not sent. Please use WhatsApp or call the pharmacy.');
   let file = '';
   if (o.image) {
     await ensureAssetsBranch(env);
@@ -171,8 +186,8 @@ async function listOrders(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const to = url.searchParams.get('to') || ''; if (!/^[0-9a-f]{12}$/.test(to)) return json({ error: 'bad key' }, 400);
   const since = url.searchParams.get('since') || '';
-  const q = `/issues?labels=order&state=all&per_page=100&sort=created&direction=desc${/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(since) ? '&since=' + since : ''}`;
-  const list = await (await gh(env, q)).json() as { number: number; body: string; created_at: string }[];
+  // oldest first: when there are more than fit, the app goes on from the last one it got
+  const list = await orderIssues(env, 'direction=asc' + (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(since) ? '&since=' + since : ''));
   const items = list.map((i) => {
     const m = /<!-- to:([0-9a-f]{12}) id:([\w-]+)(?: file:(\S+))? -->/.exec(i.body || ''); const b = /```order\n([\s\S]+?)\n```/.exec(i.body || '');
     return m && b && m[1] === to ? { n: i.number, id: m[2], file: m[3] || '', at: i.created_at, blob: b[1].trim() } : null;
@@ -235,45 +250,6 @@ async function assetSha(env: Env, path: string): Promise<string | undefined> {
   const r = await gh(env, `/contents/${path}?ref=feedback-assets`);
   return r.ok ? ((await r.json()) as { sha: string }).sha : undefined;
 }
-async function putBackup(req: Request, url: URL, env: Env) {
-  if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
-  const fp = url.searchParams.get('fp') || '', d = url.searchParams.get('d') || '', token = req.headers.get('x-backup-token') || '';
-  if (!/^[0-9a-f]{12}$/.test(fp) || !/^\d{4}-\d\d-\d\d$/.test(d) || !/^[0-9a-f]{64}$/.test(token)) return json({ error: 'bad request' }, 400);
-  const body = await req.text();
-  if (!body || body.length > 30_000_000 || !/^[A-Za-z0-9+/=]+$/.test(body.slice(0, 200))) return json({ error: 'bad backup' }, 400);
-  await ensureAssetsBranch(env);
-  const auth = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
-  const authPath = `backups/${fp}/auth.txt`;
-  const old = await readAsset(env, authPath);
-  if (old && old.text.trim() !== auth) return json({ error: 'not yours' }, 403);
-  if (!old) await writeAsset(env, authPath, auth);
-  const path = `backups/${fp}/${d}.bin`;
-  const sha = await assetSha(env, path);
-  // built by hand: the body is already base64, so no big JSON work (the free plan has little CPU time)
-  const payload = '{"message":"backup ' + d + ' [skip ci]","branch":"feedback-assets","content":"' + body + '"' + (sha ? ',"sha":"' + sha + '"' : '') + '}';
-  await gh(env, `/contents/${path}`, { method: 'PUT', body: payload });
-  // keep the newest 14
-  const list = await gh(env, `/contents/backups/${fp}?ref=feedback-assets`);
-  if (list.ok) {
-    const files = ((await list.json()) as { name: string; sha: string }[]).filter((f) => /^\d{4}-\d\d-\d\d\.bin$/.test(f.name)).sort((a, b) => b.name.localeCompare(a.name));
-    for (const f of files.slice(14)) await gh(env, `/contents/backups/${fp}/${f.name}`, { method: 'DELETE', body: JSON.stringify({ message: 'old backup [skip ci]', sha: f.sha, branch: 'feedback-assets' }) });
-  }
-  return json({ ok: true });
-}
-async function listBackups(url: URL, env: Env) {
-  const fp = url.searchParams.get('fp') || ''; if (!/^[0-9a-f]{12}$/.test(fp) || !env.GITHUB_TOKEN) return json({ error: 'bad request' }, 400);
-  const r = await gh(env, `/contents/backups/${fp}?ref=feedback-assets`);
-  if (!r.ok) return json({ dates: [] });
-  const files = (await r.json()) as { name: string; size: number }[];
-  return json({ dates: files.filter((f) => /\.bin$/.test(f.name)).map((f) => ({ d: f.name.slice(0, 10), size: f.size })).sort((a, b) => b.d.localeCompare(a.d)) });
-}
-async function backupFile(url: URL, env: Env) {
-  const fp = url.searchParams.get('fp') || '', d = url.searchParams.get('d') || '';
-  if (!/^[0-9a-f]{12}$/.test(fp) || !/^\d{4}-\d\d-\d\d$/.test(d) || !env.GITHUB_TOKEN) return json({ error: 'bad request' }, 400);
-  const r = await gh(env, `/contents/backups/${fp}/${d}.bin?ref=feedback-assets`, { headers: { accept: 'application/vnd.github.raw' } });
-  if (!r.ok) return json({ error: 'missing' }, 404);
-  return new Response(r.body, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } });
-}
 
 const ORDER_STATES = ['received', 'ready', 'done', 'unavailable'];
 
@@ -311,6 +287,7 @@ async function storeAsk(req: Request, env: Env) {
   const raw = await req.text(); if (raw.length > 60_000) return json({ error: 'too big' }, 413);
   const b = JSON.parse(raw) as { q?: string; catalog?: string; pharmacy?: string; lang?: string };
   const q = String(b.q || '').slice(0, 300).trim(); if (!q) return json({ error: 'empty' }, 400);
+  if (!(await allow(env, 'ask', 120))) return tooMany('في أسئلة كتير هالساعة. ابعتيلنا واتساب أو جرّبي بعد شوي.', 'Too many questions this hour. Message us on WhatsApp or try again later.');
   const ar = b.lang !== 'en';
   const system = `You are the assistant on the public web page of the pharmacy "${String(b.pharmacy || '').slice(0, 80)}" in Syria. Reply ${ar ? 'in short, friendly Syrian Arabic' : 'in short, friendly English'} (max 4 sentences, no markdown).
 Answer ONLY from the CATALOG below: whether a medicine is available, its price, and in-stock alternatives with the same active ingredient. If it is not in the catalog, say so and suggest asking the pharmacy. Never give doses, diagnoses or medical advice: say the pharmacist will advise when they come or on WhatsApp. If something needs a prescription (rx), say so. At the end, if relevant, list the matching catalog names on one last line exactly like: <<ITEMS ["name1","name2"]>>
@@ -331,8 +308,8 @@ async function setOrderState(req: Request, env: Env) {
   const store = await readAsset(env, `stores/${b.fp}.json`);
   const auth = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.token)));
   if (!store || (JSON.parse(store.text) as { _auth?: string })._auth !== auth) return json({ error: 'not yours' }, 403);
-  const list = await (await gh(env, '/issues?labels=order&state=all&per_page=100&sort=created&direction=desc')).json() as { number: number; body: string; labels: { name: string }[] }[];
-  const is = list.find((i) => (i.body || '').includes(`<!-- to:${b.fp} id:${b.id}`));
+  const mine = (i: OrderIssue) => new RegExp(`<!-- to:${b.fp} id:${b.id}[ ]`).test(i.body || '');
+  const is = (await orderIssues(env, 'direction=desc', (all) => all.some(mine))).find(mine);
   if (!is) return json({ error: 'missing' }, 404);
   // a second device that takes the order down later must not undo the answer
   if (b.state === 'received' && is.labels.some((l) => ['st-ready', 'st-done', 'st-unavailable'].includes(l.name))) return json({ ok: true });
@@ -347,14 +324,15 @@ async function orderStates(url: URL, env: Env) {
   if (!env.GITHUB_TOKEN || !env.REPO) return json({ error: 'not configured' }, 503);
   const ids = (url.searchParams.get('ids') || '').split(',').filter((x) => /^[\w-]{6,40}$/.test(x)).slice(0, 30);
   if (!ids.length) return json({ states: {} });
-  const list = await (await gh(env, '/issues?labels=order&state=all&per_page=100&sort=created&direction=desc')).json() as { number: number; body: string; comments: number; labels: { name: string }[] }[];
+  const idOf = (i: OrderIssue) => / id:([\w-]+)/.exec(i.body || '')?.[1] || '';
+  const list = await orderIssues(env, 'direction=desc', (all) => { const got = new Set(all.map(idOf)); return ids.every((x) => got.has(x)); });
   const states: Record<string, string> = {}; const reasons: Record<string, string> = {};
   for (const i of list) {
-    const m = / id:([\w-]+)/.exec(i.body || ''); if (!m || !ids.includes(m[1])) continue;
-    states[m[1]] = i.labels.find((l) => l.name.startsWith('st-'))?.name.slice(3) || 'sent';
+    const id = idOf(i); if (!ids.includes(id)) continue;
+    states[id] = i.labels.find((l) => l.name.startsWith('st-'))?.name.slice(3) || 'sent';
     if (i.comments) {
       const cs = await (await gh(env, `/issues/${i.number}/comments?per_page=100`)).json() as { body: string }[];
-      for (const c of cs) { const r = /<!-- reason:([A-Za-z0-9+/=]+) -->/.exec(c.body || ''); if (r) reasons[m[1]] = r[1]; }
+      for (const c of cs) { const r = /<!-- reason:([A-Za-z0-9+/=]+) -->/.exec(c.body || ''); if (r) reasons[id] = r[1]; }
     }
   }
   return new Response(JSON.stringify({ states, reasons }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -382,12 +360,12 @@ async function listNotes(req: Request, env: Env) {
     if (labels.includes('deleted')) continue;
     const id = /<!-- fb:([\w-]+) -->/.exec(is.body || '')?.[1]; const enc = /```fb\n([\s\S]+?)\n```/.exec(is.body || '')?.[1];
     if (!id || !enc) continue;
-    let note: { text?: string; user?: string; role?: string; device?: string } = {};
+    let note: { text?: string; user?: string; role?: string; device?: string; src?: string } = {};
     try { note = JSON.parse(new TextDecoder().decode(await decrypt(env, enc.trim()))); } catch { continue; }
     const page = /الصفحة: `([^`]*)`/.exec(is.body)?.[1] || '';
     const kind = Object.entries(KIND).find(([, v]) => (is.body || '').startsWith(`**${v}**`))?.[0] || 'note';
     const state = labels.includes('done') || is.state === 'closed' ? 'done' : labels.includes('needs-review') ? 'review' : labels.includes('in-progress') ? 'working' : 'open';
-    items.push({ n: is.number, id, at: Date.parse(is.created_at), page, kind, text: note.text || '', user: note.user || '', device: note.device || '', state, reply: replies.get(is.number) || '' });
+    items.push({ n: is.number, id, at: Date.parse(is.created_at), page, kind, text: note.text || '', user: note.src === 'public' ? '' : note.user || '', device: note.device || '', state, reply: replies.get(is.number) || '' });
   }
   return json({ items });
 }
@@ -405,9 +383,8 @@ async function closeNote(req: Request, env: Env) {
   return json({ ok: true });
 }
 
-/** The sender answers on their own note (like a comment under a post). Proof that it is the sender: the note's id, which is random,
- *  was made on their device and is not readable in the public issue (new notes keep it inside the encrypted block, older ones only
- *  in the path of an attached file). The answer is stored encrypted; labels that parked the note are taken off so the reviewer reads it. */
+/** The sender answers on their own note (like a comment under a post). It needs the note's id, kept on the device that sent it, and for the
+ *  pharmacy's own notes the site's sync key. The answer is stored encrypted; labels that parked the note are taken off so the reviewer reads it. */
 async function replyToNote(req: Request, env: Env) {
   if (!env.GITHUB_TOKEN || !env.FEEDBACK_KEY || !env.REPO) return json({ error: 'not configured' }, 503);
   if (req.headers.get('x-app') !== 'yamam') return json({ error: 'bad request' }, 400);
@@ -421,9 +398,11 @@ async function replyToNote(req: Request, env: Env) {
   try { note = JSON.parse(new TextDecoder().decode(await decrypt(env, (is.body.match(/```fb\n([\s\S]+?)\n```/) || [])[1] || ''))); } catch { return json({ error: 'missing' }, 404); }
   const mine = note.id === f.id || note.imagePath === `feedback/${f.id}.bin` || (note.media || []).some((m) => m.path.startsWith(`feedback/${f.id}-`));
   if (!mine) return json({ error: 'not yours' }, 403);
-  if (note.src === 'public' && !(await maySend(env, req, f.user || ''))) return json({ error: 'name' }, 403);
-  if (!(await allow(env, 'fbnote', 40))) return json({ error: 'too many' }, 429);
-  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ text, user: f.user, at: Date.now() })));
+  // under the pharmacy's own note only the pharmacy's devices write; under a public one, the allowed names too
+  const verified = await isSiteKey(env, req);
+  if (!verified && (note.src !== 'public' || !(await nameAllowed(env, f.user || '')))) return json({ error: note.src === 'public' ? 'name' : 'not yours' }, 403);
+  if (!(await allow(env, verified ? 'fbnote' : 'fbnote-pub', verified ? 40 : 20))) return json({ error: 'too many' }, 429);
+  const secret = await encrypt(env, new TextEncoder().encode(JSON.stringify({ text, user: verified ? f.user : `${f.user || '?'} (name not verified)`, verified, at: Date.now() })));
   const c = await gh(env, `/issues/${n}/comments`, { method: 'POST', body: JSON.stringify({ body: ['<!-- user -->', 'رد من صاحب الملاحظة (مشفّر).', '', '```fb', secret, '```'].join('\n') }) });
   if (!c.ok) return json({ error: 'store ' + c.status }, 502);
   // back into the reviewer's queue: open, and without the labels that make the reviewer skip it
@@ -527,9 +506,6 @@ export default {
         const name = 'k:' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))); // the key itself never leaves the request
         return await env.SYNC.get(env.SYNC.idFromName(name)).fetch(req);
       }
-      if (url.pathname === '/api/backup' && req.method === 'PUT') return await putBackup(req, url, env);
-      if (url.pathname === '/api/backup' && req.method === 'GET') return await listBackups(url, env);
-      if (url.pathname === '/api/backup/file' && req.method === 'GET') return await backupFile(url, env);
       if (url.pathname === '/api/store' && req.method === 'PUT') return await putStore(req, env);
       if (url.pathname === '/api/store' && req.method === 'GET') return await getStore(url, env);
       if (url.pathname === '/api/files' && req.method === 'PUT') return await putFile(req, url, env);

@@ -221,7 +221,7 @@ function NoteWindow({ L, who, src, siteKey, mine, setMine, onClose }: { L: Lf; w
           {a.auto && <span>{L('المنظر هلق', 'Current view')}</span>}
           <button onClick={() => drop(a)} disabled={!!busy} aria-label={L('شيلي الملف', 'Remove the file')}>✕</button>
         </div>)}</div>}
-        {style && <div className="small muted">{L('الشكل اللي مختارتيه هلق (الطاولة، الرفوف، الألوان، الإضاءة) بينبعت مع الملاحظة لحالو. عدّلي عكيفك من القوائم فوق المجسّم قبل ما تبعتي.', 'The look you have chosen (counter, shelves, colours, lighting) goes along with the note. Change it as you like from the lists above the model before sending.')}</div>}
+        {style && <div className="small muted">{L('الشكل اللي مختارتيه هلق (الطاولة، الرفوف، الألوان، الإضاءة) بينبعت مع الملاحظة لحالو. عدّلي عكيفك من زر «غيّري شكل المحل» فوق المجسّم قبل ما تبعتي.', 'The look you have chosen (counter, shelves, colours, lighting) goes along with the note. Change it as you like with "Change the look" above the model before sending.')}</div>}
         {msg && <div className="small" style={{ color: 'var(--red, #c0392b)' }}>{msg}</div>}
         {mine.length > 0 && <div className="col" style={{ gap: 6 }}>
           <h3>{L('ملاحظاتي', 'My notes')}</h3>

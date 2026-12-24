@@ -105,6 +105,14 @@ export function setLayout(name: LayoutName, inj: InjName = 'none', nook = false)
 }
 /** Which way a piece faces ([x, z] of its front) when the current layout turns it; undefined = its usual way. */
 export const layoutFace = (id: string): [number, number] | undefined => (id === 'K' ? SPOTS[current].face : SPOTS[current].faces?.[id]);
+/** The usual way each piece faces ([x, z] of its front). */
+const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], N: [0, 1], D: [-1, 0], F: [-1, 0] /* glass door towards the hall (design note #20) */, S: [0, -1], W: [0, 1] };
+/** Which way a piece faces now, in the current layout. */
+export const pieceFace = (id: string): [number, number] => layoutFace(id) || FACE[id] || [0, 1];
+/** Height (cm) of each counter design as models.ts builds it (its highest edge, without the laptop, glass or lamps on it). */
+export const COUNTER_H: Record<string, number> = { k1: 95, k2: 91, k3: 115, k4: 93, k5: 91, k6: 92, k7: 94, k8: 100, k9: 92, k10: 98, k11: 122, k12: 110, k13: 125, k14: 99 };
+/** A piece's size as someone standing in front of it reads it: [width along its front, depth, height] in cm (the plan box is turned for pieces on the side walls). */
+export const pieceSize = (it: Item, counterStyle = 'k1'): [number, number, number] => { const side = pieceFace(it.id)[0] !== 0; return [side ? it.d : it.w, side ? it.w : it.d, it.id === 'K' ? COUNTER_H[counterStyle] || it.h : it.h]; };
 /** Which way the counter faces ([x, z] of its front) and which front has the door, in the current layout. */
 export const counterFace = (): [number, number] => SPOTS[current].face;
 /** Length (cm) of the counter's return leg towards the glass, 0 = a straight counter. */
@@ -112,5 +120,7 @@ export const counterLeg = (): number => SPOTS[current].leg;
 /** The leg is at the counter's right end as the customer sees it (default: the left end). */
 export const counterLegRight = (): boolean => !!SPOTS[current].legRight;
 export const doorSide = (): 'big' | 'small' => SPOTS[current].door;
+/** Height of the model on the page: it and its buttons fit on the first screen. In the app on a phone the top bar, the page's buttons and the tab bar take more room. */
+export const stageHeight = (inApp: boolean) => `clamp(230px, calc(100dvh - ${inApp && innerWidth <= 860 ? 440 : 330}px), 640px)`;
 // Basel confirmed (2026-12-15): people enter through the SMALL front, the big one is a display window, the counter stands behind it.
 setLayout('window');

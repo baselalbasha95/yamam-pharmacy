@@ -36,6 +36,8 @@ export function imageToDataURL(file: File, max = 1400, quality = 0.82): Promise<
   });
 }
 
+/** Name with its pack/strength. Use it wherever a person has to know which box is meant. */
+export const fullName = (i: { name: string; strength?: string }) => (i.strength && !i.name.includes(i.strength) ? `${i.name} ${i.strength}` : i.name);
 export const norm = (s: string) => (s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
 export const matches = (q: string, ...fields: (string | undefined)[]) => { const n = norm(q); return !n || fields.some((f) => norm(f || '').includes(n)); };
 

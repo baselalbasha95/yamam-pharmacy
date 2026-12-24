@@ -1,6 +1,7 @@
 // The offline medicine safety rules and the group price arithmetic (no browser):  node scripts/ingredients-test.mjs   (Node 24)
 // When a wrong warning, a missed one or a wrong substitute is found in real use, add the case here first.
 import { checkInvoice, contentsOf, dosesOf, substitutesFor, wayOf } from '../src/ingredients.ts';
+import { matchMedicine } from '../src/match.ts';
 import { newPrice, readAmount, typeAmount } from '../src/prices.ts';
 let bad = 0, n = 0;
 const eq = (name, a, b) => { n++; const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) { bad++; console.log('✗', name, x, '≠', y); } };
@@ -56,4 +57,13 @@ for (const [p, v, r] of [[510, 2, 50], [1010, 1, 50], [5100, 1, 500], [1040, -1,
 eq('1,000', readAmount('1,000'), 1000); eq('2,5', readAmount('2,5'), 2.5); eq('-٥', readAmount('-٥'), -5); eq('empty', Number.isNaN(readAmount('')), true);
 eq('٥٠٠', readAmount('٥٠٠'), 500); eq('1,234,5', readAmount('1,234,5'), 12345); eq('٥٬٠٠٠', readAmount('٥٬٠٠٠'), 5000);
 eq('typing ٥٠٠', typeAmount('٥٠٠', ''), '500'); eq('typing letters', typeAmount('500 ل.س', '500'), '500.'); eq('second dot refused', typeAmount('1.2.', '1.2'), '1.2'); eq('typing minus', typeAmount('-', ''), '-'); eq('1,234,', typeAmount('1,234,', '1,234'), '1,234,');
+
+// --- which medicine is meant
+const M = [{ id: 'p5', name: 'بنادول', nameEn: 'Panadol', strength: '500mg', generic: 'Paracetamol' }, { id: 'p10', name: 'بنادول', nameEn: 'Panadol', strength: '1000mg', generic: 'Paracetamol' }, { id: 'px', name: 'بنادول اكسترا', nameEn: 'Panadol Extra', strength: '500mg', generic: 'Paracetamol + Caffeine' },
+  { id: 'a', name: 'اوغمنتين', nameEn: 'Augmentin', strength: '625 mg', barcode: '6221' }, { id: 's250', name: 'سيلفاركس', nameEn: 'Silfarex', strength: '250 مل' }, { id: 's100', name: 'سيلفاركس', nameEn: 'Silfarex', strength: '100 مل' }, { id: 'z', name: 'زيرتيك', strength: '30 مضغوطة', generic: 'Cetirizine' }];
+const mm = (t, o) => { const r = matchMedicine(M, t, o); return r.item ? r.item.id : r.options.length ? '?' + r.options.map((x) => x.id).join(',') : ''; };
+eq('strength decides', mm('Panadol 1000mg'), 'p10'); eq('1 g', mm('بنادول 1 g'), 'p10'); eq('bare number', mm('بنادول 500'), 'p5'); eq('strength apart', mm('Panadol', { strength: '1000' }), 'p10');
+eq('two strengths, none written', mm('Panadol'), '?p5,p10'); eq('a strength I do not have', mm('Panadol 250mg'), '?p5,p10'); eq('only one, other strength', mm('Augmentin 1g'), '?a'); eq('only one, no strength', mm('augmentin'), 'a');
+eq('longer name', mm('Panadol Extra 500mg'), 'px'); eq('barcode', mm('anything', { barcode: '6221' }), 'a'); eq('pack size', mm('سيلفاركس 100 مل'), 's100'); eq('full name', mm('زيرتيك 30 مضغوطة'), 'z'); eq('other pack number', mm('زيرتيك 10'), '?z');
+eq('ingredient only is offered', mm('Zyrtec', { generic: 'Cetirizine' }), '?z'); eq('unknown', mm('Nothing'), ''); eq('part of a word is not a match', mm('زير'), '');
 console.log(bad ? `${bad} of ${n} FAILED` : `all ${n} good`); process.exit(bad ? 1 : 0);

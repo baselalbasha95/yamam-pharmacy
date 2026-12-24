@@ -42,6 +42,12 @@ export function AmountInput({ value, onValue, blank = 0, int, ...p }: { value: n
   }} />;
 }
 
+/** One run at a time: a second tap while a sale or payment is being saved does nothing. `busy` is for `disabled`. */
+export function useOnce(): [boolean, (f: () => Promise<unknown>) => Promise<void>] {
+  const on = useRef(false); const [busy, setBusy] = useState(false);
+  return [busy, async (f) => { if (on.current) return; on.current = true; setBusy(true); try { await f(); } finally { on.current = false; setBusy(false); } }];
+}
+
 export function Money({ v, className }: { v: number; className?: string }) {
   const { moneyParts } = useSettings();
   const m = moneyParts(v);

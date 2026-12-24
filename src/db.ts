@@ -205,6 +205,15 @@ export async function stockMap(): Promise<Map<string, number>> {
   return m;
 }
 
+export interface Stock { /** can be handed out: not expired */ usable: number; /** expired, still on the shelf */ expired: number }
+/** Stock split into what can be sold and what has expired. Anything that says "available" to a person uses `usable`. */
+export async function stockSplit(): Promise<Map<string, Stock>> {
+  const day = localDay(), m = new Map<string, Stock>();
+  for (const b of await db.batches.toArray()) { const s = m.get(b.itemId) || { usable: 0, expired: 0 }; if (b.expiry >= day || b.qty < 0) s.usable += b.qty; else s.expired += b.qty; m.set(b.itemId, s); }
+  return m;
+}
+export async function usableMap(): Promise<Map<string, number>> { return new Map([...await stockSplit()].map(([id, s]) => [id, s.usable])); }
+
 /** Rebuild batch quantities and balances from moves/ledger (after a sync pull, or to repair). */
 export async function recomputeCaches() {
   await db.transaction('rw', [db.batches, db.moves, db.customers, db.suppliers, db.insurers, db.ledger], async () => {

@@ -11,6 +11,10 @@ export function newPrice(old: number, official: number | undefined, r: PriceRule
   if (r.cap && p > old && official != null && official > 0 && p > official) p = Math.max(old, official); // a price already above it stays as it is
   return p > 0 ? p : null;
 }
+/** Round to the decimals of the currency, and to at least two when amounts are small (after zeros were removed from the lira). */
+export const roundMoney = (v: number, dec: number) => { const k = 10 ** Math.max(dec, 2); return Math.round(v * k * (1 + 1e-12)) / k; };
+/** A first sell price for a new medicine, from its cost: +25%. */
+export const firstPrice = (cost: number) => (cost > 0 ? (cost >= 100 ? Math.round(cost * 1.25) : Math.max(0.01, Math.round(cost * 125) / 100)) : 0);
 /** What was typed as an amount: Arabic digits, 1,000 as a thousand, 2,5 as two and a half. NaN when it is not a number. */
 export function readAmount(v: string): number {
   const t = v.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[−–]/g, '-').replace(/٬/g, ',').replace(/٫/g, '.').replace(/\s/g, '');

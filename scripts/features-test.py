@@ -31,7 +31,7 @@ with sync_playwright() as p:
     # shortages: request then purchase
     nav(pg,'customers'); btn(pg,'النواقص المطلوبة'); pg.wait_for_timeout(300); btn(pg,'دوا ناقص'); m=pg.locator(".modal"); m.locator("input.in").nth(0).fill("زيرتيك"); m.locator("input.in").nth(1).fill("سعاد"); m.locator("input.in").nth(2).fill("0955111222"); btn(pg,'سجّل','.modal'); pg.wait_for_timeout(400)
     nav(pg,'suppliers'); btn(pg,'استلام بضاعة'); pg.wait_for_timeout(300); btn(pg,'سطر','.modal'); m=pg.locator(".modal")
-    m.locator("select").nth(1).select_option(label="روزينك 100 مل"); m.locator("input.in").nth(2).fill("10"); m.locator("input.in").nth(3).fill("60"); m.locator("input[type=date]").fill("2028-01-31"); btn(pg,'أضف للمخزون','.modal'); pg.wait_for_timeout(600)
+    m.locator(".card.form select").first.select_option(label="روزينك 100 مل"); m.locator("input.in").nth(2).fill("10"); m.locator("input.in").nth(3).fill("60"); m.locator("input[type=date]").fill("2028-01-31"); btn(pg,'أضف للمخزون','.modal'); pg.wait_for_timeout(600)
     print("requests:", [(r['name'], r['status']) for r in pg.evaluate(READ,"requests")])
     # count
     nav(pg,'items'); btn(pg,'الجرد'); pg.wait_for_timeout(300); btn(pg,'ابدأ جرد'); pg.wait_for_timeout(500)

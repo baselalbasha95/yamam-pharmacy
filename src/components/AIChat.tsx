@@ -56,9 +56,9 @@ export function splitActions(text: string): { text: string; actions?: ChatAction
     const raw = JSON.parse(m[1]) as Partial<ChatAction>[];
     const T = ['add_shortage', 'add_to_cart', 'record_payment', 'send_feedback'];
     const M = ['cash', 'shamcash', 'syriatel', 'mtn', 'card'];
-    const actions: ChatAction[] = raw.filter((a) => a && T.includes(a.type || '') && (a.name || a.text) && (a.type !== 'record_payment' || Number(a.amount) > 0)).map((a) => ({
+    const actions: ChatAction[] = raw.filter((a) => a && T.includes(a.type || '') && (a.name || a.text) && (a.type !== 'record_payment' || Number(a.amount) >= 0.005)).map((a) => ({
       type: a.type!, name: String(a.name || '').slice(0, 120), qty: Math.max(1, Number(a.qty) || 1), customerName: a.customerName, phone: a.phone, status: 'pending' as const,
-      ...(a.type === 'record_payment' ? { amount: Math.round(Number(a.amount)), method: (M.includes(String(a.method)) ? a.method : 'cash') as ChatAction['method'] } : {}),
+      ...(a.type === 'record_payment' ? { amount: Math.round(Number(a.amount) * 100) / 100, method: (M.includes(String(a.method)) ? a.method : 'cash') as ChatAction['method'] } : {}),
       ...(a.type === 'send_feedback' ? { text: String(a.text || a.name).slice(0, 4000) } : {}),
     }));
     return { text: text.replace(m[0], '').trim(), actions: actions.length ? actions : undefined };

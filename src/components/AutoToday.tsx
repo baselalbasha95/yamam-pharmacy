@@ -63,7 +63,7 @@ export function AutoToday() {
         <b>{L('الكلفة غليت، والسعر لسا قديم', 'Cost went up, price did not')}</b>
         {d.rises.slice(0, 6).map((x) => (
           <div key={x.item.id} className="spread small" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span>{fullName(x.item)}: {L('كلفة', 'cost')} <Money v={x.oldCost} /> ← <Money v={x.newCost} /></span>
+            <span>{fullName(x.item)}{can('profit') && <>: {L('كلفة', 'cost')} <Money v={x.oldCost} /> ← <Money v={x.newCost} /></>}</span>
             <button className="btn sm" disabled={busy} onClick={() => once(() => price(x.item.id, x.suggested, x.item.price, fullName(x.item)))}><Money v={x.item.price} /> ← <Money v={x.suggested} /> {L('طبّقي', 'Apply')}</button>
           </div>))}
       </div>}

@@ -54,7 +54,7 @@ export default function Inventory() {
     f === 'low' ? r.stock <= r.i.minStock : f === 'expired' ? r.exp > 0 : f === 'expiring' ? !!r.next && daysUntil(r.next) <= s.expiryWarnDays : f === 'new' ? r.i.createdAt >= Date.now() - 7 * 864e5 : f === 'nobarcode' ? !r.i.barcode : f === 'nogeneric' ? needsIngredient(r.i) : true);
 
   function exportCSV() {
-    downloadText(`stock-${today()}.csv`, toCSV([['name', 'generic', 'barcode', 'category', 'price', 'stock', 'next_expiry', 'expired_qty', 'cost_value'], ...rows.map((r) => [r.i.name, r.i.generic || '', r.i.barcode || '', r.i.category || '', r.i.price, r.stock, r.next || '', r.exp, Math.round(r.value)])]), 'text/csv');
+    downloadText(`stock-${today()}.csv`, toCSV([['name', 'generic', 'barcode', 'category', 'price', 'stock', 'next_expiry', 'expired_qty', ...(can('profit') ? ['cost_value'] : [])], ...rows.map((r) => [r.i.name, r.i.generic || '', r.i.barcode || '', r.i.category || '', r.i.price, r.stock, r.next || '', r.exp, ...(can('profit') ? [Math.round(r.value * 100) / 100] : [])])]), 'text/csv');
   }
 
   return (
@@ -183,8 +183,8 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
       ) : (
         <div className="col">
           <div className="spread"><h3>{L('الدفعات', 'Batches')}<Help id="items.batches" /></h3>{batches.some((b) => b.qty > 0 && daysUntil(b.expiry) < 0) && <button className="btn sm danger" disabled={saving} onClick={() => once(() => disposeExpired(it.id))}>{L('إتلاف المنتهي', 'Dispose expired')}</button>}</div>
-          <table className="tbl"><thead><tr><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('الكلفة', 'Cost')}</th><th>{L('رقم الدفعة', 'Batch')}</th></tr></thead>
-            <tbody>{batches.filter((b) => b.qty !== 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => <tr key={b.id}><td><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : daysUntil(b.expiry) <= s.expiryWarnDays ? 'a' : '')}><D v={b.expiry === '9999-12-31' ? '—' : b.expiry} /></span></td><td><span className="num">{b.qty}</span></td><td><Money v={b.cost} /></td><td className="small muted">{b.batchNo}</td></tr>)}</tbody></table>
+          <table className="tbl"><thead><tr><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th>{can('profit') && <th>{L('الكلفة', 'Cost')}</th>}<th>{L('رقم الدفعة', 'Batch')}</th></tr></thead>
+            <tbody>{batches.filter((b) => b.qty !== 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => <tr key={b.id}><td><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : daysUntil(b.expiry) <= s.expiryWarnDays ? 'a' : '')}><D v={b.expiry === '9999-12-31' ? '—' : b.expiry} /></span></td><td><span className="num">{b.qty}</span></td>{can('profit') && <td><Money v={b.cost} /></td>}<td className="small muted">{b.batchNo}</td></tr>)}</tbody></table>
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <Field label={L('تعديل جرد (+ أو −)', 'Stock count adjustment (+/−)')}><input className="in" inputMode="numeric" value={adj} onChange={(e) => setAdj(typeAmount(e.target.value, adj))} style={{ width: 140 }} /></Field>
             <button className="btn" disabled={saving} onClick={() => once(async () => { const d = readAmount(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } })}>{L('تطبيق', 'Apply')}</button>

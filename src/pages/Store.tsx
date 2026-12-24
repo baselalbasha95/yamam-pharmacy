@@ -499,7 +499,7 @@ const DELIVERY = /توصيل|deliver/i;
 function servicesOf(text: string, delivery: boolean, label: string): string[] {
   const all = text.split('\n').map((x) => x.trim()).filter(Boolean);
   if (delivery) return all.some((x) => DELIVERY.test(x)) ? all : [...all, label];
-  return all.map((x) => (DELIVERY.test(x) ? x.split(/\s*[،,؛;+/·]\s*|\s+و(?=(?:ال)?توصيل)/).filter((p) => p && !DELIVERY.test(p)).join('، ') : x)).filter(Boolean);
+  return all.map((x) => (DELIVERY.test(x) ? x.split(/\s*[،,؛;+·]\s*|\s*(?<!\d)\/(?!\d)\s*|\s+و(?=(?:ال)?توصيل)/).filter((p) => /[a-zء-ي]/i.test(p) && !DELIVERY.test(p)).join('، ') : x)).filter(Boolean);
 }
 
 export default function Store({ card }: { card: StoreCard }) {

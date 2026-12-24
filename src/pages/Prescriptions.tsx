@@ -70,11 +70,13 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
     setP((o) => { const n = { ...o } as unknown as Record<string, unknown>; for (const k of new Set([...Object.keys(b), ...Object.keys(l)])) if (JSON.stringify(n[k]) === JSON.stringify(b[k])) n[k] = l[k]; return n as unknown as WebRx; });
   }, [live]);
   /** Save only what was changed here. */
-  async function store(x: WebRx) {
+  async function store(x: WebRx): Promise<boolean> {
     const b = base.current as unknown as Record<string, unknown> | null, n = x as unknown as Record<string, unknown>;
-    if (!b || !(await db.prescriptions.get(x.id))) { await db.prescriptions.put(x); return; }
+    if (!b) { await db.prescriptions.put(x); return true; }
+    if (!(await db.prescriptions.get(x.id))) { alert(L('هالوصفة أو الطلب انحذف من جهاز تاني، فما انحفظ شي.', 'This prescription or order was deleted on another device, so nothing was saved.')); onClose(); return false; }
     const patch = Object.fromEntries(Object.keys({ ...b, ...n }).filter((k) => !k.startsWith('_') && k !== 'updatedAt' && JSON.stringify(n[k]) !== JSON.stringify(b[k])).map((k) => [k, n[k]])) as Partial<Prescription>;
     if (Object.keys(patch).length) await db.prescriptions.update(x.id, patch);
+    return true;
   }
   // written lines that could be one of several boxes: a person chooses
   const unclear = (l: ReadLine) => { if (l.itemId || l.refused || !l.name.trim()) return null; const by = matchMedicine(items, l.name).options; if (by.length) return { same: true, options: by }; const g = l.generic ? matchMedicine(items, l.name, { generic: l.generic }).options : []; return g.length ? { same: false, options: g } : null; };
@@ -91,7 +93,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
   async function save(dispense = false) {
     const open = dispense ? p.lines.filter((l) => unclear(l)?.same) : [];
     if (open.length && !confirm(L('هالأدوية لسا ما اخترتي تركيزها، وما رح تطلع بالفاتورة:', 'The strength of these medicines is not chosen yet, so they will not be on the invoice:') + '\n' + open.map((l) => '• ' + l.name).join('\n') + '\n' + L('تكملي بلاها؟', 'Continue without them?'))) return;
-    await store(p); onClose(); if (dispense) go('pos', 'rx:' + p.id);
+    if (!(await store(p))) return; onClose(); if (dispense) go('pos', 'rx:' + p.id);
   }
   async function remove() {
     const web = p.source === 'online' && p.status === 'open' && p.webState !== 'unavailable';
@@ -145,7 +147,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
       {p.lines.map((l, i) => { const u = unclear(l); return (
         <div key={i} className="card form" style={{ padding: 12 }}>
           {u && <div className={'col small' + (u.same ? ' alert' : '')} data-tour="rx-strength" style={{ gap: 6, gridColumn: '1 / -1' }}>
-            <span>{u.same ? <><b>{L('اختاري التركيز', 'Choose the strength')}</b>{L(': المكتوب مش كافي لنعرف أي علبة، أو التركيز المكتوب مش موجود عندك.', ': what is written does not say which box, or you do not have the written strength.')}</> : L('مش موجود بهالاسم. هدول نفس المادة الفعالة:', 'Not stocked under this name. These have the same ingredient:')}</span>
+            <span>{u.same ? <><b>{L('اختاري أي دوا', 'Choose which medicine')}</b>{L(': الاسم أو التركيز المكتوب مش نفس اللي عندك بالزبط، فشوفي الوصفة واختاري.', ': the written name or strength is not exactly what you have, so look at the prescription and choose.')}</> : L('مش موجود بهالاسم. هدول نفس المادة الفعالة:', 'Not stocked under this name. These have the same ingredient:')}</span>
             <div className="row" style={{ gap: 6 }}>{u.options.slice(0, 8).map((it) => <button key={it.id} className="btn sm" onClick={() => setLine(i, { itemId: it.id })}>{fullName(it)}</button>)}</div></div>}
           <Field label={L('كما هو مكتوب', 'As written')}><input className="in" value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} /></Field>
           <Field label={L('الصنف من المخزون', 'Stock item')}><select className="in" value={l.itemId || ''} onChange={(e) => setLine(i, { itemId: e.target.value || undefined })}><option value="">{L('غير موجود عندي', 'Not stocked')}</option>{items.map((it) => <option key={it.id} value={it.id}>{fullName(it)}</option>)}</select></Field>
@@ -163,7 +165,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
 
 /** Answer an online order: refuse the whole order or some medicines, each with a reason the customer reads on the customer page.
  *  Reasons are remembered per medicine, so the next order for it gets the same answer ready (or a suggested one). */
-function OnlineAnswer({ p, set, store, items }: { p: Prescription; set: (x: Partial<Prescription>) => void; store: (x: Prescription) => Promise<void>; items: { id: string; name: string; strength?: string; generic?: string; rx?: boolean }[] }) {
+function OnlineAnswer({ p, set, store, items }: { p: Prescription; set: (x: Partial<Prescription>) => void; store: (x: Prescription) => Promise<boolean>; items: { id: string; name: string; strength?: string; generic?: string; rx?: boolean }[] }) {
   const { L, s } = useSettings();
   const stock = useLiveQuery(() => usableMap(), []) || new Map<string, number>();
   const [reasons, setReasons] = useState<Reasons>({});
@@ -181,7 +183,7 @@ function OnlineAnswer({ p, set, store, items }: { p: Prescription; set: (x: Part
   ].filter(Boolean).join('\n');
   const send = (state: 'ready' | 'unavailable' | 'received') => once(async () => {
     setSent('');
-    await store({ ...p, webState: state, webReason: message || undefined }); set({ webState: state, webReason: message || undefined });
+    if (!(await store({ ...p, webState: state, webReason: message || undefined }))) return; set({ webState: state, webReason: message || undefined });
     await rememberReasons(p.lines); setReasons(await getReasons());
     setSent((await setWebState(p.id, state, message || undefined)) ? 'ok' : 'later');
   });

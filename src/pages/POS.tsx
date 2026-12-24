@@ -1,6 +1,7 @@
-import { readAmount, typeAmount } from '../prices';
+import { readAmount, roundMoney, typeAmount } from '../prices';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
+import type { ConvertMark } from '../convert';
 import { flyToCart } from '../fx';
 import { ItemPic } from '../components/ItemPic';
 import { takeCart } from '../cartQueue';
@@ -38,7 +39,7 @@ function addLines(c: Line[], more: Line[]) {
 
 /** The invoice being prepared survives moving to another page (and an app reload) until it is sold or emptied. */
 const DRAFT = 'posDraft';
-interface Draft { cart: Line[]; customerId: string; discount: number; method: PayMethod; paidStr: string; ref: string; rxId?: string; rxAt?: number /* rx.updatedAt when it was loaded */; left?: Left; insurerId: string; usePoints: boolean; fee?: number }
+interface Draft { cart: Line[]; customerId: string; discount: number; method: PayMethod; paidStr: string; ref: string; rxId?: string; rxAt?: number /* rx.updatedAt when it was loaded */; left?: Left; insurerId: string; usePoints: boolean; fee?: number; convAt?: number /* the currency conversion its amounts belong to */ }
 function readDraft(): Draft | null { try { const v = sessionStorage.getItem(DRAFT); return v ? JSON.parse(v) as Draft : null; } catch { return null; } }
 function writeDraft(d: Draft) {
   try {
@@ -85,6 +86,7 @@ export default function POS() {
   const [method, setMethod] = useState<PayMethod>(draft?.method || 'cash');
   const [paidStr, setPaidStr] = useState(draft?.paidStr || '');
   const [ref, setRef] = useState(draft?.ref || '');
+  const conv = useLiveQuery(async () => ((await db.shared.get('convert'))?.value as ConvertMark | null | undefined) ?? null, []); const [convAt, setConvAt] = useState(draft?.convAt); const [moved, setMoved] = useState(false);
   const [rxId, setRxId] = useState<string | undefined>(draft?.rxId); const [rxAt, setRxAt] = useState(draft?.rxAt);
   const [left, setLeft] = useState<Left | undefined>(draft?.left);
   const [asking, setAsking] = useState<RxLoad | null>(null); // a prescription to dispense while another invoice is in progress
@@ -168,26 +170,42 @@ export default function POS() {
       setCart((c) => c.filter((l) => fresh.has(l.item.id)).map((l) => ({ ...l, item: fresh.get(l.item.id)!, price: fresh.get(l.item.id)!.price })));
     });
   }, [draft]);
-  useEffect(() => { writeDraft({ cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee }); }, [cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee]);
+  useEffect(() => { writeDraft({ cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt }); }, [cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt]);
+  // All amounts were multiplied on another device while this invoice was open: bring it to the new unit, and follow the prices until it is
+  // finished (the medicines can arrive after the mark).
+  useEffect(() => {
+    if (conv === undefined || (conv && !conv.done)) return;
+    const at = conv?.at || 0; if (at === convAt) return;
+    setConvAt(at); if (!cart.length || convAt === undefined || !conv) return;
+    const f = conv.factor, k = (n: number) => roundMoney(n * f, s.currency.decimals);
+    setDiscount(k); setFee(k); setPaidStr(''); setMoved(true);
+  }, [conv]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!moved || !loaded) return; const now = new Map(loaded.map((i) => [i.id, i]));
+    setCart((c) => (c.some((l) => now.has(l.item.id) && now.get(l.item.id)!.price !== l.price) ? c.map((l) => { const it = now.get(l.item.id); return it ? { ...l, item: it, price: it.price } : l; }) : c));
+  }, [moved, loaded]);
   const cust = customers.find((x) => x.id === customerId);
   const safety = useMemo(() => checkInvoice(cart.map((l) => l.item), cust?.allergies), [cart, cust?.allergies]);
-  const sub = cart.reduce((a, l) => a + l.qty * l.price, 0);
+  const r2 = (n: number) => roundMoney(n, s.currency.decimals);
+  const sub = r2(cart.reduce((a, l) => a + l.qty * l.price, 0));
   const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, category: l.item.category })), offers, today());
   const offerDisc = offerHits.reduce((a, d) => a + d.amount, 0);
   const custDisc = cust?.discountPct ? Math.round(((sub - offerDisc) * cust.discountPct) / 100 * 100) / 100 : 0;
-  const beforePoints = Math.max(0, sub - offerDisc - custDisc - discount);
+  const beforePoints = r2(Math.max(0, sub - offerDisc - custDisc - discount));
   const lo = s.loyalty;
   const canRedeem = !!(lo.enabled && cust && (cust.points || 0) >= lo.minRedeem && lo.pointValue > 0);
-  const pointsDisc = usePoints && canRedeem ? Math.min(beforePoints, (cust!.points || 0) * lo.pointValue) : 0;
-  const pointsUsed = pointsDisc ? Math.ceil(pointsDisc / lo.pointValue) : 0;
-  const meds = Math.max(0, beforePoints - pointsDisc);
-  const total = meds + (fee > 0 ? fee : 0);
+  const pointsDisc = usePoints && canRedeem ? Math.min(beforePoints, r2((cust!.points || 0) * lo.pointValue)) : 0;
+  const pointsUsed = pointsDisc ? Math.min(cust!.points || 0, Math.ceil(pointsDisc / lo.pointValue - 1e-6)) : 0;
+  const meds = r2(Math.max(0, beforePoints - pointsDisc));
+  const total = r2(meds + (fee > 0 ? fee : 0));
   const insurer = insurers.find((x) => x.id === insurerId);
-  const insurerShare = insurer ? Math.round((meds * insurer.coverPct) / 100) : 0; // insurance covers the medicines, not the delivery
-  const due = total - insurerShare;
+  const insurerShare = insurer ? (meds >= 1000 && !s.currency.decimals ? Math.round((meds * insurer.coverPct) / 100) : r2((meds * insurer.coverPct) / 100)) : 0; // insurance covers the medicines, not the delivery
+  const due = r2(total - insurerShare);
   // idea 13: the customer display shows this invoice as it is prepared
   useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: fullName(l.item), qty: l.qty, price: l.price })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) + (fee > 0 ? fee : 0) - total), fee: fee > 0 ? fee : undefined, total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  const paid = method === 'debt' ? 0 : paidStr === '' ? due : readAmount(paidStr);
+  const typed = readAmount(paidStr);
+  // she types what she sees: a difference smaller than what is shown is not a debt
+  const paid = method === 'debt' ? 0 : paidStr === '' || (typed > 0 && Math.abs(typed - due) < 0.5 * 10 ** -s.currency.decimals) ? due : typed;
   const change = paid - due;
 
   function add(it: Item) {
@@ -225,7 +243,7 @@ export default function POS() {
 
   /** A clean page for the next customer: nothing of this invoice (insurer, points, discount…) may stay on the next one. */
   function resetInvoice() {
-    setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setRxAt(undefined); setLeft(undefined); setFee(0); setMethod('cash'); setCustomerId(''); setInsurerId(''); setUsePoints(false); setCheck(null);
+    setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setRxAt(undefined); setLeft(undefined); setFee(0); setMethod('cash'); setCustomerId(''); setInsurerId(''); setUsePoints(false); setCheck(null); setMoved(false);
   }
   const removeLine = (id: string) => { const rest = cart.filter((x) => x.item.id !== id); if (rest.length) setCart(rest); else resetInvoice(); };
   /** Drop the whole invoice in one go (asked first: it cannot be brought back). Nothing was saved yet, so stock is untouched. */
@@ -238,6 +256,8 @@ export default function POS() {
   /** `ctlRx` = the prescription just recorded for the controlled drugs on this invoice. */
   async function sell(ctlRx?: string) {
     if (!cart.length) return;
+    const now = (await db.shared.get('convert'))?.value as ConvertMark | null | undefined;
+    if (now && !now.done && Date.now() - now.at < 3 * 60_000) { alert(L('عم تتحوّل كل المبالغ هلق على جهاز تاني. استني دقيقة وكمّلي.', 'All amounts are being converted on another device. Wait a minute, then continue.')); return; }
     if (!Number.isFinite(paid) || !Number.isFinite(total)) { alert(L('المبلغ المدفوع مش واضح، اكتبيه من جديد.', 'The paid amount is not clear, type it again.')); return; }
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
     if (!ctlRx) {
@@ -322,6 +342,7 @@ export default function POS() {
           <div id="cart" data-tour="pos-cart" data-cart-lines={cart.length} className="card col" style={{ position: 'sticky', top: 0 }}>
             <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2><span className="row" style={{ gap: 6 }}>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}{cart.length > 0 && <button className="btn sm ghost danger" data-tour="pos-clear" onClick={clearAll}><Icon n="trash" />{L('إلغاء الفاتورة', 'Cancel invoice')}</button>}</span></div>
             {cart.length > 1 && <button className="btn sm pos-jump" onClick={goToCart}>{L('انزلي للدفع وإتمام البيع', 'Go to payment and complete the sale')} ↓</button>}
+            {moved && <div className="alert small" data-tour="pos-converted">{L('تحوّلت كل المبالغ على جهاز تاني، فتعدّلت أسعار هالفاتورة لحالها. راجعي المجموع قبل ما تكمّلي.', 'All amounts were converted on another device, so the prices on this invoice changed with them. Check the total before you continue.')}</div>}
             {!!left && left.refused.length + left.missing.length > 0 && <div className="alert small" data-tour="pos-left">
               {left.refused.length > 0 && <div>{L('ما انحط بالفاتورة لأنك رفضتيه بالطلب', 'Left out because you refused it in the order')}: <b>{left.refused.join('، ')}</b></div>}
               {left.missing.length > 0 && <div>{L('ما انحط لأنو مش مربوط بصنف عندك', 'Left out because it is not linked to one of your items')}: <b>{left.missing.join('، ')}</b></div>}

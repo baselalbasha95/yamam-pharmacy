@@ -9,7 +9,7 @@ ok = []; bad = []
 def check(name, cond, info=''):
     (ok if cond else bad).append(name + ('' if cond else '  → ' + str(info)[:200])); print(('✓ ' if cond else '✗ ') + name, '' if cond else info, flush=True)
 def close_tours(pg):
-    for _ in range(10):
+    for _ in range(20):
         pg.wait_for_timeout(600)
         b = pg.locator(".tour button:has-text('إنهاء الجولة'), .tour button:has-text('خلصنا'), .tour button:has-text('تمام'), .tour button:has-text('تخطّى')")
         if not b.count(): break
@@ -160,7 +160,7 @@ with sync_playwright() as p:
     # ---- 7. customer page: tour, order, my orders, state round trip
     c = page(390, 844, True); c.goto(B + 'store'); c.wait_for_timeout(4500)
     check('customer page tour shows on first visit', c.locator('.tour-card').count() == 1)
-    for _ in range(10):
+    for _ in range(20):
         nb = c.locator('.tour-card button.pri')
         if not nb.count(): break
         nb.click(); c.wait_for_timeout(600)

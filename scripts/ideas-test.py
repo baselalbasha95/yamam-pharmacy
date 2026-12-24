@@ -25,11 +25,11 @@ def section(name, fn):
     try: fn()
     except Exception as e: check(name + ' (ran without crashing)', False, e)
 
-NAMES = []
+NAMES = []; SHELF = []
 def gemini(route):
     body = route.request.post_data_json
     sysx = json.dumps(body.get('systemInstruction', body.get('system_instruction', '')), ensure_ascii=False)
-    if 'photo of pharmacy shelves' in sysx: txt = json.dumps({"names": [{"name": n} for n in NAMES[:2]] + [{"name": "Unknownium"}]}, ensure_ascii=False)
+    if 'photo of pharmacy shelves' in sysx: txt = json.dumps({"names": [{"name": n} for n in SHELF] + [{"name": "Unknownium"}]}, ensure_ascii=False)
     else: txt = 'تمام.'
     route.fulfill(status=200, content_type='application/json', body=json.dumps({"candidates": [{"content": {"parts": [{"text": txt}]}}]}))
 
@@ -41,7 +41,7 @@ with sync_playwright() as p:
         pg.route('**/generativelanguage.googleapis.com/**', gemini); return pg
     a = page(1366, 860); a.goto(B); a.wait_for_timeout(3000)
     ins = a.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); a.check("input[type=checkbox]"); a.click("button.btn.pri"); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
-    items = a.evaluate(READ, 'items'); NAMES += [i['name'] for i in items]
+    items = a.evaluate(READ, 'items'); NAMES += [i['name'] for i in items]; SHELF = [i['name'] + ' ' + i['strength'] for i in items[:2]]
     check('setup: sample items', len(items) > 20, len(items))
     # admin (AI settings) + a fake key
     a.evaluate("""() => new Promise((res) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const t = r.result.transaction('users', 'readwrite'); const s = t.objectStore('users'); s.getAll().onsuccess = (e) => { for (const u of e.target.result) { u.role = 'admin'; s.put(u); } t.oncomplete = res; }; }; })""")

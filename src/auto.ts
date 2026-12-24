@@ -5,6 +5,7 @@
 //  7. anomalies(): cash differences, big discounts, many returns in the last 7 days (owner only)
 //  8. dailyBriefing(): the AI briefing written once a day by itself, plus one morning notification
 //  2. daySummary(): end-of-day summary when the drawer is closed (numbers computed here, AI only words it)
+import type { ConvertMark } from './convert';
 import { db, usableMap, type Item, type PriceUndo, type Sale } from './db';
 import { addDays, daysUntil, fullName, startOfDay, today } from './util';
 import { aiChat, pharmacySnapshot } from './ai';
@@ -67,6 +68,9 @@ export async function costRises(): Promise<CostRise[]> {
   const [items, batches, set, undo] = await Promise.all([db.items.toArray(), db.batches.toArray(), db.audit.where('action').equals('price').toArray(), db.shared.get('priceUndo')]);
   const dec = ((await db.shared.get('app'))?.value as Partial<AppSettings> | undefined)?.currency?.decimals ?? 0;
   const group = undo?.value as PriceUndo | null | undefined;
+  // the log keeps the numbers of its day: a price written before a conversion is compared in today's unit
+  const conv = (await db.shared.get('convert'))?.value as ConvertMark | null | undefined;
+  const isNow = (a: { at: number; detail: string }, p: number) => { const n = Number(/→ ([\d.]+)/.exec(a.detail)?.[1]); return n === p || (!!conv?.done && a.at < conv.at && [conv.factor, conv.total || conv.factor].some((f) => Math.abs(n * f - p) <= Math.max(10 ** -dec, 0.01))); };
   let sales: Sale[] | undefined; // read only when a cost went up
   const out: CostRise[] = [];
   for (const i of items) {
@@ -75,7 +79,7 @@ export async function costRises(): Promise<CostRise[]> {
     const last = bs[bs.length - 1].createdAt || 0, newCost = bs[bs.length - 1].cost, oldCost = bs[bs.length - 2].cost;
     if (newCost <= oldCost * 1.03) continue;
     // the price now in force was set after the delivery (item window, this card, or a group change)
-    if (set.some((a) => a.at > last && a.detail.startsWith(i.name) && Number(/→ ([\d.]+)/.exec(a.detail)?.[1]) === i.price) || (group && group.at > last && group.rows.some((r) => r.itemId === i.id && r.now === i.price))) continue;
+    if (set.some((a) => a.at > last && a.detail.startsWith(i.name) && isNow(a, i.price)) || (group && group.at > last && group.rows.some((r) => r.itemId === i.id && r.now === i.price))) continue;
     // what it sold for before the delivery: a price raised since then is not raised a second time
     sales ??= await db.sales.where('at').above(Date.now() - 90 * DAY).toArray();
     const before = sales.filter((x) => x.at < last && !x.returned).flatMap((x) => x.lines).filter((l) => l.itemId === i.id && l.price > 0).pop()?.price ?? i.price;
@@ -162,7 +166,7 @@ export async function dayNumbers() {
 }
 export async function daySummary(s: AppSettings, L: L, withProfit: boolean, extra: { counted?: number; expected?: number }) {
   const n = await dayNumbers();
-  const fmt = (v: number) => Math.round(v).toLocaleString('en-US');
+  const fmt = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: s.currency.decimals });
   const lines = [
     `${s.pharmacyName} · ${n.date}`,
     `${L('المبيع', 'Sales')}: ${fmt(n.revenue)} ${s.currency.symbol} (${n.count} ${L('فاتورة', 'invoices')})`,

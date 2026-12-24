@@ -1,4 +1,4 @@
-import { readAmount, typeAmount } from '../prices';
+import { readAmount, typeAmount, firstPrice } from '../prices';
 import { saveDoc } from '../docs';
 import { FindSupplier } from './FindSupplier';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -112,7 +112,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
         const sp = sups.find((x) => norm(x.name).includes(norm(out.supplier!)) || norm(out.supplier!).includes(norm(x.name)));
         if (sp) setSup(sp.id); else { setNewSup({ name: out.supplier.trim(), phone: out.supplierPhone?.trim() }); setSup('__new'); }
       }
-      setLines((out.lines || []).map((l) => { const { item: it, options } = matchLine(items, l), printed = fullName(l); return { itemId: it?.id || '', name: it?.name || l.name, strength: l.strength, printed, options: options.map((x) => x.id), qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, expiry: l.expiry || '', batchNo: l.batchNo, barcode: String(l.barcode || '').replace(/\D/g, '') || undefined, newItem: !it && !options.length, price: Number(l.price) || Math.round((Number(l.cost) || 0) * 1.25) }; }));
+      setLines((out.lines || []).map((l) => { const { item: it, options } = matchLine(items, l), printed = fullName(l); return { itemId: it?.id || '', name: it?.name || l.name, strength: l.strength, printed, options: options.map((x) => x.id), qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, expiry: l.expiry || '', batchNo: l.batchNo, barcode: String(l.barcode || '').replace(/\D/g, '') || undefined, newItem: !it && !options.length, price: Number(l.price) || firstPrice(Number(l.cost) || 0) }; }));
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   }
@@ -125,7 +125,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
     const final: PurchaseLine[] = [];
     for (const l of lines) {
       let id = l.itemId;
-      if (l.newItem) { const it: Item = { id: uid(), name: l.name.trim(), strength: l.strength, barcode: l.barcode, price: l.price || Math.round(l.cost * 1.25), minStock: 5, rx: false, createdAt: Date.now() }; await db.items.add(it); id = it.id; }
+      if (l.newItem) { const it: Item = { id: uid(), name: l.name.trim(), strength: l.strength, barcode: l.barcode, price: l.price || firstPrice(l.cost), minStock: 5, rx: false, createdAt: Date.now() }; await db.items.add(it); id = it.id; }
       final.push({ itemId: id, name: fullName(items.find((x) => x.id === id) || l), qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo });
     }
     let supId = supplierId;
@@ -161,7 +161,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
           <Field label={L('الصنف', 'Item')}><select className="in" style={!l.newItem && !l.itemId ? { borderColor: 'var(--red)' } : undefined} value={l.newItem ? '__new' : l.itemId} onChange={(e) => e.target.value === '__new' ? setLine(i, { newItem: true, itemId: '' }) : setLine(i, { newItem: false, itemId: e.target.value, name: items.find((x) => x.id === e.target.value)?.name || l.name })}>
             <option value="">{L('اختاري الصنف', 'Choose the item')}</option>{!!l.options?.length && <optgroup label={L('ممكن يكون', 'It could be')}>{items.filter((x) => l.options!.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{fullName(x)}</option>)}</optgroup>}<option value="__new">{L('+ صنف جديد', '+ New item')}</option>{items.filter((x) => !l.options?.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{fullName(x)}</option>)}</select>
             {l.printed && <span className="small muted" data-tour="receive-printed">{L('المكتوب بالفاتورة', 'As printed on the invoice')}: <b><bdi>{l.printed}</bdi></b></span>}
-            {!l.newItem && !l.itemId && !!l.options?.length && <span className="small" style={{ color: 'var(--red)' }}>{L('مش واضح أي تركيز أو عبوة: شوفي العلبة واختاري.', 'The strength or pack is not clear: check the box and choose.')}</span>}</Field>
+            {!l.newItem && !l.itemId && !!l.options?.length && <span className="small" style={{ color: 'var(--red)' }}>{L('مش واضح أي دوا أو تركيز: شوفي العلبة واختاري.', 'The medicine or strength is not clear: check the box and choose.')}</span>}</Field>
           {l.newItem && <Field label={L('اسم الصنف الجديد', 'New item name')}><input className="in" value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} /></Field>}
           {l.newItem && <Field label={L('التركيز أو العبوة', 'Strength or pack')}><input className="in" dir="ltr" value={l.strength || ''} onChange={(e) => setLine(i, { strength: e.target.value })} /></Field>}
           {l.newItem && <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={l.price || 0} onValue={(n) => setLine(i, { price: n })} /></Field>}

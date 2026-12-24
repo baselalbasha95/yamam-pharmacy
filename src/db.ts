@@ -327,11 +327,11 @@ export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId' | 
     for (const l of p.lines) await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo, supplierId: p.supplierId, purchaseId: pur.id }, 'purchase:' + pur.id);
     if (p.supplierId) await ledgerAdd('supplier', p.supplierId, p.total - p.paid, 'purchase:' + pur.id);
     // shortages book: customer requests for these items have arrived
-    const ids = new Set(p.lines.map((l) => l.itemId)); const names = p.lines.map((l) => normName(l.name));
+    const ids = new Set(p.lines.map((l) => l.itemId));
     const got = (await db.items.bulkGet([...ids])).filter((i) => !!i);
     const means = (name: string) => { const m = matchMedicine(got, name); return !!m.item || m.options.length > 1; }; // several strengths came and none was asked for: she looks
     for (const r of await db.requests.where('status').equals('open').toArray())
-      if (r.itemId ? ids.has(r.itemId) : means(r.name) || names.some((n) => n && normName(r.name) && (n.includes(normName(r.name)) || normName(r.name).includes(n)))) await db.requests.update(r.id, { status: 'arrived', arrivedAt: Date.now() });
+      if (r.itemId ? ids.has(r.itemId) : means(r.name)) await db.requests.update(r.id, { status: 'arrived', arrivedAt: Date.now() });
     return pur;
   });
 }

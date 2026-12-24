@@ -7,10 +7,10 @@ import { useRef, useState } from 'react';
 import { db, uid, audit, saveDrugRefs, applyPriceList, applyCount, stockMap, getCurrentUser, type Offer, type Item } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, AmountInput } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, AmountInput, useOnce } from '../components/ui';
 import { code128Svg, makeInternalBarcode } from '../components/barcode';
 import { BarcodeScanner } from '../components/Scanner';
-import { fmtDate, norm, today, isTouch, imageToDataURL } from '../util';
+import { fmtDate, fullName, norm, today, isTouch, imageToDataURL } from '../util';
 import { readTable, findColumns, fileKind, readDocxText, ANY_FILE_ACCEPT } from '../tables';
 import { aiChat, parseJSON } from '../ai';
 
@@ -81,7 +81,7 @@ function matchPrices(raw: RawPrice[], items: Item[]) {
     const it = (r.barcode && items.find((i) => i.barcode && i.barcode === r.barcode))
       || items.find((i) => names.some((n) => strip(i.name) === strip(n) || (i.nameEn && strip(i.nameEn) === strip(n))))
       || items.find((i) => { const n = strip(i.name), en = i.nameEn ? strip(i.nameEn) : ''; const st = i.strength ? strip(i.strength) : ''; return ((n.length > 2 && rn.includes(n)) || (en.length > 2 && rn.includes(en))) && (!st || rn.includes(st)); });
-    if (it && !seen.has(it.id)) { seen.add(it.id); out.push({ itemId: it.id, name: it.name, current: it.price, official: r.price, setPrice: it.price !== r.price }); }
+    if (it && !seen.has(it.id)) { seen.add(it.id); out.push({ itemId: it.id, name: fullName(it), current: it.price, official: r.price, setPrice: it.price !== r.price }); }
     else if (!it) miss.push(r);
   }
   return { out, miss };
@@ -101,7 +101,7 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
   const { L, s } = useSettings();
   const [rows, setRows] = useState<PRow[] | null>(null); const [unmatched, setUnmatched] = useState<(RawPrice & { pick?: boolean })[]>([]); const [done, setDone] = useState('');
   const [progress, setProgress] = useState(''); const stop = useRef(false); const source = useRef(''); const docRef = useRef<string | undefined>(undefined);
-  const [saved, setSaved] = useState(0);
+  const [saved, setSaved] = useState(0); const [busy, once] = useOnce();
   const aiOk = s.ai.provider !== 'none' && s.ai.provider !== 'ollama';
 
   async function finish(raw: RawPrice[]) {
@@ -211,7 +211,7 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
 
   const changes = rows?.filter((r) => r.setPrice).length || 0;
   return (
-    <Modal title={L('نشرة الأسعار', 'Price list')} onClose={onClose} footer={rows && rows.length ? <><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" onClick={async () => { await applyPriceList(rows, docRef.current); setDone(L(`تم. انحفظ السعر الرسمي لـ ${rows.length} صنف، وتغيّر سعر ${changes}.`, `Done: official price saved for ${rows.length} items, ${changes} prices changed.`)); setRows([]); }}>{L('طبّق الأسعار', 'Apply prices')}</button></> : undefined}>
+    <Modal title={L('نشرة الأسعار', 'Price list')} onClose={onClose} footer={rows && rows.length ? <><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" disabled={busy} onClick={() => once(async () => { await applyPriceList(rows, docRef.current); setDone(L(`تم. انحفظ السعر الرسمي لـ ${rows.length} صنف، وتغيّر سعر ${changes}.`, `Done: official price saved for ${rows.length} items, ${changes} prices changed.`)); setRows([]); })}>{L('طبّق الأسعار', 'Apply prices')}</button></> : undefined}>
       {!rows && <>
         <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>{L('ارفع النشرة بأي شكل: Excel ‏(xlsx)، أو CSV، أو PDF، أو Word، أو صور (فيك تختار كذا صورة مع بعض). ملفات Excel وCSV بتنقرأ مباشرة، والباقي بيقراه الذكاء الاصطناعي. كل أصناف النشرة بتنحفظ كمان بـ "دليل الأدوية"، حتى اللي مش عندك.', 'Upload the list in any form: Excel (xlsx), CSV, PDF or photos (several at once). Excel and CSV are read directly; PDF and photos are read by the AI (Gemini or Claude). Matching uses barcode, then name and strength.')}</p>
         {!progress && <input type="file" multiple accept={ANY_FILE_ACCEPT} onChange={(e) => e.target.files?.length && onFiles(e.target.files)} />}
@@ -231,7 +231,7 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
           <div className="spread"><b>{L('أصناف بالنشرة مش موجودة عندك', 'Items in the list you do not have')}</b><button className="btn sm ghost" onClick={() => setUnmatched(unmatched.map((u) => ({ ...u, pick: !unmatched.every((x) => x.pick) })))}>{L('اختار الكل', 'Select all')}</button></div>
           <div className="scroll" style={{ maxHeight: 260 }}><table className="tbl"><thead><tr><th></th><th>{L('الاسم', 'Name')}</th><th>{L('العبوة', 'Pack')}</th><th>{L('للعموم', 'Public')}</th><th>{L('للصيدلي', 'Pharmacist')}</th></tr></thead>
             <tbody>{unmatched.map((u, i) => <tr key={i}><td><input type="checkbox" checked={!!u.pick} onChange={(e) => setUnmatched(unmatched.map((x, k) => (k === i ? { ...x, pick: e.target.checked } : x)))} aria-label={L('أضف', 'Add')} /></td><td>{u.name}{u.nameAr && <div className="small muted">{u.nameAr}</div>}</td><td className="small">{[u.form, u.strength].filter(Boolean).join(' ')}</td><td><Money v={u.price} /></td><td>{u.pharmacistPrice ? <Money v={u.pharmacistPrice} /> : '—'}</td></tr>)}</tbody></table></div>
-          <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={!unmatched.some((u) => u.pick)} onClick={addNew}><Icon n="plus" />{L('ضيف المختار كأصناف جديدة', 'Add selected as new items')}</button>
+          <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={busy || !unmatched.some((u) => u.pick)} onClick={() => once(addNew)}><Icon n="plus" />{L('ضيف المختار كأصناف جديدة', 'Add selected as new items')}</button>
         </div>}
       </>}
     </Modal>
@@ -244,12 +244,12 @@ export function CountTab() {
   const open = useLiveQuery(() => db.counts.where('status').equals('open').first().then((x) => x ?? null), []);
   const past = useLiveQuery(() => db.counts.where('status').equals('applied').reverse().sortBy('at'), []) || [];
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
-  const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [onlyDiff, setOnlyDiff] = useState(false);
+  const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [onlyDiff, setOnlyDiff] = useState(false); const [busy, once] = useOnce();
   const qtyRef = useRef<HTMLInputElement>(null);
   const [cur, setCur] = useState<string | null>(null); const [qty, setQty] = useState('');
   async function start() {
-    const sm = await stockMap();
-    await db.counts.add({ id: uid(), at: Date.now(), userId: getCurrentUser(), status: 'open', lines: items.map((i) => ({ itemId: i.id, name: i.name, expected: sm.get(i.id) || 0, counted: -1 })) });
+    const sm = await stockMap(); // everything on the shelf is counted, expired boxes too
+    await db.counts.add({ id: uid(), at: Date.now(), userId: getCurrentUser(), status: 'open', lines: items.map((i) => ({ itemId: i.id, name: fullName(i), expected: sm.get(i.id) || 0, counted: -1 })) });
   }
   function choose(code: string) {
     const it = items.find((i) => i.barcode === code) || items.find((i) => norm(i.name).includes(norm(code)));
@@ -273,7 +273,7 @@ export function CountTab() {
     <div className="card col">
       <h2>{L('جرد كامل', 'Full stock count')}<Help id="items.count" /></h2>
       <p className="muted" style={{ margin: 0 }}>{L('بتمشي على الرفوف، بتمسح الباركود أو بتكتب الاسم، وبتكتب الكمية الموجودة فعلاً. بالآخر التطبيق بيورجيك الفروقات، وبتطبّقها بكبسة. خلّي البيع خفيف وقت الجرد.', 'Walk the shelves, scan or type each item and enter what is really there. At the end you see the differences and apply them in one go. Keep selling light during the count.')}</p>
-      <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={start}>{L('ابدأ جرد', 'Start a count')}</button>
+      <button className="btn pri" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => once(start)}>{L('ابدأ جرد', 'Start a count')}</button>
       {past.length > 0 && <><h3>{L('جرود سابقة', 'Past counts')}</h3>{past.slice(0, 10).map((c) => <div key={c.id} className="small"><span className="num">{fmtDate(c.at)}</span> · <span className="num">{c.lines.filter((l) => l.counted >= 0).length}</span> {L('صنف', 'items')} · <span className="num">{c.lines.filter((l) => l.counted >= 0 && l.counted !== l.expected).length}</span> {L('فرق', 'differences')}</div>)}</>}
     </div>
   );
@@ -299,7 +299,7 @@ export function CountTab() {
       <div className="scroll" style={{ maxHeight: 420 }}><table className="tbl"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('بالنظام', 'System')}</th><th>{L('المعدود', 'Counted')}</th><th>{L('الفرق', 'Diff')}</th></tr></thead>
         <tbody>{show.slice(0, 300).map((l) => <tr key={l.itemId} className="click" onClick={() => { setCur(l.itemId); setQty(l.counted >= 0 ? String(l.counted) : ''); setTimeout(() => qtyRef.current?.focus(), 50); }}><td>{l.name}</td><td><span className="num">{l.expected}</span></td><td>{l.counted >= 0 ? <span className="num">{l.counted}</span> : '—'}</td><td>{l.counted >= 0 && l.counted !== l.expected && <span className={'pill ' + (l.counted < l.expected ? 'r' : 'a')}><span className="num">{l.counted - l.expected > 0 ? '+' : ''}{l.counted - l.expected}</span></span>}</td></tr>)}</tbody></table></div>
       <div className="row">
-        <button className="btn pri" disabled={!done.length} onClick={async () => { if (confirm(L(`تطبيق ${diffs.length} فرق على المخزون؟ الأصناف اللي ما انعدّت ما بتتغيّر.`, `Apply ${diffs.length} differences to stock? Items not counted stay as they are.`))) await applyCount(open); }}>{L('طبّق الفروقات', 'Apply differences')}</button>
+        <button className="btn pri" disabled={busy || !done.length} onClick={() => once(async () => { if (confirm(L(`تطبيق ${diffs.length} فرق على المخزون؟ الأصناف اللي ما انعدّت ما بتتغيّر.`, `Apply ${diffs.length} differences to stock? Items not counted stay as they are.`))) await applyCount(open); })}>{L('طبّق الفروقات', 'Apply differences')}</button>
         <button className="btn ghost danger" onClick={async () => { if (confirm(L('إلغاء الجرد؟', 'Cancel this count?'))) await db.counts.delete(open.id); }}>{L('إلغاء الجرد', 'Cancel count')}</button>
       </div>
       {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(c) => { setScan(false); choose(c); }} />}
@@ -330,7 +330,7 @@ export function LabelsModal({ onClose, preset = [] }: { onClose: () => void; pre
       <input className="in" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
       <div className="tabs" data-tour="labels-filter"><button className={'tab' + (!noBc ? ' on' : '')} onClick={() => setNoBc(false)}>{L('الكل', 'All')}</button><button className={'tab' + (noBc ? ' on' : '')} onClick={() => setNoBc(true)}>{L('بلا باركود بس', 'No barcode only')}</button></div>
       <div className="scroll" style={{ maxHeight: 260 }}><table className="tbl"><tbody>{items.filter((i) => (!q || norm(i.name).includes(norm(q))) && (!noBc || !i.barcode)).map((i) => (
-        <tr key={i.id}><td>{i.name} <span className="small muted">{i.barcode ? '' : L('(بدون باركود)', '(no barcode)')}</span></td><td><AmountInput int style={{ width: 70, minHeight: 36 }} value={sel[i.id] || 0} placeholder="0" onValue={(n) => setSel({ ...sel, [i.id]: n })} aria-label={L('العدد', 'Count')} /></td></tr>))}</tbody></table></div>
+        <tr key={i.id}><td>{fullName(i)} <span className="small muted">{i.barcode ? '' : L('(بدون باركود)', '(no barcode)')}</span></td><td><AmountInput int style={{ width: 70, minHeight: 36 }} value={sel[i.id] || 0} placeholder="0" onValue={(n) => setSel({ ...sel, [i.id]: n })} aria-label={L('العدد', 'Count')} /></td></tr>))}</tbody></table></div>
       <div className="print-area wide" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {chosen.flatMap((it) => Array.from({ length: sel[it.id] }, (_, k) => (
           <div key={it.id + k} style={{ width: '48mm', border: '1px dashed #bbb', padding: 4, textAlign: 'center', fontSize: 10, color: '#000', background: '#fff' }}>
@@ -368,7 +368,7 @@ export function DoseLabels({ patient, lines, onClose }: { patient: string; lines
 /** Every imported price list, searchable; add any entry to the catalogue in one tap. */
 export function DrugRefTab() {
   const { L } = useSettings();
-  const [q, setQ] = useState(''); const [msg, setMsg] = useState(''); const [imp, setImp] = useState(false);
+  const [q, setQ] = useState(''); const [msg, setMsg] = useState(''); const [imp, setImp] = useState(false); const [busy, once] = useOnce();
   const all = useLiveQuery(() => db.drugref.toArray(), []) || [];
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
   const have = new Set(items.flatMap((i) => [i.barcode ? 'b' + i.barcode : '', norm(i.name)]));
@@ -391,7 +391,7 @@ export function DrugRefTab() {
           <tr key={r.id}><td data-l={L('الاسم', 'Name')}><b>{r.name}</b>{r.nameAr && <div className="small muted">{r.nameAr}</div>}{r.company && <div className="small muted">{r.company}</div>}<div className="small muted">{r.barcode ? <span className="num">{r.barcode}</span> : L('بلا باركود', 'No barcode')} · <span className="num">{r.updatedOn}</span></div>{r.docId && <DocLink id={r.docId} label={L('النشرة', 'List')} />}</td>
             <td data-l={L('العبوة', 'Pack')} className="small">{[r.form, r.strength].filter(Boolean).join(' · ')}</td>
             <td data-l={L('للعموم', 'Public')}><Money v={r.price} /></td><td data-l={L('للصيدلي', 'Pharmacist')}>{r.pharmacistPrice ? <Money v={r.pharmacistPrice} /> : '—'}</td>
-            <td>{owned ? <span className="pill g">{L('عندك', 'In stock list')}</span> : <button className="btn sm" onClick={() => add(r)}><Icon n="plus" />{L('أضف', 'Add')}</button>}</td></tr>); })}</tbody></table></div>
+            <td>{owned ? <span className="pill g">{L('عندك', 'In stock list')}</span> : <button className="btn sm" disabled={busy} onClick={() => once(() => add(r))}><Icon n="plus" />{L('أضف', 'Add')}</button>}</td></tr>); })}</tbody></table></div>
       {!all.length && <Empty>{L('الدليل فاضي. ارفع نشرة أسعار (من الوزارة أو من شركة) وكل أصنافها بتنحفظ هون.', 'Empty. Upload a price list (ministry or company) and all its items are kept here.')}</Empty>}
       {imp && <PriceImportModal onClose={() => setImp(false)} />}
     </div>

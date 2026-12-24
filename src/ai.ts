@@ -1,7 +1,7 @@
 // Provider-agnostic AI client. Calls go straight from the device to the provider (no server of ours).
 // Supported: Google Gemini, OpenAI (or any OpenAI-compatible endpoint), Anthropic Claude, Ollama running on a PC in the pharmacy (offline, free).
 import type { AppSettings } from './settings';
-import { db, stockMap } from './db';
+import { db, stockSplit } from './db';
 import { addDays, today, startOfDay, daysUntil } from './util';
 
 export interface AIMsg { role: 'user' | 'assistant'; text: string; image?: string /* data URL */; file?: string /* PDF as data URL */ }
@@ -93,10 +93,11 @@ export function parseJSON<T>(text: string): T {
   }
 }
 
-/** A compact snapshot of the pharmacy for the AI: stock, prices, expiries, 30/90-day sales velocity, debts. */
-export async function pharmacySnapshot(maxItems = 400) {
+/** A compact snapshot of the pharmacy for the AI: stock, prices, expiries, 30/90-day sales velocity, debts.
+ *  Profit, cost and the activity log go in only with `profit` = the person it is for may see them (or nobody's in particular: leave it out). */
+export async function pharmacySnapshot(maxItems = 400, profit = false) {
   const [items, sm, batches, sales, customers, suppliers, refs, audits, users] = await Promise.all([
-    db.items.toArray(), stockMap(), db.batches.toArray(), db.sales.where('at').above(startOfDay(addDays(today(), -90))).toArray(),
+    db.items.toArray(), stockSplit(), db.batches.toArray(), db.sales.where('at').above(startOfDay(addDays(today(), -90))).toArray(),
     db.customers.toArray(), db.suppliers.toArray(), db.drugref.toArray(), db.audit.orderBy('at').reverse().limit(40).toArray(), db.users.toArray(),
   ]);
   const reqs = await db.requests.toArray();
@@ -115,27 +116,27 @@ export async function pharmacySnapshot(maxItems = 400) {
     if (s.at >= since30) { rev30 += s.total; profit30 += s.total - s.lines.reduce((a, l) => a + l.cost * l.qty, 0); }
   }
   const nearest = new Map<string, string>();
-  for (const b of batches) if (b.qty > 0 && (!nearest.has(b.itemId) || b.expiry < nearest.get(b.itemId)!)) nearest.set(b.itemId, b.expiry);
+  for (const b of batches) if (b.qty > 0 && daysUntil(b.expiry) >= 0 && (!nearest.has(b.itemId) || b.expiry < nearest.get(b.itemId)!)) nearest.set(b.itemId, b.expiry);
   const rows = items
-    .map((i) => ({ name: i.name, generic: i.generic || '', form: [i.form, i.strength].filter(Boolean).join(' '), company: i.company || '', barcode: i.barcode || '', price: i.price, officialPrice: i.officialPrice ?? null, addedOn: day(i.createdAt), stock: sm.get(i.id) || 0, min: i.minStock, sold30: sold30.get(i.id) || 0, sold90: sold90.get(i.id) || 0, nearestExpiry: nearest.get(i.id) || '', daysToExpiry: nearest.has(i.id) ? daysUntil(nearest.get(i.id)!) : null, rx: i.rx }))
+    .map((i) => ({ name: i.name, generic: i.generic || '', form: [i.form, i.strength].filter(Boolean).join(' '), company: i.company || '', barcode: i.barcode || '', price: i.price, officialPrice: i.officialPrice ?? null, addedOn: day(i.createdAt), stock: sm.get(i.id)?.usable || 0, expired: sm.get(i.id)?.expired || undefined, min: i.minStock, sold30: sold30.get(i.id) || 0, sold90: sold90.get(i.id) || 0, nearestExpiry: nearest.get(i.id) || '', daysToExpiry: nearest.has(i.id) ? daysUntil(nearest.get(i.id)!) : null, rx: i.rx }))
     .sort((a, b) => b.sold90 - a.sold90)
     .slice(0, maxItems);
   return {
     today: today(),
-    totals: { items: items.length, revenueLast30Days: rev30, grossProfitLast30Days: profit30, salesCountLast30Days: sales.filter((s) => s.at >= since30 && !s.returned).length },
+    totals: { items: items.length, revenueLast30Days: rev30, ...(profit ? { grossProfitLast30Days: profit30 } : {}), salesCountLast30Days: sales.filter((s) => s.at >= since30 && !s.returned).length },
     items: rows,
     customersWithDebt: customers.filter((c) => c.balance > 0).map((c) => ({ name: c.name, owes: c.balance, phone: c.phone })),
     suppliersWeOwe: suppliers.filter((s) => s.balance > 0).map((s) => ({ name: s.name, weOwe: s.balance })),
     itemsAddedLast7Days: items.filter((i) => i.createdAt >= since7).sort((a, b) => b.createdAt - a.createdAt).slice(0, 200)
-      .map((i) => ({ name: i.name, strength: i.strength || '', barcode: i.barcode || 'NONE', price: i.price, addedOn: day(i.createdAt), stock: sm.get(i.id) || 0 })),
+      .map((i) => ({ name: i.name, strength: i.strength || '', barcode: i.barcode || 'NONE', price: i.price, addedOn: day(i.createdAt), stock: sm.get(i.id)?.usable || 0 })),
     drugReference: {
       note: 'Price lists uploaded by the pharmacy (not necessarily in stock).',
       total: refs.length,
       bySource: Object.entries(refs.reduce((m, r) => { const k = r.source + ' (' + r.updatedOn + ')'; m[k] = (m[k] || 0) + 1; return m; }, {} as Record<string, number>)).map(([source, count]) => ({ source, count })),
-      latest: refs.sort((a, b) => (b.updatedOn > a.updatedOn ? 1 : -1)).slice(0, 150).map((r) => ({ name: [r.name, r.strength].filter(Boolean).join(' '), barcode: r.barcode || 'NONE', price: r.price, pharmacistPrice: r.pharmacistPrice ?? null, source: r.source, on: r.updatedOn })),
+      latest: refs.sort((a, b) => (b.updatedOn > a.updatedOn ? 1 : -1)).slice(0, 150).map((r) => ({ name: [r.name, r.strength].filter(Boolean).join(' '), barcode: r.barcode || 'NONE', price: r.price, ...(profit ? { pharmacistPrice: r.pharmacistPrice ?? null } : {}), source: r.source, on: r.updatedOn })),
     },
     shortagesAndOrders: reqs.filter((r) => r.status !== 'done').sort((a, b) => b.at - a.at).slice(0, 100).map((r) => ({ name: r.name, qty: r.qty || 1, status: r.status, customer: r.customerName || '', added: day(r.at) })),
-    recentActivity: audits.map((a) => ({ at: new Date(a.at).toLocaleString('en-GB'), user: uname.get(a.userId || '') || '', action: a.action, detail: a.detail })),
+    ...(profit ? { recentActivity: audits.map((a) => ({ at: new Date(a.at).toLocaleString('en-GB'), user: uname.get(a.userId || '') || '', action: a.action, detail: a.detail })) } : {}),
   };
 }
 

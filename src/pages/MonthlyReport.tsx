@@ -1,12 +1,12 @@
 // AI monthly report: the numbers are computed here; the AI only writes the summary and advice.
 import { useState } from 'react';
-import { db, stockMap } from '../db';
+import { db, usableMap } from '../db';
 import { useSettings } from '../settings';
 import { useAuth } from '../auth';
 import { Field, Icon } from '../components/ui';
 import { Help } from '../components/Help';
 import { aiChat } from '../ai';
-import { addDays, today, startOfDay } from '../util';
+import { addDays, fullName, today, startOfDay } from '../util';
 
 export default function MonthlyReport() {
   const { L, s } = useSettings();
@@ -20,7 +20,7 @@ export default function MonthlyReport() {
       const from = startOfDay(month + '-01'), to = new Date(new Date(month + '-01T00:00:00').setMonth(new Date(month + '-01T00:00:00').getMonth() + 1)).getTime();
       const prevFrom = new Date(new Date(month + '-01T00:00:00').setMonth(new Date(month + '-01T00:00:00').getMonth() - 1)).getTime();
       const [sales, prev, items, sm, batches, customers, exps, reqs] = await Promise.all([
-        db.sales.where('at').between(from, to).toArray(), db.sales.where('at').between(prevFrom, from).toArray(), db.items.toArray(), stockMap(), db.batches.toArray(),
+        db.sales.where('at').between(from, to).toArray(), db.sales.where('at').between(prevFrom, from).toArray(), db.items.toArray(), usableMap(), db.batches.toArray(),
         db.customers.toArray(), db.expenses.where('at').between(from, to).toArray(), db.requests.where('at').between(from, to).toArray(),
       ]);
       const live = sales.filter((x) => !x.returned), prevLive = prev.filter((x) => !x.returned);
@@ -28,8 +28,8 @@ export default function MonthlyReport() {
       const by = new Map<string, { name: string; qty: number; rev: number }>();
       live.forEach((x) => x.lines.forEach((l) => { const o = by.get(l.itemId) || { name: l.name, qty: 0, rev: 0 }; o.qty += l.qty; o.rev += l.qty * l.price; by.set(l.itemId, o); }));
       const sold = new Set(by.keys());
-      const slow = items.filter((i) => (sm.get(i.id) || 0) > 0 && !sold.has(i.id)).map((i) => ({ name: i.name, stock: sm.get(i.id) }));
-      const exp90 = batches.filter((b) => b.qty > 0 && b.expiry <= addDays(today(), 90)).map((b) => ({ name: items.find((i) => i.id === b.itemId)?.name, qty: b.qty, expiry: b.expiry }));
+      const slow = items.filter((i) => (sm.get(i.id) || 0) > 0 && !sold.has(i.id)).map((i) => ({ name: fullName(i), stock: sm.get(i.id) }));
+      const exp90 = batches.filter((b) => b.qty > 0 && b.expiry <= addDays(today(), 90)).map((b) => ({ name: fullName(items.find((i) => i.id === b.itemId) || { name: '?' }), qty: b.qty, expiry: b.expiry }));
       const data = {
         month, currency: s.currency.code,
         revenue: rev, previousMonthRevenue: prevLive.reduce((a, x) => a + x.total, 0), invoices: live.length, returns: sales.length - live.length,

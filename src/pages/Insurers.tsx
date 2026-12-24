@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { db, uid, recordPayment, type Insurer } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, AmountInput } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, AmountInput, useOnce } from '../components/ui';
 import { downloadText, fmtDate, toCSV, today } from '../util';
 
 export default function InsurersTab() {
@@ -27,6 +27,7 @@ function InsurerModal({ x, onClose }: { x: Insurer | null; onClose: () => void }
   const { L } = useSettings();
   const [v, setV] = useState<Insurer>(x || { id: uid(), name: '', coverPct: 80, balance: 0, createdAt: Date.now() });
   const [amt, setAmt] = useState(''); const [month, setMonth] = useState(today().slice(0, 7));
+  const [paying, once] = useOnce();
   const live = useLiveQuery(() => (x ? db.insurers.get(x.id) : undefined), [x?.id]);
   const claims = useLiveQuery(async () => (x ? (await db.sales.where('at').between(new Date(month + '-01T00:00:00').getTime(), new Date(new Date(month + '-01T00:00:00').setMonth(new Date(month + '-01T00:00:00').getMonth() + 1)).getTime()).toArray()).filter((s) => s.insurerId === x.id && !s.returned) : []), [x?.id, month]) || [];
   const customers = useLiveQuery(() => db.customers.toArray(), []) || [];
@@ -41,7 +42,7 @@ function InsurerModal({ x, onClose }: { x: Insurer | null; onClose: () => void }
       </div>
       {x && <>
         <div className="card spread"><span>{L('عليهم إلنا', 'They owe us')}</span><span className="big"><Money v={live?.balance || 0} /></span></div>
-        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('استلمنا دفعة', 'Payment received')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field><button className="btn pri" onClick={async () => { const a = readAmount(amt); if (a) { await recordPayment({ insurerId: v.id, amount: a, method: 'card' }); setAmt(''); } }}>{L('سجّل', 'Record')}</button></div>
+        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('استلمنا دفعة', 'Payment received')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field><button className="btn pri" disabled={paying} onClick={() => once(async () => { const a = readAmount(amt); if (a) { await recordPayment({ insurerId: v.id, amount: a, method: 'card' }); setAmt(''); } })}>{L('سجّل', 'Record')}</button></div>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <Field label={L('مطالبة شهر', 'Claim for month')}><input className="in" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field>
           <button className="btn" disabled={!claims.length} onClick={() => downloadText(`claims-${v.name}-${month}.csv`, toCSV([['invoice', 'date', 'patient', 'items', 'total', 'insurer_share', 'patient_share'], ...claims.map((s) => [s.no, fmtDate(s.at), customers.find((c) => c.id === s.customerId)?.name || '', s.lines.map((l) => `${l.name} x${l.qty}`).join(' | '), s.total, s.insurerShare || 0, s.total - (s.insurerShare || 0)])]), 'text/csv')}><Icon n="download" />{L('صدّر المطالبة', 'Export claim')}</button>

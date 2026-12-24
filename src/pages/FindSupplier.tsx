@@ -8,7 +8,7 @@ import { db, type Supplier } from '../db';
 import { useSettings } from '../settings';
 import { Empty, Money } from '../components/ui';
 import { Help } from '../components/Help';
-import { norm } from '../util';
+import { fullName, norm } from '../util';
 
 const wa = (p?: string) => (p || '').replace(/[^\d]/g, '').replace(/^00/, '').replace(/^0/, '963');
 type Hit = { s: Supplier; last?: { at: number; cost: number; name: string }; fromList?: string };
@@ -18,17 +18,18 @@ export function FindSupplier({ initial = '' }: { initial?: string }) {
   const [q, setQ] = useState(initial); const [qty, setQty] = useState('1');
   const res = useLiveQuery(async () => {
     const k = norm(q.trim()); if (k.length < 2) return null;
-    const [sups, purchases, refs] = await Promise.all([db.suppliers.toArray(), db.purchases.toArray(), db.drugref.toArray()]);
+    const [sups, purchases, refs, items] = await Promise.all([db.suppliers.toArray(), db.purchases.toArray(), db.drugref.toArray(), db.items.toArray()]);
+    const names = new Map(items.map((i) => [i.id, fullName(i)])), ids = new Set(items.filter((i) => norm([fullName(i), i.nameEn, i.generic].join(' ')).includes(k)).map((i) => i.id));
     const hits = new Map<string, Hit>();
     for (const p of purchases) for (const l of p.lines) {
-      if (!p.supplierId || !norm(l.name).includes(k)) continue;
+      if (!p.supplierId || (!ids.has(l.itemId) && !norm(l.name).includes(k))) continue;
       const sup = sups.find((x) => x.id === p.supplierId); if (!sup) continue;
       const h = hits.get(sup.id) || { s: sup };
-      if (!h.last || p.at > h.last.at) h.last = { at: p.at, cost: l.cost, name: l.name };
+      if (!h.last || p.at > h.last.at) h.last = { at: p.at, cost: l.cost, name: names.get(l.itemId) || l.name };
       hits.set(sup.id, h);
     }
     for (const r of refs) { // price lists uploaded for a supplier (the list name usually carries the supplier's name)
-      if (!norm([r.name, r.nameAr, r.generic].join(' ')).includes(k)) continue;
+      if (!norm([r.name, r.strength, r.nameAr, r.strength, r.generic].join(' ')).includes(k)) continue;
       const sup = sups.find((x) => x.name && norm(r.source).includes(norm(x.name)));
       if (sup && !hits.has(sup.id)) hits.set(sup.id, { s: sup, fromList: r.source });
     }

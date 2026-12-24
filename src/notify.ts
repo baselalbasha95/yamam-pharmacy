@@ -1,6 +1,6 @@
 // Morning summary notification on this device (expired, low stock, refills due, arrived requests).
 // Works while the app is installed/open in the background; browsers need https (or localhost) for notifications.
-import { db, stockMap } from './db';
+import { db, usableMap } from './db';
 import { today, daysUntil } from './util';
 import { dueRefills } from './pages/Refills';
 import type { AppSettings } from './settings';
@@ -11,7 +11,7 @@ export async function morningCheck(s: AppSettings, L: (a: string, e: string) => 
   if (!force && (!on || typeof Notification === 'undefined' || Notification.permission !== 'granted')) return;
   const last = (await db.settings.get('notifiedOn'))?.value;
   if (!force && (last === today() || new Date().getHours() < 8)) return;
-  const [items, sm, batches, customers, arrived] = await Promise.all([db.items.toArray(), stockMap(), db.batches.toArray(), db.customers.toArray(), db.requests.where('status').equals('arrived').count()]);
+  const [items, sm, batches, customers, arrived] = await Promise.all([db.items.toArray(), usableMap(), db.batches.toArray(), db.customers.toArray(), db.requests.where('status').equals('arrived').count()]);
   const expired = batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) < 0).length;
   const soon = batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) >= 0 && daysUntil(b.expiry) <= s.expiryWarnDays).length;
   const low = items.filter((i) => (sm.get(i.id) || 0) <= i.minStock).length;

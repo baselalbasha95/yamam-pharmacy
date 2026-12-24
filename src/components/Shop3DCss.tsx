@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
-import { FURNITURE, ON_COUNTER, HALL, BACK, CEIL, MEZZ, type Face, type Item } from '../shop3d/layout';
+import { FURNITURE, ON_COUNTER, HALL, BACK, CEIL, MEZZ, counterFace, pieceSize, stageHeight, type Face, type Item } from '../shop3d/layout';
 
 // The shop in 3D with CSS only (no library), 1 unit = 1 cm: the FALLBACK of the WebGL scene (components/Shop3D.tsx picks),
 // for devices without (hardware) WebGL, and the instant placeholder of the customer page hero while three.js loads.
@@ -43,7 +43,7 @@ function Box({ it, on, onPick, children }: { it: Item; on: boolean; onPick: () =
 }
 
 /** `showcase`: the model alone as a backdrop (customer page): no controls, no labels, no dragging (so the page still scrolls), a slow sway. */
-export default function Shop3DCss({ L, counts, onPick, showcase, person }: { L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string }) {
+export default function Shop3DCss({ L, counts, onPick, showcase, person, siteKey }: { L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; siteKey?: () => Promise<string> /* given inside the app only */ }) {
   const box = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0.6);
   const [rot, setRot] = useState(showcase ? { x: 66, z: -24 } : { x: 58, z: -28 });
@@ -67,6 +67,8 @@ export default function Shop3DCss({ L, counts, onPick, showcase, person }: { L: 
   const view = (x: number, z: number) => setRot({ x, z });
   const picked = [...FURNITURE, ...ON_COUNTER].find((f) => f.id === sel);
   const floor = (pts: [number, number][]) => ({ clipPath: `polygon(${pts.map(([x, y]) => `${x}px ${fy(y)}px`).join(',')})` }) as CSSProperties;
+  // the laptop screen stands at the laptop's far edge and she behind the counter, wherever the shared layout puts them
+  const lap = ON_COUNTER.find((f) => f.id === 'L')!, desk = FURNITURE.find((f) => f.id === 'K')!, herY = counterFace()[1] > 0 ? desk.y + desk.d + 28 : desk.y - 30;
   const scene = (labels: boolean) => (<>
           <div className="s3-floor" style={floor(HALL)} />
           <div className="s3-floor back" style={floor(BACK)} />
@@ -85,9 +87,9 @@ export default function Shop3DCss({ L, counts, onPick, showcase, person }: { L: 
           {(furn || !labels) && [...FURNITURE, ...ON_COUNTER].map((it) => <Box key={it.id} it={it} on={sel === it.id} onPick={() => { setSel(it.id); onPick?.(it.id); }}>{labels && !it.z && <span className="s3-label">{L(it.ar, it.en)}{counts?.[it.id] ? <b className="num">{counts[it.id]}</b> : null}</span>}</Box>)}
           {(furn || !labels) && <>
             {/* laptop screen, tilted back a little, showing the app */}
-            <i className="s3-wall s3-screen" style={{ width: 38, height: 26, transform: `translate3d(70px,${fy(368)}px,97px) rotateX(80deg)` }} />
+            <i className="s3-wall s3-screen" style={{ width: 38, height: 26, transform: `translate3d(${lap.x}px,${fy(lap.y + lap.d)}px,97px) rotateX(80deg)` }} />
             {/* the pharmacist behind the counter (her cut-out photo as a standing panel, facing the door) */}
-            {labels && person && <i className="s3-wall s3-person" style={{ width: 100, height: 168, transform: `translate3d(92px,${fy(408)}px,0px) rotateX(90deg)` }}><b style={{ backgroundImage: `url("${person}")` }} /></i>}
+            {labels && person && <i className="s3-wall s3-person" style={{ width: 100, height: 168, transform: `translate3d(${desk.x + desk.w / 2 - 40}px,${fy(herY)}px,0px) rotateX(90deg)` }}><b style={{ backgroundImage: `url("${person}")` }} /></i>}
           </>}
           {labels && <span className="s3-mark" style={{ left: 150, top: fy(-34) }}>{L('الباب', 'Door')}</span>}
           {labels && <span className="s3-mark" style={{ left: 265, top: fy(505) }}>{L('الغرفة الخلفية', 'Back room')}</span>}
@@ -107,9 +109,8 @@ export default function Shop3DCss({ L, counts, onPick, showcase, person }: { L: 
         </div>
         <div className="seg" data-tour="shop3d-mode"><button className={furn ? 'on' : ''} onClick={() => setFurn(true)}>{L('مفروش', 'Furnished')}</button><button className={furn ? '' : 'on'} onClick={() => setFurn(false)}>{L('فاضي', 'Empty')}</button></div>
         <label className="check small"><input type="checkbox" checked={walls} onChange={(e) => setWalls(e.target.checked)} />{L('الحيطان', 'Walls')}</label>
-        <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي قطعة.', 'Drag to turn, zoom with the wheel or two fingers, tap any piece.')}</span>
       </div>
-      <div className="s3-stage" ref={box}
+      <div className="s3-stage" ref={box} style={{ height: stageHeight(!!siteKey), minHeight: 0 }} /* the model and its buttons on the first screen */
         onPointerDown={(e) => { pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           if (pts.current.size === 2) { const [p, q] = [...pts.current.values()]; pinch.current = Math.hypot(p.x - q.x, p.y - q.y); drag.current = null; } else drag.current = { px: e.clientX, py: e.clientY, x: rot.x, z: rot.z }; }}
         onPointerMove={(e) => { if (pts.current.has(e.pointerId)) pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -122,8 +123,9 @@ export default function Shop3DCss({ L, counts, onPick, showcase, person }: { L: 
         </div>
       </div>
       <div className="s3-info small">
-        {picked ? <><b>{L(picked.ar, picked.en)}</b> · <span className="num">{picked.w}×{picked.d}×{picked.h}</span> {L('سم (عرض × عمق × ارتفاع)', 'cm (w × d × h)')}</> : <span className="muted">{L('القياسات من مخطط المحل: الصالة ', 'Measurements from the shop plan: hall ')}<span className="num">530×480</span>{L(' سم. الرفوف والطاولة والسقيفة اقتراح، وبيتغيّروا.', ' cm. Shelves, counter and mezzanine are a suggestion and can change.')}</span>}
+        {picked ? <><b>{L(picked.ar, picked.en)}</b> · <span className="num">{pieceSize(picked).join('×')}</span> {L('سم (عرض × عمق × ارتفاع)', 'cm (w × d × h)')}</> : <span className="muted">{L('القياسات من مخطط المحل: الصالة ', 'Measurements from the shop plan: hall ')}<span className="num">530×480</span>{L(' سم. الرفوف والطاولة والسقيفة اقتراح، وبيتغيّروا.', ' cm. Shelves, counter and mezzanine are a suggestion and can change.')}</span>}
       </div>
+      <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي قطعة.', 'Drag to turn, zoom with the wheel or two fingers, tap any piece.')}</span>
     </div>
   );
 }

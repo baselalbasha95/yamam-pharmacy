@@ -8,7 +8,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildAtlas, packOf, pinOf, type ShopItem } from './packs';
 import { Builder, makeMaterials, counter, counterLegModel, shelf, type CounterStyle, type ShelfStyle, gondola, cornerUnit, NOOKS, injChair, injCabinet, type NookStyle, fridge, bench, toilet, sink, type Mats, type MatKey, type MedInfo, type SignSpec } from './models';
 import { buildSign, signGlow, SIGN_SHAPES, type SignMark, type SignShape } from './signs';
-import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, layoutFace, injection, type Item, type LayoutName, type InjName } from './layout';
+import { FURNITURE, HALL, BACK, CEIL, MEZZ, setLayout, counterFace, counterLeg, counterLegRight, doorSide, pieceFace, injection, type Item, type LayoutName, type InjName } from './layout';
 
 export type ViewName = '3d' | 'top' | 'front';
 export interface Picked { kind: 'furn' | 'med'; id: string; /** the pharmacy's item standing there, and its tier (1 = lowest) */ item?: string; tier?: number }
@@ -52,7 +52,6 @@ const H = CEIL / 100, MZ = MEZZ / 100, GLASS_H = 2.6, DOOR_H = Math.min(2.05, MZ
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const FACE: Record<string, [number, number]> = { A: [1, 0], B: [0, 1], C: [-1, 0], G: [0, 1], K: [0, 1], P: [0, 1], N: [0, 1], D: [-1, 0], F: [-1, 0] /* glass door towards the hall (design note #20) */, S: [0, -1], W: [0, 1] };
 
 // ---------- the building ----------
 /** A wall quad from plan point a to c (cm), facing the side where `inside` is; `off` moves it towards the inside. UVs in wood size. */
@@ -152,7 +151,7 @@ function buildDoorLeaf(b: Builder, dir: 1 | -1) { // the leaf runs from its hing
   for (const z of [0.045, -0.045]) b.box(0.022, 0.5, 0.022, 'brass', dir * (w - 0.06), 0.85, z);
 }
 function buildFurniture(b: Builder, it: Item, st: ShopStyle = DEFAULT_STYLE) {
-  const f = layoutFace(it.id) || FACE[it.id] || [0, 1], along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
+  const f = pieceFace(it.id), along = f[0] !== 0; // a piece that faces ±x runs along the plan's y
   const w = (along ? it.d : it.w) / 100, d = (along ? it.w : it.d) / 100, h = it.h / 100;
   b.furn = it.id; b.push((it.x + it.w / 2) / 100, 0, -(it.y + it.d / 2) / 100, Math.atan2(f[0], f[1]));
   if (it.kind === 'room') { b.pop(); b.furn = ''; return; } // the injection room is built apart (buildInjection)
@@ -198,6 +197,8 @@ function buildInjection(b: Builder, kind: InjName) {
 }
 
 // ---------- the tour ----------
+const STILL = 2.4; // seconds each still picture stays when the device has animations turned off
+const FRONT_AIM = 2.05; // the height the camera looks at from the street: the pavement below, the whole sign above
 interface Key { p: THREE.Vector3; t: THREE.Vector3; stop?: boolean; hold?: number; dur?: number; stage: number }
 
 export class ShopScene {
@@ -213,7 +214,7 @@ export class ShopScene {
   private raf = 0; private last = 0; private dirty = true; private alive = true; private onScreen = true; private ready = false;
   private look = V(2.65, 1, -2.6);
   private tween: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; t: number; dur: number; done?: () => void } | null = null;
-  private tour: { keys: Key[]; cp: THREE.CatmullRomCurve3; ct: THREE.CatmullRomCurve3; times: number[]; total: number; T: number; playing: boolean; paused: boolean; stage: number } | null = null;
+  private tour: { keys: Key[]; cp: THREE.CatmullRomCurve3; ct: THREE.CatmullRomCurve3; times: number[]; total: number; stops: number[]; T: number; playing: boolean; paused: boolean; stage: number } | null = null;
   private saved: { p: THREE.Vector3; t: THREE.Vector3 } | null = null; private door = 0; private labelsOn = false; private swayT = 0;
   private ro: ResizeObserver; private io: IntersectionObserver; private down: { x: number; y: number; t: number } | null = null;
   private ray = new THREE.Raycaster(); private green = new THREE.Color();
@@ -348,7 +349,8 @@ export class ShopScene {
   }
   /** The look chosen in the page: counter and shelf design, wood tone, lighting. */
   setStyle(st0: ShopStyle) {
-    const st = { ...DEFAULT_STYLE, ...st0 }, old = this.style; this.style = st; // a look saved before an option existed has no value for it if (!this.ready) return;
+    const st = { ...DEFAULT_STYLE, ...st0 }, old = this.style; this.style = st; // a look saved before an option existed has no value for it
+    if (!this.ready) { setLayout(st.layout, st.inj, st.nook !== 'std'); return; } // still loading: build() reads this.style and the layout when it starts
     if (old.counter !== st.counter || old.shelf !== st.shelf || old.layout !== st.layout || old.nook !== st.nook || old.inj !== st.inj) { if (this.tour?.playing) this.stop(false); setLayout(st.layout, st.inj, st.nook !== 'std'); if (this.frontDoor !== doorSide()) { this.setDoor(0); this.buildFrontNow(); this.placeDoor(); } this.rebuildFurn(); this.placePerson(); }
     if (old.sign !== st.sign || old.signColor !== st.signColor || old.signMark !== st.signMark || (st.signColor === 'accent' && old.accent !== st.accent)) this.drawSign();
     this.applyLook(); this.invalidate();
@@ -404,24 +406,34 @@ export class ShopScene {
     const k = FURNITURE.find((f) => f.id === 'K'), m = this.person; if (!k || !m) return;
     const h = (m.geometry as THREE.PlaneGeometry).parameters.height; const behind = counterFace()[1] > 0 ? k.y + k.d + 28 : k.y - 30; m.position.set((k.x + k.w / 2 + 10) / 100, 1.66 - h / 2, -behind / 100);
   }
+  /** How much of her shows: she is a flat picture for people in front of the counter, so she fades out when the camera goes round behind it or looks straight down. */
+  private personShown() {
+    const k = FURNITURE.find((f) => f.id === 'K'), c = this.cam.position, m = this.person; if (!k || !m) return 0;
+    const dir = counterFace()[1] > 0 ? 1 : -1, back = -(dir > 0 ? k.y + k.d : k.y) / 100, steep = Math.atan2(c.y - m.position.y, Math.hypot(c.x - m.position.x, c.z - m.position.z));
+    return smooth((dir * (c.z - back)) / 0.5) * (1 - smooth((steep - 1.0) / 0.25));
+  }
   /** The pharmacist: her cut-out photo (head to thighs) as a panel behind the counter that always turns to the camera. */
   setPerson(url: string) {
     new THREE.TextureLoader().load(url, (tex) => {
       if (!this.alive) { tex.dispose(); return; }
       tex.colorSpace = THREE.SRGBColorSpace; const img = tex.image as { width: number; height: number }; const h = 1.12, w = Math.min(0.9, h * img.width / Math.max(1, img.height));
-      if (this.person) { this.gFurn.remove(this.person); this.person.geometry.dispose(); const om = this.person.material as THREE.MeshBasicMaterial; om.map?.dispose(); om.dispose(); }
-      const m = this.person = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.35, color: 0xe9e6e0, side: THREE.DoubleSide }));
+      if (this.person) { this.gFurn.remove(this.person); this.person.geometry.dispose(); const om = this.person.material as THREE.MeshBasicMaterial; om.map?.dispose(); om.alphaMap?.dispose(); om.dispose(); this.person.children.forEach((x) => { const sm = x as THREE.Mesh; sm.geometry.dispose(); (sm.material as THREE.MeshBasicMaterial).map?.dispose(); (sm.material as THREE.Material).dispose(); }); }
+      // her photo ends at the thighs: its lowest 25 cm fade out instead of ending in a straight cut, and a soft shadow lies on the floor under her
+      const fc = document.createElement('canvas'); fc.width = 4; fc.height = 128; const fg = fc.getContext('2d')!, gr = fg.createLinearGradient(0, 128, 0, 128 * (1 - 0.25 / h)); gr.addColorStop(0, '#000'); gr.addColorStop(1, '#fff'); fg.fillStyle = gr; fg.fillRect(0, 0, 4, 128);
+      const m = this.person = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, alphaMap: new THREE.CanvasTexture(fc), transparent: true, alphaTest: 0.02, depthWrite: false, color: 0xe9e6e0, side: THREE.DoubleSide }));
+      const sc = document.createElement('canvas'); sc.width = sc.height = 64; const sg = sc.getContext('2d')!, sr = sg.createRadialGradient(32, 32, 4, 32, 32, 32); sr.addColorStop(0, 'rgba(20,24,22,.5)'); sr.addColorStop(1, 'rgba(20,24,22,0)'); sg.fillStyle = sr; sg.fillRect(0, 0, 64, 64);
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = h / 2 - 1.65; m.add(sh);
       m.renderOrder = 2; this.gFurn.add(m); this.placePerson(); this.invalidate();
     }, undefined, () => { /* no photo: the counter stays empty */ });
   }
 
   // ---------- camera ----------
   private aspect() { return this.cam.aspect || 1; }
-  private streetDist() { const t = Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)); return Math.max(3.4 / (t * this.aspect()), 2.5 / t); }
+  private streetDist() { const t = Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)); return Math.max(3.4 / (t * this.aspect()), 2.75 / t); } // the whole front with the sign (up to 4.5 m) fits, on wide and on narrow screens
   private viewPose(v: ViewName) {
-    const k = Math.max(1, 1.08 / this.aspect());
+    const k = Math.max(1, 1.3 / this.aspect()); // the sign is not cut on a narrow or square picture
     if (v === 'top') return { p: V(2.65, 10.6 * Math.max(1, 0.68 / this.aspect()), -3.34), t: V(2.65, 0, -3.35) };
-    if (v === 'front') return { p: V(2.65, 1.65, this.streetDist()), t: V(2.65, 1.75, 0) };
+    if (v === 'front') return { p: V(2.65, 1.65, this.streetDist()), t: V(2.65, FRONT_AIM, 0) };
     if (this.o.showcase) return { p: V(-2.6, 5.4, 6.6).sub(V(2.65, 1.2, -2.4)).multiplyScalar(Math.max(1, 1.25 / this.aspect())).add(V(2.65, 1.2, -2.4)), t: V(2.65, 1.2, -2.4) };
     const t = V(2.65, 1.0, -2.9), d = V(-0.42, 0.8, 0.62).normalize().multiplyScalar(8.9 * k);
     return { p: t.clone().add(d), t };
@@ -458,7 +470,7 @@ export class ShopScene {
   }
   private focusFurn(id: string) {
     const it = FURNITURE.find((f) => f.id === id); if (!it) return; this.remember(); this.hl.visible = false;
-    const f = layoutFace(id) || FACE[id] || [0, 1], c = V((it.x + it.w / 2) / 100, Math.min(1.25, it.h / 200 + 0.2), -(it.y + it.d / 2) / 100);
+    const f = pieceFace(id), c = V((it.x + it.w / 2) / 100, Math.min(1.25, it.h / 200 + 0.2), -(it.y + it.d / 2) / 100);
     const size = Math.max((f[0] ? it.d : it.w) / 100, it.h / 100), room = id === 'C' ? 2.6 : id === 'S' ? 1.9 : id === 'G' ? 2.3 : 3.0;
     const dist = Math.min(room, size * 0.95 + 0.9) * Math.max(1, Math.min(1.5, 0.9 / this.aspect()));
     this.fly(c.clone().add(V(f[0] * dist, id === 'W' ? 2.2 : 0.55, f[1] * dist)), c, 1.0); this.o.onPick?.({ kind: 'furn', id }); this.o.onView?.('');
@@ -472,17 +484,17 @@ export class ShopScene {
     const o = this.viewPose('3d'), D = this.streetDist();
     const front = this.style.layout === 'front';
     const keys: Key[] = this.style.layout === 'window' ? [
-      { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },
+      { p: V(2.65, 1.7, D), t: V(2.65, FRONT_AIM, 0), stop: true, hold: 1.4, stage: 0 },
       { p: V(1.5, 1.6, 2.3), t: V(1.5, 1.45, -2.0), dur: 3.4, stage: 1 },                               // to the door in the big front (it opens)
       { p: V(1.52, 1.54, -0.5), t: V(1.7, 1.32, -2.5), stop: true, hold: 2.4, dur: 2.8, stage: 2 },     // just inside: the pharmacist behind the counter
       { p: V(3.3, 1.52, -1.9), t: V(0.3, 1.3, -3.2), dur: 3.0, stage: 3 },                              // round the counter's end: shelves A behind her
       { p: V(3.15, 1.55, -3.0), t: V(0.4, 1.25, -3.3), dur: 2.8, stage: 3 },
       { p: V(3.3, 1.5, -1.4), t: V(5.0, 1.3, -1.7), dur: 2.8, stage: 4 },                               // shelves C
-      { p: V(2.9, 1.55, -3.3), t: V(4.3, 1.2, -4.6), dur: 2.8, stage: 5 },                              // the rounded corner shelves and the oak door
+      { p: V(2.9, 1.55, -3.3), t: V(4.3, 1.2, -4.6), dur: 2.8, stage: injection() === 'r1' ? 8 : 7 },   // the rounded corner shelves and the oak door
       { p: V(3.0, 1.6, -3.2), t: V(1.4, 1.25, -4.4), dur: 2.6, stage: 5 },                              // shelves B at the back
       { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },
     ] : front ? [
-      { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },
+      { p: V(2.65, 1.7, D), t: V(2.65, FRONT_AIM, 0), stop: true, hold: 1.4, stage: 0 },
       { p: V(1.5, 1.6, 2.3), t: V(1.5, 1.45, -2.0), dur: 3.4, stage: 1 },
       { p: V(1.52, 1.56, -0.45), t: V(1.6, 1.36, -2.5), stop: true, hold: 2.4, dur: 2.8, stage: 2 },   // just inside the door: the pharmacist behind the counter
       { p: V(2.9, 1.52, -1.2), t: V(0.3, 1.3, -1.0), dur: 2.8, stage: 3 },                              // round the counter's end: shelves A behind her
@@ -491,7 +503,7 @@ export class ShopScene {
       { p: V(2.6, 1.6, -2.9), t: V(1.4, 1.25, -4.4), dur: 2.8, stage: 5 },                              // shelves B at the back
       { p: o.p, t: o.t, stop: true, dur: 4.2, stage: 6 },
     ] : [
-      { p: V(2.65, 1.7, D), t: V(2.65, 1.75, 0), stop: true, hold: 1.4, stage: 0 },          // the street, the whole front
+      { p: V(2.65, 1.7, D), t: V(2.65, FRONT_AIM, 0), stop: true, hold: 1.4, stage: 0 },          // the street, the whole front
       { p: V(1.5, 1.6, 2.3), t: V(1.5, 1.45, -2.0), dur: 3.4, stage: 1 },                      // walking to the door (it opens)
       { p: V(1.5, 1.58, -0.55), t: V(1.45, 1.38, -3.6), dur: 2.6, stage: 1 },                  // through the door
       { p: V(1.45, 1.52, -1.7), t: V(1.42, 1.34, -4.0), stop: true, hold: 2.2, dur: 2.4, stage: 2 }, // the pharmacist behind the counter
@@ -508,7 +520,9 @@ export class ShopScene {
     // the view is interpolated as ANGLES (yaw, pitch), not as a look-at point: a point sweeping across the room passes
     // under the camera and makes it stare at the floor for a moment
     let prev = 0; const angles = keys.map((k, i) => { const d = k.t.clone().sub(k.p).normalize(); let yaw = Math.atan2(d.x, d.z); if (i) { while (yaw - prev > Math.PI) yaw -= 2 * Math.PI; while (yaw - prev < -Math.PI) yaw += 2 * Math.PI; } prev = yaw; return V(yaw, Math.asin(d.y), 0); });
-    return { keys, cp: new THREE.CatmullRomCurve3(keys.map((k) => k.p), false, 'catmullrom', 0.32), ct: new THREE.CatmullRomCurve3(angles, false, 'catmullrom', 0.32), times, total: T, T: 0, playing: false, paused: false, stage: -1 };
+    const stops = keys.map((_, i) => i).filter((i) => !i || keys[i].stage !== keys[i - 1].stage); // without motion: one still picture for each stage
+    if (this.o.reduced) T = stops.length * STILL;
+    return { keys, stops, cp: new THREE.CatmullRomCurve3(keys.map((k) => k.p), false, 'catmullrom', 0.32), ct: new THREE.CatmullRomCurve3(angles, false, 'catmullrom', 0.32), times, total: T, T: 0, playing: false, paused: false, stage: -1 };
   }
   /** Tour position u (key index, fractional) at time T; a Hermite time-warp gives zero speed at "stop" keys and a steady pace through the others. */
   private tourU(T: number) {
@@ -523,7 +537,7 @@ export class ShopScene {
   private applyTour() {
     const tr = this.tour!, n = tr.keys.length; let u: number;
     if (this.o.reduced) { // no motion: jump from stop to stop
-      const stops = [0, 2, 3, 5, 7, 9, n - 1], i = Math.min(stops.length - 1, Math.floor(tr.T / 2.4)); u = stops[i]; tr.total = stops.length * 2.4;
+      u = tr.stops[Math.min(tr.stops.length - 1, Math.floor(tr.T / STILL))];
       this.setPose(tr.keys[u].p, tr.keys[u].t);
     } else { u = this.tourU(tr.T); const x = Math.min(1, Math.max(0, u / (n - 1))); const p = tr.cp.getPoint(x), a = tr.ct.getPoint(x), cp = Math.cos(a.y); this.setPose(p, p.clone().add(V(Math.sin(a.x) * cp, Math.sin(a.y), Math.cos(a.x) * cp).multiplyScalar(2.5))); }
     this.setDoor(this.o.reduced ? (u >= 1 && u < n - 1 ? 1 : 0) : smooth((u - 0.3) / 0.6) * (1 - smooth((u - (n - 2)) / 0.8)));
@@ -589,7 +603,10 @@ export class ShopScene {
     if (active || this.dirty) {
       this.dirty = false; const c = this.cam.position, street = c.y < 3.3 && (c.z > 0.15 || (c.x > 0 && c.x < 5.3 && c.z > -4.8)); // on the street, or inside looking out
       this.gContext.visible = street; this.gBase.visible = !street;
-      if (this.person) this.person.rotation.y = Math.atan2(c.x - this.person.position.x, c.z - this.person.position.z);
+      if (this.person) {
+        this.person.rotation.y = Math.atan2(c.x - this.person.position.x, c.z - this.person.position.z);
+        const a = this.personShown(); for (const x of [this.person, ...this.person.children] as THREE.Mesh[]) (x.material as THREE.MeshBasicMaterial).opacity = a;
+      }
       this.renderer.render(this.scene, this.cam);
       if (this.labelsOn && this.o.onLabels) this.o.onLabels(this.labelPos());
     }

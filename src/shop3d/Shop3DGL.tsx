@@ -1,10 +1,10 @@
 import { createPortal } from 'react-dom';
 // The WebGL shop's React shell (v0.24): toolbar, play / pause / stop of the cinematic tour, zoom, back, labels.
 // This file and scene.ts (with three.js) are one lazy chunk: only components/Shop3D.tsx imports it, dynamically.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { SHELF_PLACES, type ShopItem } from './packs';
 import { ShopScene, DEFAULT_STYLE, type ShopStyle, type Picked, type ViewName } from './scene';
-import { FURNITURE } from './layout';
+import { FURNITURE, counterLeg, pieceSize, stageHeight } from './layout';
 
 export interface GLProps {
   L: (ar: string, en: string) => string; counts?: Record<string, number>; onPick?: (id: string) => void; showcase?: boolean; person?: string; name?: string;
@@ -17,6 +17,7 @@ export interface GLProps {
 const STAGES: [string, string][] = [
   ['الواجهة من الشارع', 'The front, from the street'], ['تفضّلوا، الباب مفتوح', 'Come in, the door is open'], ['الصيدلانية ورا طاولة البيع', 'The pharmacist behind the counter'],
   ['رفوف أ', 'Shelves A'], ['رفوف ج', 'Shelves C'], ['رفوف ب وطاولة البيع', 'Shelves B and the counter'], ['المحل كلو', 'The whole shop'],
+  ['رفوف الزاوية', 'The corner shelves'], ['غرفة الإبر', 'The injection room'], // at the end: the numbers above stay
 ];
 // the looks the page offers (counter / shelf numbers = the carpenter's pictures)
 const COUNTER_OPTS: [string, string, string][] = [
@@ -53,6 +54,9 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   const [tour, setTour] = useState({ playing: false, paused: false }); const [stage, setStage] = useState(-1);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [style, setStyle] = useState<ShopStyle>(() => (showcase ? { ...DEFAULT_STYLE } : loadStyle()));
+  const [lookOpen, setLookOpen] = useState(false); const [barH, setBarH] = useState(0);
+  const openLook = (on: boolean) => { setBarH(document.querySelector<HTMLElement>('.topbar')?.offsetHeight || 0); setLookOpen(on); };
+  useEffect(() => { if (lookOpen) host.current?.scrollIntoView({ block: 'start' }); }, [lookOpen]);
   const look = (k: keyof ShopStyle, v: string) => { const n = { ...style, [k]: v } as ShopStyle; setStyle(n); scene.current?.setStyle(n); if (k === 'sign' || k === 'signColor' || k === 'signMark') scene.current?.setView('front'); try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); } catch { /* private mode */ } };
   // ---- the look saved "for everybody" (Basel, 2026-12-16): read once on opening; newer than what this device last took = it wins
   const [saveMsg, setSaveMsg] = useState(''); const [saving, setSaving] = useState(false);
@@ -132,6 +136,8 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
   if (showcase) return <div className="s3-stage show sgl-show" ref={host} aria-hidden="true"><canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} /></div>;
 
   const s = () => scene.current;
+  // the model is on the first screen with its buttons; while a look is being chosen it gets smaller and stays in sight above the options
+  const stageStyle: CSSProperties = lookOpen ? { height: 'clamp(230px, 44dvh, 520px)', minHeight: 0, position: 'sticky', top: barH, scrollMarginTop: barH, zIndex: 3 } : { height: stageHeight(!!siteKey), minHeight: 0 };
   const item = picked && FURNITURE.find((f) => f.id === picked.id);
   const med = picked?.item ? items?.find((i) => i.id === picked.item) : undefined, place = SHELF_PLACES.find((p) => p[0] === picked?.id);
   return (
@@ -145,9 +151,34 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
         <div className="seg" data-tour="shop3d-mode"><button className={furn ? 'on' : ''} onClick={() => { setFurn(true); s()?.setFurnished(true); }}>{L('مفروش', 'Furnished')}</button><button className={furn ? '' : 'on'} onClick={() => { s()?.stop(false); setFurn(false); s()?.setFurnished(false); }}>{L('فاضي', 'Empty')}</button></div>
         <label className="check small"><input type="checkbox" checked={walls} onChange={(e) => { setWalls(e.target.checked); s()?.setWalls(e.target.checked); }} />{L('الحيطان', 'Walls')}</label>
         <label className="check small"><input type="checkbox" checked={names} onChange={(e) => { setNames(e.target.checked); s()?.setLabels(e.target.checked); }} />{L('الأسماء', 'Names')}</label>
-        <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي دوا أو قطعة لتقرّبي عليها.', 'Drag to turn, zoom with the wheel or two fingers, tap any medicine or piece to zoom to it.')}</span>
+        <button className={'btn sm' + (lookOpen ? ' pri' : '')} data-tour="shop3d-look" aria-expanded={lookOpen} onClick={() => openLook(!lookOpen)}>{L('غيّري شكل المحل', 'Change the look')}</button>
       </div>
-      <div className="sgl-look" data-tour="shop3d-look">
+      <div className={'s3-stage sgl-stage' + (tour.playing ? ' touring' : '')} style={stageStyle} ref={host}>
+        <canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} />
+        {!ready && <div className="sgl-load"><i />{L('عم يتحمّل المجسّم…', 'Loading the model…')}</div>}
+        <div className="sgl-labels" style={{ display: names && !tour.playing ? '' : 'none' }} aria-hidden="true">
+          {FURNITURE.map((it) => <span key={it.id} ref={(el) => { if (el) labels.current.set(it.id, el); else labels.current.delete(it.id); }}>{L(it.ar, it.en)}{counts?.[it.id] ? <b className="num">{counts[it.id]}</b> : null}</span>)}
+        </div>
+        {lookOpen && !picked && !tour.playing && <button className="sgl-back" style={{ paddingInline: 16 }} onClick={() => openLook(false)}>{L('✓ خلصت التغيير', '✓ Done changing')}</button>}
+        {picked && !tour.playing && <button className="sgl-back" onClick={() => s()?.back()}><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{L('رجوع', 'Back')}</button>}
+        <div className="s3-zoom" data-tour="shop3d-zoom"><button onClick={() => s()?.zoomBy(1.35)} aria-label={L('كبّر', 'Zoom in')}>+</button><button onClick={() => s()?.setView('3d')} aria-label={L('المحل كلو', 'Whole shop')} title={L('المحل كلو', 'Whole shop')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button><button onClick={() => s()?.zoomBy(1 / 1.35)} aria-label={L('صغّر', 'Zoom out')}>−</button></div>
+        <div className="sgl-playbox" data-tour="shop3d-play">
+          {tour.playing ? <>
+            <span className="sgl-cap">{stage >= 0 ? L(STAGES[stage][0], STAGES[stage][1]) : ''}</span>
+            <button className="sgl-ctl" onClick={() => (tour.paused ? s()?.play() : s()?.pause())} aria-label={tour.paused ? L('كمّلي', 'Resume') : L('وقّفي شوي', 'Pause')}><Ico d={tour.paused ? PLAY : PAUSE} /></button>
+            <button className="sgl-ctl" onClick={() => s()?.stop(true)} aria-label={L('إنهاء الجولة', 'Stop the tour')}><Ico d={STOP} /></button>
+          </> : <button className="sgl-play" disabled={!ready} onClick={() => s()?.play()}><span><Ico d={PLAY} /></span>{L('جولة بالمحل', 'Tour the shop')}</button>}
+        </div>
+        <div className="sgl-prog" aria-hidden="true"><i ref={prog} /></div>
+      </div>
+      <div className="s3-info small">
+        {med ? <span data-tour="shop3d-item"><b>{med.name}</b>{med.strength ? <> <span className="muted">{med.strength}</span></> : null} · {L('مكانو: ', 'Place: ')}<b>{place ? L(place[1], place[2]) : picked!.id}</b>{picked!.tier ? <>{L('، الرف ', ', shelf ')}<span className="num">{picked!.tier}</span>{L(' من تحت', ' from the floor')}</> : null}{med.price != null && money ? <> · <span className="num">{money(med.price)}</span></> : null}{med.stock != null ? <> · {L('المخزون ', 'Stock ')}<span className="num">{med.stock}</span></> : null}{onOpenItem ? <> <button className="btn sm" onClick={() => onOpenItem(med.id)}>{L('افتحي بطاقة الدوا', 'Open the item')}</button></> : null}</span>
+          : noPlace && focus && !picked ? <span className="muted">{L('هالدوا ما إلو مكان عالرفوف هلق (ما ضل مكان، أو لسا ما انحط).', 'This medicine has no place on the shelves right now.')}</span>
+          : picked?.kind === 'med' && item ? <><b>{L('دوا على ', 'A medicine on ')}{L(item.ar, item.en)}</b> · <span className="muted">{L('الأدوية هون شكل توضيحي. اكبسي "رجوع" لترجعي.', 'The medicines here are illustrative. Tap Back to return.')}</span></>
+          : item ? <><b>{L(item.ar, item.en)}</b> · <span className="num">{pieceSize(item, style.counter).join('×')}</span> {L('سم (عرض × عمق × ارتفاع)', 'cm (w × d × h)')}{item.id === 'K' && counterLeg() > 0 ? <>{L('، مع ضلع راجع لجوّا بطول ', ', with a return leg of ')}<span className="num">{counterLeg()}</span>{L(' سم', ' cm')}</> : null}</>
+          : <span className="muted">{L('القياسات من مخطط المحل: الصالة ', 'Measurements from the shop plan: hall ')}<span className="num">530×480</span>{L(' سم. الرفوف والطاولة والسقيفة اقتراح، وبيتغيّروا.', ' cm. Shelves, counter and mezzanine are a suggestion and can change.')}</span>}
+      </div>
+      {lookOpen && <div className="sgl-look">
         <div className="row"><button className="btn sm pri" disabled={!ready || tour.playing} onClick={() => { const n = { ...style, counter: 'k14', shelf: 's10', wood: 'light', wall: 'white', accent: 'gold', light: 'cove' } as ShopStyle; setStyle(n); scene.current?.setStyle(n); try { localStorage.setItem('shop3dStyle2', JSON.stringify(n)); } catch { /* private mode */ } }}>{L('✨ الستايل الأبيض المضوّي', '✨ The lit white style')}</button>
           <span className="small muted">{L('كبسة وحدة: طاولة 14، رفوف 9، حيطان بيضا، وإضاءة دافية مخفية. وبعدها عدّلي عكيفك.', 'One tap: counter 14, shelves 9, white walls and warm hidden lighting. Then change what you like.')}</span></div>
         {([['counter', L('شكل الطاولة', 'Counter design'), COUNTER_OPTS], ['shelf', L('شكل الرفوف', 'Shelf design'), SHELF_OPTS], ['nook', L('خزانة صغيرة جنب باب الغرفة الخلفية', 'Small cabinet by the back-room door'), NOOK_OPTS], ['sign', L('شكل الآرمة', 'Sign design'), SIGN_OPTS]] as [keyof ShopStyle, string, [string, string, string][]][]).map(([k, label, opts]) => (
@@ -168,35 +199,12 @@ export default function Shop3DGL({ L, counts, onPick, showcase, person, name, on
           <span className="small muted">{saveMsg || L('بيصير هو الشكل اللي بيشوفو كل مين بيفتح الصفحة، لحد ما حدا يحفظ غيرو.', 'It becomes the look everyone sees when they open the page, until someone saves another.')}</span>
         </div>
         {shared && <div className="small muted" data-tour="shop3d-saved">{L('آخر شكل محفوظ للكل: ', 'Last look saved for everyone: ')}{shared.by ? <b>{shared.by}</b> : null}{shared.by ? '، ' : ''}<span className="num">{hhmm(shared.at)}</span></div>}
-        {offer > 0 && shared && createPortal(<div className="upd-float" role="status" data-tour="shop3d-newlook">
+      </div>}
+      {offer > 0 && shared && createPortal(<div className="upd-float" role="status" data-tour="shop3d-newlook">
           <span>{L('شكل المحل تحدّث', 'The shop look was updated')}{shared.by ? L('، حفظتو ', ', saved by ') : ''}{shared.by ? <b>{shared.by}</b> : null}{' '}<span className="num">{hhmm(shared.at)}</span></span>
           <button className="btn sm pri" onClick={() => applyShared(shared)}>{L('شوفي الشكل الجديد', 'Show the new look')}</button>
           <button className="btn ghost sm" onClick={() => { setOffer(0); try { localStorage.setItem('shop3dSharedAt', String(shared.at)); } catch { /* private mode */ } }} aria-label={L('إغلاق', 'Close')}>✕</button></div>, document.body)}
-      </div>
-      <div className={'s3-stage sgl-stage' + (tour.playing ? ' touring' : '')} ref={host}>
-        <canvas ref={canvas} className={'sgl-canvas' + (ready ? ' on' : '')} />
-        {!ready && <div className="sgl-load"><i />{L('عم يتحمّل المجسّم…', 'Loading the model…')}</div>}
-        <div className="sgl-labels" style={{ display: names && !tour.playing ? '' : 'none' }} aria-hidden="true">
-          {FURNITURE.map((it) => <span key={it.id} ref={(el) => { if (el) labels.current.set(it.id, el); else labels.current.delete(it.id); }}>{L(it.ar, it.en)}{counts?.[it.id] ? <b className="num">{counts[it.id]}</b> : null}</span>)}
-        </div>
-        {picked && !tour.playing && <button className="sgl-back" onClick={() => s()?.back()}><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{L('رجوع', 'Back')}</button>}
-        <div className="s3-zoom" data-tour="shop3d-zoom"><button onClick={() => s()?.zoomBy(1.35)} aria-label={L('كبّر', 'Zoom in')}>+</button><button onClick={() => s()?.setView('3d')} aria-label={L('المحل كلو', 'Whole shop')} title={L('المحل كلو', 'Whole shop')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button><button onClick={() => s()?.zoomBy(1 / 1.35)} aria-label={L('صغّر', 'Zoom out')}>−</button></div>
-        <div className="sgl-playbox" data-tour="shop3d-play">
-          {tour.playing ? <>
-            <span className="sgl-cap">{stage >= 0 ? L(STAGES[stage][0], STAGES[stage][1]) : ''}</span>
-            <button className="sgl-ctl" onClick={() => (tour.paused ? s()?.play() : s()?.pause())} aria-label={tour.paused ? L('كمّلي', 'Resume') : L('وقّفي شوي', 'Pause')}><Ico d={tour.paused ? PLAY : PAUSE} /></button>
-            <button className="sgl-ctl" onClick={() => s()?.stop(true)} aria-label={L('إنهاء الجولة', 'Stop the tour')}><Ico d={STOP} /></button>
-          </> : <button className="sgl-play" disabled={!ready} onClick={() => s()?.play()}><span><Ico d={PLAY} /></span>{L('جولة بالمحل', 'Tour the shop')}</button>}
-        </div>
-        <div className="sgl-prog" aria-hidden="true"><i ref={prog} /></div>
-      </div>
-      <div className="s3-info small">
-        {med ? <span data-tour="shop3d-item"><b>{med.name}</b>{med.strength ? <> <span className="muted">{med.strength}</span></> : null} · {L('مكانو: ', 'Place: ')}<b>{place ? L(place[1], place[2]) : picked!.id}</b>{picked!.tier ? <>{L('، الرف ', ', shelf ')}<span className="num">{picked!.tier}</span>{L(' من تحت', ' from the floor')}</> : null}{med.price != null && money ? <> · <span className="num">{money(med.price)}</span></> : null}{med.stock != null ? <> · {L('المخزون ', 'Stock ')}<span className="num">{med.stock}</span></> : null}{onOpenItem ? <> <button className="btn sm" onClick={() => onOpenItem(med.id)}>{L('افتحي بطاقة الدوا', 'Open the item')}</button></> : null}</span>
-          : noPlace && focus && !picked ? <span className="muted">{L('هالدوا ما إلو مكان عالرفوف هلق (ما ضل مكان، أو لسا ما انحط).', 'This medicine has no place on the shelves right now.')}</span>
-          : picked?.kind === 'med' && item ? <><b>{L('دوا على ', 'A medicine on ')}{L(item.ar, item.en)}</b> · <span className="muted">{L('الأدوية هون شكل توضيحي. اكبسي "رجوع" لترجعي.', 'The medicines here are illustrative. Tap Back to return.')}</span></>
-          : item ? <><b>{L(item.ar, item.en)}</b> · <span className="num">{item.w}×{item.d}×{item.h}</span> {L('سم (عرض × عمق × ارتفاع)', 'cm (w × d × h)')}</>
-          : <span className="muted">{L('القياسات من مخطط المحل: الصالة ', 'Measurements from the shop plan: hall ')}<span className="num">530×480</span>{L(' سم. الرفوف والطاولة والسقيفة اقتراح، وبيتغيّروا.', ' cm. Shelves, counter and mezzanine are a suggestion and can change.')}</span>}
-      </div>
+      <span className="small muted">{L('اسحبي لتلفّي المحل، كبّري بعجلة الماوس أو بإصبعين، واكبسي على أي دوا أو قطعة لتقرّبي عليها.', 'Drag to turn, zoom with the wheel or two fingers, tap any medicine or piece to zoom to it.')}</span>
     </div>
   );
 }

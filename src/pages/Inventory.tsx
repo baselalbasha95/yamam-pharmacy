@@ -22,6 +22,9 @@ import { PART_NAMES, partPrice, partWord, plainQty, qtyText, ratioFor, splits, t
 import { daysUntil, downloadText, fullName, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
 import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
 import { OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
+import { DailyCount } from '../components/DailyCount';
+import { DollarModal } from './Dollar';
+import { getRate, liraOf } from '../dollar';
 import { readTable, findColumns, normDate, fileKind, readDocxText, ANY_FILE_ACCEPT } from '../tables';
 
 type Filter = 'all' | 'low' | 'expiring' | 'expired' | 'new' | 'nobarcode' | 'nogeneric';
@@ -35,8 +38,9 @@ export default function Inventory() {
   const [imp, setImp] = useState(false);
   const { can } = useAuth();
   const canEdit = can('items.edit');
-  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref' | 'fridge'>(param === 'ref' || param === 'fridge' ? param : 'items');
-  const [prices, setPrices] = useState(false); const [change, setChange] = useState(false); const [labels, setLabels] = useState<string[] | null>(null);
+  useEffect(() => { if (param === 'dollar') setDollar(true); }, [param]);
+  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref' | 'fridge'>(param === 'ref' || param === 'fridge' || param === 'count' ? param : 'items');
+  const [prices, setPrices] = useState(false); const [change, setChange] = useState(false); const [dollar, setDollar] = useState(param === 'dollar'); const [labels, setLabels] = useState<string[] | null>(null);
 
   const rows = useLiveQuery(async () => {
     const [items, batches, split] = await Promise.all([db.items.orderBy('name').toArray(), db.batches.toArray(), stockSplit()]);
@@ -61,11 +65,11 @@ export default function Inventory() {
   return (
     <>
       <div className="head"><h1>{L('الأدوية والمخزون', 'Medicines & stock')}<Help id="items" /></h1>
-        <div className="row" data-tour="items-tools">{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}{canEdit && <button className="btn" data-tour="items-pricechange" onClick={() => setChange(true)}>{L('غيّري أسعار مجموعة', 'Change group prices')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button></div>
+        <div className="row" data-tour="items-tools">{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}{canEdit && <button className="btn" data-tour="items-pricechange" onClick={() => setChange(true)}>{L('غيّري أسعار مجموعة', 'Change group prices')}</button>}{canEdit && <button className="btn" data-tour="items-dollar" onClick={() => setDollar(true)}>{L('الأسعار والدولار', 'Prices and the dollar')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button></div>
       </div>
       {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
       {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
-      {view === 'offers' ? <OffersTab /> : view === 'count' ? <CountTab /> : view === 'ref' ? <DrugRefTab /> : view === 'fridge' ? <FridgeTab /> : <>
+      {view === 'offers' ? <OffersTab /> : view === 'count' ? <>{canEdit && <DailyCount />}<CountTab /></> : view === 'ref' ? <DrugRefTab /> : view === 'fridge' ? <FridgeTab /> : <>
       <div className="tabs">
         {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')], ['nogeneric', L('بلا مادة فعالة', 'No ingredient')]] as [Filter, string][]).map(([k, t]) => <button key={k} className={'tab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{t}</button>)}
       </div>
@@ -86,6 +90,7 @@ export default function Inventory() {
       </div>}
       </>}
       {prices && <PriceImportModal onClose={() => setPrices(false)} />}
+      {dollar && <DollarModal onClose={() => setDollar(false)} />}
       {change && <PriceChangeModal onClose={() => setChange(false)} />}
       {labels && <LabelsModal preset={labels} onClose={() => setLabels(null)} />}
       {edit && <ItemModal item={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
@@ -113,6 +118,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   const batches = useLiveQuery(() => (item ? db.batches.where('itemId').equals(item.id).toArray() : Promise.resolve([] as Batch[])), [item?.id]) || [];
   const refs = useLiveQuery(() => (item ? Promise.resolve([] as DrugRef[]) : db.drugref.toArray()), [item?.id]) || [];
   const set = (p: Partial<Item>) => setIt({ ...it, ...p });
+  const usd = useLiveQuery(getRate, []);
 
   async function save() {
     if (!it.name.trim()) return;
@@ -164,9 +170,13 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
           {(it.image || it.icon) && <button type="button" className="btn sm ghost" onClick={() => set({ image: undefined, icon: undefined })}>{L('شيل الصورة', 'Remove picture')}</button>}
         </div><span className="small muted">{L('إذا ما في صورة أو ما تحمّلت، بتطلع أيقونة مرسومة بالذكاء الاصطناعي وعليها علامة AI.', 'With no photo (or one that fails to load) an AI-drawn icon is shown, marked AI.')}</span></Field>
         <Field label={L('الباركود', 'Barcode')}><input className="in" dir="ltr" value={it.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} /><ItemBarcode code={it.barcode} small /></Field>
-        <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={it.price} onValue={(n) => set({ price: n })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
+        <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={it.price} onValue={(n) => set({ price: n, ...(it.usd && usd ? { usd: n / usd.rate } : {}) })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
         <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><AmountInput int placeholder="0" value={it.minStock} onValue={(n) => set({ minStock: n })} /></Field>
         <Field label={L('مكانه بالرفوف', 'Shelf')}><select className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })}><option value="">{L('تلقائي (حسب التصنيف)', 'Automatic (by category)')}</option>{SHELF_PLACES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}{it.shelf && !SHELF_PLACES.some((p) => p[0] === it.shelf) ? <option value={it.shelf}>{it.shelf}</option> : null}</select></Field>
+        {usd && <div className="wide row" data-tour="item-usd" style={{ gap: 10, alignItems: 'center' }}>
+          <label className="check"><input type="checkbox" checked={!!it.usd} disabled={!(it.price > 0)} onChange={(e) => set({ usd: e.target.checked ? it.price / usd.rate : undefined })} />{L('السعر مربوط بالدولار', 'Price follows the dollar')}</label>
+          {!!it.usd && <span className="row small" style={{ gap: 6 }}><AmountInput style={{ width: 90 }} value={Math.round(it.usd * 100) / 100} onValue={(n) => n > 0 && set({ usd: n, price: liraOf(n, usd.rate, s.currency.decimals) })} aria-label={L('السعر بالدولار', 'Price in dollars')} /> $ <span className="muted">{L('على سعر', 'at')} <span className="num">{usd.rate.toLocaleString('en-US')}</span></span></span>}
+          <Help id="items.dollar" /></div>}
         <div className="wide card col" data-tour="item-parts" style={{ gap: 10, padding: 12 }}>
           <label className="check"><input type="checkbox" checked={splits(it) > 0} onChange={(e) => set(e.target.checked ? { parts: 2, partName: it.partName || 'strip' } : { parts: undefined, partRatio: undefined })} />{L('بينباع بالظرف كمان (مش بس علبة كاملة)', 'Also sold by the strip (not only full boxes)')}<Help id="items.parts" /></label>
           {splits(it) > 0 && <div className="form">

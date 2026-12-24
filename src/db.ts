@@ -21,7 +21,7 @@ interface Synced { updatedAt?: number; _dirty?: number; /** this device only: wh
 export interface Item extends Synced {
   id: string; name: string; nameEn?: string; generic?: string; company?: string; form?: string; strength?: string;
   barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; notDrug?: boolean /* cosmetics, shampoo…: no active ingredient to check */; controlled?: boolean /* narcotic / controlled: sold only with a recorded prescription (doctor, patient, photo) */; shelf?: string; createdAt: number; docId?: string /* the file it was imported from */; priceDocId?: string /* the price list its official price came from */;
-  parts?: number /* strips in a box: it is also sold by the strip (parts.ts) */; partName?: PartName; partRatio?: number;
+  parts?: number /* strips in a box: it is also sold by the strip (parts.ts) */; partName?: PartName; partRatio?: number; usd?: number /* its price in dollars: the lira price follows the rate (dollar.ts) */;
   image?: string;   // photo: small data URL (camera/file) or a web address from an imported list
   icon?: string;    // AI-made SVG icon (data URL), shown with an "AI" mark when there is no photo or it fails to load
 }
@@ -32,15 +32,15 @@ export interface Sale extends Synced { id: string; no: string; at: number; lines
 /** One line of the patient's medicine sheet: what is taken when (v0.37). The amounts are typed by the pharmacist. */
 export interface MedPlan { itemId?: string; name: string; morning?: string; noon?: string; evening?: string; night?: string; food?: 'before' | 'after' | 'with'; note?: string; }
 export interface Refill { itemId?: string; name: string; everyDays: number; last?: string /* YYYY-MM-DD last bought */; remindedAt?: string; }
-export interface Customer extends Synced { id: string; name: string; phone?: string; notes?: string; allergies?: string; chronic?: string; balance: number /* cache: + = owes us */; points?: number /* cache: loyalty points */; discountPct?: number; refills?: Refill[]; meds?: MedPlan[] /* the medicine sheet */; createdAt: number; }
+export interface Customer extends Synced { id: string; name: string; phone?: string; notes?: string; allergies?: string; chronic?: string; balance: number /* cache: + = owes us */; points?: number /* cache: loyalty points */; discountPct?: number; debtLimit?: number /* asked before a sale on account goes over it */; care?: 'pregnant' | 'breastfeeding'; careUntil?: string /* YYYY-MM-DD: the note is to be reviewed after it */; refills?: Refill[]; meds?: MedPlan[] /* the medicine sheet */; createdAt: number; }
 export interface Supplier extends Synced { id: string; name: string; phone?: string; rep?: string; notes?: string; abroad?: boolean /* brings medicines from outside Syria */; country?: string; leadDays?: number; payment?: string; balance: number /* cache: + = we owe */; createdAt: number; }
 export interface Ledger extends Synced { id: string; at: number; partyId: string; party: 'customer' | 'supplier' | 'points' | 'insurer'; delta: number; ref: string; userId?: string; }
 export interface Payment extends Synced { id: string; at: number; customerId?: string; supplierId?: string; insurerId?: string; amount: number; method: PayMethod; note?: string; userId?: string; device?: string; }
 export interface Expense extends Synced { id: string; at: number; amount: number; reason: string; userId?: string; device: string; }
 export interface Offer extends Synced { id: string; name: string; type: 'bxgy' | 'pct'; itemIds: string[]; category?: string; buy?: number; free?: number; pct?: number; active: boolean; from?: string; to?: string; createdAt: number; }
 export interface Insurer extends Synced { id: string; name: string; phone?: string; coverPct: number; balance: number /* cache: + = they owe us */; notes?: string; createdAt: number; }
-export interface CountLine { itemId: string; name: string; expected: number; counted: number }
-export interface StockCount extends Synced { id: string; at: number; userId?: string; status: 'open' | 'applied'; lines: CountLine[]; appliedAt?: number; }
+export interface CountLine { itemId: string; name: string; expected: number; counted: number; ok?: boolean; fixed?: boolean; at?: number /* these three: daily count only */ }
+export interface StockCount extends Synced { id: string; at: number; userId?: string; status: 'open' | 'applied' | 'daily' /* today's five-minute list, id daily-YYYY-MM-DD */; lines: CountLine[]; appliedAt?: number; }
 export interface Feedback extends Synced { id: string; at: number; userId?: string; device?: string; route: string; kind: 'problem' | 'idea' | 'question' | 'note'; text: string; image?: string; status: 'new' | 'sent' | 'deleted' /* deleted in the app, its issue still to be closed */;
   issue?: number; remote?: 'sent' | 'failed'; remoteState?: 'open' | 'working' | 'review' | 'done' | 'ask' /* the developer asked something: answer under the note */; reply?: string; seenDone?: boolean;
   /** the thread under the note: the developer's replies (from the server) and my own answers */ replies?: { at: number; text: string }[]; myReplies?: { at: number; text: string }[]; }
@@ -458,22 +458,35 @@ export function offerDiscounts(lines: { itemId: string; qty: number; price: numb
 
 /** Apply an official price list: rows already matched to items. */
 export async function applyPriceList(rows: { itemId: string; official: number; setPrice: boolean }[], docId?: string) {
-  await db.transaction('rw', db.items, async () => {
-    for (const r of rows) await db.items.update(r.itemId, { ...(r.setPrice ? { officialPrice: r.official, price: r.official } : { officialPrice: r.official }), ...(docId ? { priceDocId: docId } : {}) });
+  await db.transaction('rw', [db.items, db.shared], async () => {
+    for (const r of rows) await db.items.update(r.itemId, { ...(r.setPrice ? { officialPrice: r.official, ...(await repriced((await db.items.get(r.itemId))!, r.official)) } : { officialPrice: r.official }), ...(docId ? { priceDocId: docId } : {}) });
   });
   await audit('price-import', `${rows.length} items, ${rows.filter((r) => r.setPrice).length} prices changed`);
 }
 
-export interface PriceUndo { id: string; at: number; label: string; userId?: string; rows: { itemId: string; old: number; now: number }[] }
+export interface PriceUndo { id: string; at: number; label: string; userId?: string; rows: { itemId: string; old: number; now: number; usd?: number /* the dollar price before */ }[] }
+/** Shared row 'usd': liras for one dollar, in the lira the app's prices are in. */
+export interface UsdRate { rate: number; at: number; source: string /* 'manual' or the name of the site */; date?: string; auto: boolean; old: boolean; userId?: string }
+/** A new price given by a person: a medicine linked to the dollar takes its new dollar price from it. Inside a transaction on items and shared. */
+async function repriced(it: Item, price: number): Promise<Partial<Pick<Item, 'price' | 'usd'>>> {
+  const r = it.usd ? (await db.shared.get('usd'))?.value as UsdRate | null | undefined : undefined;
+  return r?.rate ? { price, usd: price / r.rate } : { price };
+}
+export async function setItemPrice(id: string, price: number, why: string) {
+  await db.transaction('rw', [db.items, db.shared, db.audit], async () => {
+    const it = await db.items.get(id); if (!it) return;
+    await db.items.update(id, await repriced(it, price)); await audit('price', why);
+  });
+}
 /** Change the price of a chosen group at once. Items whose price changed since the preview was made are left alone.
  *  The old prices are kept (shared 'priceUndo', the last change only) so the whole change can be taken back. */
-export async function bulkPrices(rows: { itemId: string; old: number; now: number }[], label: string): Promise<number> {
+export async function bulkPrices(rows: { itemId: string; old: number; now: number }[], label: string, /** the dollar moved: the dollar price stays */ dollar = false): Promise<number> {
   const done: PriceUndo['rows'] = [];
   await db.transaction('rw', [db.items, db.shared], async () => {
     for (const r of rows) {
       const it = await db.items.get(r.itemId);
       if (!it || it.price !== r.old || r.old === r.now || !(r.now > 0)) continue;
-      await db.items.update(r.itemId, { price: r.now }); done.push(r);
+      await db.items.update(r.itemId, dollar ? { price: r.now } : await repriced(it, r.now)); done.push(it.usd ? { ...r, usd: it.usd } : r);
     }
     if (done.length) await db.shared.put({ key: 'priceUndo', value: { id: uid(), at: Date.now(), label, userId: currentUserId, rows: done } satisfies PriceUndo });
   });
@@ -486,7 +499,7 @@ export async function undoBulkPrices(): Promise<{ back: number; kept: number }> 
   await db.transaction('rw', [db.items, db.shared], async () => {
     const u = (await db.shared.get('priceUndo'))?.value as PriceUndo | undefined; if (!u) return;
     label = u.label;
-    for (const r of u.rows) { const it = await db.items.get(r.itemId); if (it && it.price === r.now) { await db.items.update(r.itemId, { price: r.old }); back++; } else if (it) kept++; }
+    for (const r of u.rows) { const it = await db.items.get(r.itemId); if (it && it.price === r.now) { await db.items.update(r.itemId, { price: r.old, ...(it.usd && r.usd ? { usd: r.usd } : {}) }); back++; } else if (it) kept++; }
     await db.shared.put({ key: 'priceUndo', value: null }); // emptied, not deleted: a deletion waiting to sync could remove the next change's undo
   });
   if (back || kept) await audit('price-undo', `${label}: ${back}`);

@@ -7,6 +7,7 @@ import { Empty, Icon, Money, payLabel, Qty, Skeleton } from '../components/ui';
 import { Count, Timeline } from '../components/Timeline';
 import { useAuth } from '../auth';
 import { lineQty, plainQty } from '../parts';
+import { ExpiredLoss } from './ExpiredLoss';
 import AuditLog from './AuditLog';
 import MonthlyReport from './MonthlyReport';
 import { addDays, daysUntil, downloadText, fmtDate, fullName, startOfDay, toCSV, today } from '../util';
@@ -108,6 +109,7 @@ export default function Reports() {
         <div className="scroll"><table className="tbl stack exp-rows" data-tour="rep-expiry"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('القيمة', 'Value')}</th></tr></thead>
           <tbody>{r.expiring.map((b) => <tr key={b.id}><td data-l={L('الصنف', 'Item')}>{b.name}</td><td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : 'a')}><span className="num">{b.expiry}</span></span></td><td data-l={L('الكمية', 'Qty')}><Qty v={b.qty} i={r.itemById.get(b.itemId)} /></td><td data-l={L('القيمة', 'Value')}>{can('profit') ? <Money v={b.qty * b.cost} /> : '—'}</td></tr>)}</tbody></table></div>
         {!r.expiring.length && <Empty>{L('ما في شي قرب ينتهي', 'Nothing expiring')}</Empty>}</div>
+      {can('profit') && <ExpiredLoss />}
       {can('ai.data') && <MonthlyReport />}
       <div className="row">
         <button className="btn" onClick={() => downloadText(`sales-${from}-${to}.csv`, toCSV([['no', 'date', 'items', 'total', 'paid', 'method', 'returned'], ...r.live.map((x) => [x.no, fmtDate(x.at), x.lines.map((l) => `${r.nameOf(l.itemId, l.name)} x${lineQty(l, L)}`).join(' | '), x.total, x.paid, x.method, x.returned ? 1 : 0])]), 'text/csv')}><Icon n="download" />{L('تصدير المبيعات', 'Export sales')}</button>

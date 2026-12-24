@@ -1,5 +1,7 @@
-// Selling by the strip: the arithmetic (no browser):  node scripts/parts-test.mjs   (Node 24)
+// Selling by the strip, opening hours with duty nights, reading a dollar rate (no browser):  node scripts/parts-test.mjs   (Node 24)
 import { boxesAnd, differ, lineQty, partLine, partPrice, plainQty, qtyText, ratioFor, shownQty, snap, wholeUp } from '../src/parts.ts';
+import { comingNights, openNow } from '../src/duty.ts';
+import { findRates } from '../worker/rate.ts';
 let bad = 0, n = 0;
 const eq = (name, a, b) => { n++; const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) { bad++; console.log('✗', name, x, '≠', y); } };
 const L = (ar, en) => en, I = (price, parts, o = {}) => ({ id: 'a', price, parts, ...o }), money = (l) => Math.round(l.qty * l.price * 100) / 100;
@@ -25,4 +27,18 @@ eq('arabic', qtyText(7 / 3, { ...it, partName: 'ampoule' }, (a) => a), '2 و 1 �
 eq('split changed later', qtyText(7 / 3, I(1, 2), L), '2.33'); eq('split removed later', qtyText(7 / 3, I(1), L), '2.33'); eq('0.999999 is one box', boxesAnd(0.999999, 3), { neg: false, boxes: 1 });
 eq('line', [lineQty({ qty: 2 }, L), lineQty({ qty: 7 / 3, part: { k: 7, n: 3 } }, L)], ['2', '7 strip']);
 eq('order need', [wholeUp(3.00000001), wholeUp(3.34), wholeUp(-1)], [3, 4, -1]); eq('differ', [differ(1, 0.9999999), differ(1, 1 - 1 / 100)], [false, true]); eq('plain', plainQty(7 / 3), 2.33);
+
+// --- duty nights (24 December 2026 is a Thursday)
+const at = (d, t) => new Date(`${d}T${t}:00`), H = { opens: '09:00', closes: '23:00', closedDay: 5, duty: [{ d: '2026-12-24', until: '02:00' }] }, o = (h, d, t) => { const x = openNow(h, at(d, t)); return `${x.open}:${x.until}:${x.duty}`; };
+eq('normal hours, closes late tonight', o(H, '2026-12-24', '12:00'), 'true:02:00:false'); eq('after closing, on duty', o(H, '2026-12-24', '23:30'), 'true:02:00:true'); eq('after midnight', o(H, '2026-12-25', '01:59'), 'true:02:00:true');
+eq('over', o(H, '2026-12-25', '02:00'), 'false:23:00:false'); eq('day off', o(H, '2026-12-25', '12:00'), 'false:23:00:false'); eq('the night before is not', o(H, '2026-12-23', '23:30'), 'false:23:00:false');
+eq('closes after midnight anyway', [o({ ...H, closes: '01:00' }, '2026-12-25', '00:30'), o({ ...H, closes: '01:00', duty: [] }, '2026-12-25', '00:30'), o({ ...H, closes: '01:00', duty: [] }, '2026-12-25', '01:30')], ['true:02:00:false', 'true:01:00:false', 'false:01:00:false']);
+eq('24 hours', o({ ...H, opens: '09:00', closes: '09:00' }, '2026-12-24', '03:00'), 'true::false'); eq('until before midnight', o({ ...H, duty: [{ d: '2026-12-24', until: '23:45' }] }, '2026-12-24', '23:40'), 'true:23:45:true');
+const two = { ...H, duty: [{ d: '2026-12-30', until: '01:00' }, { d: '2026-12-24', until: '02:00' }, { d: '2026-12-01', until: '02:00' }] };
+eq('coming nights', comingNights(two, at('2026-12-25', '01:00')).map((x) => x.d + x.tonight), ['2026-12-24true', '2026-12-30false']); eq('gone in the morning', comingNights(two, at('2026-12-25', '10:00')).map((x) => x.d), ['2026-12-30']);
+// --- the dollar: answers in the shapes such sites use
+const R = (j) => findRates(j).map((x) => `${x.kind}:${x.rate}`);
+eq('list', R({ data: [{ type: 'market', buy: '143.5', sell: '144.2' }, { type: 'official', buy: 134, sell: 135 }] }), ['market:144.2', 'official:135']);
+eq('nested', R({ pair: 'USD_SYP', rates: { parallel: { bid: 143, ask: 144 }, central_bank: { bid: 134, ask: 135 } }, updated_at: '2026-12-24T10:00:00Z' }), ['market:144', 'official:135']); eq('flat', R({ pair: 'USD_SYP', buy: 143, sell: 144 }), ['market:144']);
+eq('its date', findRates({ updated_at: '2026-12-24', market: { sell: 144 } })[0].date, '2026-12-24'); eq('other currency', R({ rates: [{ currency: 'EUR', buy: 1, sell: 2 }] }), []); eq('nonsense', [R(null), R('x'), R({ sell: 'n/a' })], [[], [], []]);
 console.log(`${n - bad}/${n} ok`); process.exit(bad ? 1 : 0);

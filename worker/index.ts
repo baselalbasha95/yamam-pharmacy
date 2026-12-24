@@ -25,10 +25,11 @@
 //                            must be the site's key → files/<12 hex of sha256(key)>/<id>.bin on feedback-assets. GET ?id= streams it back.
 //                            Streamed through (FixedLengthStream / raw body), so the 10 ms CPU of the free plan is not spent on it.
 // Secrets (Cloudflare → Settings → Variables): GITHUB_TOKEN (fine-grained, this repo: Issues + Contents read/write), FEEDBACK_KEY (base64, 32 bytes).
+import { rates } from './rate';
 import { SyncDB } from './syncdb';
 export { SyncDB };
 
-interface Env { GH_API?: string /* tests only: a fake GitHub */; SYNC: DurableObjectNamespace<SyncDB>; ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string; GEMINI_KEY?: string /* optional: AI answers on the customer page */; GEMINI_MODEL?: string; GEMINI_API?: string /* tests only */ }
+interface Env { GH_API?: string /* tests only: a fake GitHub */; SYNC: DurableObjectNamespace<SyncDB>; ASSETS: { fetch: (r: Request) => Promise<Response> }; GITHUB_TOKEN?: string; FEEDBACK_KEY?: string; REPO?: string; GEMINI_KEY?: string /* optional: AI answers on the customer page */; GEMINI_MODEL?: string; GEMINI_API?: string /* tests only */; RATE_API?: string /* tests only */ }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const b64 = (buf: ArrayBuffer | Uint8Array) => { const a = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); };
@@ -516,6 +517,7 @@ export default {
       if (url.pathname === '/api/files' && req.method === 'PUT') return await putFile(req, url, env);
       if (url.pathname === '/api/files' && req.method === 'GET') return await getFile(req, url, env);
       if (url.pathname === '/api/store/ask' && req.method === 'POST') return await storeAsk(req, env);
+      if (url.pathname === '/api/rate' && req.method === 'GET') return await rates(env);
       if (url.pathname === '/api/maplink' && req.method === 'GET') return await mapLink(url);
       if (url.pathname === '/api/orders/ver' && req.method === 'GET') return new Response(JSON.stringify({ v: await env.SYNC.get(env.SYNC.idFromName('site')).ordersVer() }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       if (url.pathname === '/api/orders/state' && req.method === 'POST') return await setOrderState(req, env);

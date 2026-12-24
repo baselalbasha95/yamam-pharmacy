@@ -16,6 +16,16 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-24d', steps: [
+    { route: 'items', sel: '[data-tour="items-tools"]', topic: 'items.parts' },
+    { route: 'suppliers', sel: '[data-tour="suppliers-receive"]', topic: 'suppliers.cheap' },
+    { route: 'customers', sel: '[data-tour="nav-customers"]', topic: 'customers.limit' },
+    { route: 'customers', sel: '[data-tour="nav-customers"]', topic: 'customers.care' },
+    { route: 'items', sel: '[data-tour="items-dollar"]', topic: 'items.dollar' },
+    { route: 'reports', sel: '[data-tour="rep-loss"]', topic: 'reports.loss' },
+    { route: 'items', sel: '[data-tour="items-tabs"]', topic: 'items.daily' },
+    { route: 'settings', sel: '[data-tour="settings-duty"]', topic: 'settings.duty' },
+  ] },
   { id: '2026-12-24c', steps: [
     { route: 'pos', sel: '[data-tour="pos-search"]', t: ['المنتهي ما بينباع بالغلط', 'Expired boxes are not sold by mistake'], b: ['«متوفر» صار الصالح بس، والمنتهي بيبين بالأحمر، والتطبيق بيسألك قبل ما يبيع منو. واسم الدوا بيبين مع عبوتو أو تركيزو بالفاتورة والإيصال.', '"Available" counts only valid boxes; expired ones show in red and the app asks before selling them. The invoice and receipt show the pack or strength with the name.'] },
     { route: 'pos', sel: '[data-tour="pos-cart"]', t: ['الفاتورة أدق', 'A more careful invoice'], b: ['كبستين سريعات بيسجّلوا فاتورة وحدة. الدوا اللي رفضتيه بالطلب ما بينحط. المخدّر دايماً بدو طبيب ومريض وصورة وصفة. وإذا صرفتي وصفة وفي فاتورة مفتوحة، بيسألك شو تعملي.', 'Two quick taps save one invoice. Refused medicines stay off it. A controlled drug always needs a doctor, a patient and a photo. Dispensing while an invoice is open asks what to do.'] },

@@ -8,11 +8,12 @@ import { ensureOrderKey } from './orders';
 import { fingerprint, toB64 } from './orderCrypto';
 import type { AppSettings } from './settings';
 import type { StoreCard } from './pages/Store';
-import { fullName, today } from './util';
+import { addDays, fullName, today } from './util';
 
 /** Everything the customer page shows. */
 export async function buildStoreCard(d: AppSettings, orderKey?: string): Promise<StoreCard> {
   const c: StoreCard = { ...d.store, orderKey: orderKey || undefined, theme: d.theme, name: d.pharmacyName, address: d.address, phone: d.phone, lang: d.lang === 'ar' ? 'ar' : 'en', cur: { symbol: d.currency.symbol, decimals: d.currency.decimals, after: d.currency.symbolAfter }, updated: today() };
+  c.duty = d.store.duty?.filter((n) => n.d >= addDays(today(), -1)); if (!c.duty?.length) delete c.duty; // yesterday's can still be running after midnight
   if (d.store.deliveryOn) c.delivery = { fee: d.store.deliveryFee || 0 };
   if (d.store.showProducts === false) return c;
   const [items, sm, offers] = await Promise.all([db.items.toArray(), usableMap(), db.offers.toArray()]);

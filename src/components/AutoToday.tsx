@@ -1,13 +1,14 @@
 // "جاهز لحالو": what the app prepared by itself today (src/auto.ts), each with one button to act.
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { db, uid, audit } from '../db';
+import { db, uid, audit, setItemPrice } from '../db';
 import { useSettings } from '../settings';
 import { useAuth } from '../auth';
 import { useNav } from '../App';
 import { Money, useOnce } from './ui';
 import { Help } from './Help';
 import { anomalies, costRises, expiringSlow, orderText, reorderBySupplier } from '../auto';
+import { dollarChanges, getRate } from '../dollar';
 import { fullName, today } from '../util';
 
 const wa = (p?: string) => (p || '').replace(/[^\d]/g, '').replace(/^0/, '963');
@@ -22,10 +23,11 @@ export function AutoToday() {
     slow: can('items.edit') ? await expiringSlow() : [],
     rises: can('items.edit') ? await costRises() : [],
     odd: can('settings') ? await anomalies() : [],
-  }), [user?.role]);
+    usd: can('items.edit') ? await getRate().then(async (r) => (r ? { rate: r.rate, list: dollarChanges(await db.items.filter((i) => !!i.usd).toArray(), r.rate, s.currency.decimals) } : null)) : null,
+  }), [user?.role, s.currency.decimals]);
   if (!d) return null;
   const items = d.orders.reduce((a, o) => a + o.lines.length, 0);
-  if (!items && !d.slow.length && !d.rises.length && !d.odd.length) return null;
+  if (!items && !d.slow.length && !d.rises.length && !d.odd.length && !d.usd?.list.length) return null;
   async function offer() {
     if (!confirm(L(`عرض خصم 20% على ${d!.slow.length} صنف لحد ما ينتهوا؟`, `A 20% offer on ${d!.slow.length} items until they expire?`))) return;
     const to = d!.slow.reduce((m, x) => (x.expiry > m ? x.expiry : m), today());
@@ -34,7 +36,7 @@ export function AutoToday() {
     setDone({ ...done, offer: true });
   }
   async function price(id: string, v: number, old: number, name: string) {
-    await db.transaction('rw', [db.items, db.audit], async () => { await db.items.update(id, { price: v }); await audit('price', `${name}: ${old} → ${v} (cost rise)`); }); // together: costRises() reads the log to know it is done
+    await setItemPrice(id, v, `${name}: ${old} → ${v} (cost rise)`); // price and log together: costRises() reads the log to know it is done
   }
   return (
     <div className="card col" data-tour="auto-today" style={{ gap: 10 }}>
@@ -66,6 +68,11 @@ export function AutoToday() {
             <span>{fullName(x.item)}{can('profit') && <>: {L('كلفة', 'cost')} <Money v={x.oldCost} /> ← <Money v={x.newCost} /></>}</span>
             <button className="btn sm" disabled={busy} onClick={() => once(() => price(x.item.id, x.suggested, x.item.price, fullName(x.item)))}><Money v={x.item.price} /> ← <Money v={x.suggested} /> {L('طبّقي', 'Apply')}</button>
           </div>))}
+      </div>}
+      {!!d.usd?.list.length && <div className="col" style={{ gap: 6 }} data-tour="auto-dollar">
+        <b>{L('الدولار تغيّر', 'The dollar moved')} · <span className="num">{d.usd.rate.toLocaleString('en-US')}</span></b>
+        <span className="small"><span className="num">{d.usd.list.length}</span> {L('دوا مربوط بالدولار لازم يتعدّل سعرو: ', 'dollar-linked prices to update: ')}{d.usd.list.slice(0, 5).map((x) => fullName(x.item)).join(L('، ', ', '))}{d.usd.list.length > 5 && '…'}</span>
+        <button className="btn sm pri" style={{ alignSelf: 'flex-start' }} onClick={() => go('items', 'dollar')}>{L('شوفي الأسعار الجديدة', 'See the new prices')}</button>
       </div>}
       {d.odd.length > 0 && <div className="col" style={{ gap: 6 }} data-tour="auto-odd">
         <b>{L('شغلات غريبة آخر أسبوع', 'Unusual this week')}</b>

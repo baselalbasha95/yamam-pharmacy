@@ -242,7 +242,7 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
 export function CountTab() {
   const { L } = useSettings();
   const open = useLiveQuery(() => db.counts.where('status').equals('open').first().then((x) => x ?? null), []);
-  const past = useLiveQuery(() => db.counts.where('status').equals('applied').reverse().sortBy('at'), []) || [];
+  const past = useLiveQuery(() => db.counts.where('status').equals('applied').filter((c) => !c.id.startsWith('daily-')).reverse().sortBy('at'), []) || [];
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [onlyDiff, setOnlyDiff] = useState(false); const [busy, once] = useOnce();
   const qtyRef = useRef<HTMLInputElement>(null);

@@ -1,3 +1,4 @@
+import { DutyNights } from '../components/DutyNights';
 import { readAmount, typeAmount } from '../prices';
 import { convertError, convertMoney, previewConvert, type ConvertMark, type ConvertPreview } from '../convert';
 import { DocLink } from '../components/DocLink';
@@ -107,6 +108,7 @@ export default function Settings() {
           <Field label={L('بتسكّر الساعة', 'Closes at')}><input className="in" type="time" value={d.store.closes} onChange={(e) => set({ store: { ...d.store, closes: e.target.value } })} /><span className="small muted">{L('نفس ساعة الفتح = 24 ساعة', 'Same as opening = 24 hours')}</span></Field>
           <Field label={L('يوم العطلة', 'Day off')}><select className="in" value={d.store.closedDay} onChange={(e) => set({ store: { ...d.store, closedDay: Number(e.target.value) } })}><option value={-1}>{L('ما في عطلة', 'None')}</option>{[L('الأحد', 'Sunday'), L('الاثنين', 'Monday'), L('الثلاثاء', 'Tuesday'), L('الأربعاء', 'Wednesday'), L('الخميس', 'Thursday'), L('الجمعة', 'Friday'), L('السبت', 'Saturday')].map((x, i) => <option key={i} value={i}>{x}</option>)}</select></Field>
           <Field label={L('ملاحظة عن الدوام', 'Hours note')}><input className="in" placeholder={L('مثلاً: مناوبة ليلية كل خميس', 'e.g. night duty every Thursday')} value={d.store.hoursNote} onChange={(e) => set({ store: { ...d.store, hoursNote: e.target.value } })} /></Field>
+          <DutyNights list={d.store.duty || []} onChange={(duty) => set({ store: { ...d.store, duty } })} />
           <Field label={L('رقم واتساب (إذا غير التلفون)', 'WhatsApp number (if not the phone)')}><input className="in" dir="ltr" inputMode="tel" value={d.store.whatsapp} onChange={(e) => set({ store: { ...d.store, whatsapp: e.target.value } })} /></Field>
           <Field label={L('رابط الموقع على الخريطة', 'Map link')} wide><input className="in" dir="ltr" placeholder="https://maps.app.goo.gl/…" value={d.store.mapUrl} onChange={(e) => set({ store: { ...d.store, mapUrl: e.target.value } })} /><span className="small muted">{L('من خرائط Google: شارك › انسخ الرابط. الخريطة بصفحة الزبائن بتطلع عند هالنقطة بالزبط. إذا فاضي، منفتّش عالعنوان.', 'From Google Maps: Share › Copy link. The map on the customer page shows exactly this point. If empty, the address is searched.')}</span></Field>
           <Field label={L('توصيل للبيت', 'Home delivery')} wide><div className="row" style={{ gap: 16 }} data-tour="settings-delivery">

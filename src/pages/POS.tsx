@@ -7,7 +7,7 @@ import { ItemPic } from '../components/ItemPic';
 import { takeCart } from '../cartQueue';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSavedOrder, useDragOrder } from '../components/Sortable';
-import { db, uid, commitSale, returnSale, currentShift, offerDiscounts, stockSplit, type Item, type PayMethod, type Prescription, type Sale } from '../db';
+import { db, uid, audit, commitSale, returnSale, currentShift, offerDiscounts, stockSplit, type Item, type PayMethod, type Prescription, type Sale } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
@@ -266,6 +266,15 @@ export default function POS() {
     if (now && !now.done && Date.now() - now.at < 3 * 60_000) { alert(L('عم تتحوّل كل المبالغ هلق على جهاز تاني. استني دقيقة وكمّلي.', 'All amounts are being converted on another device. Wait a minute, then continue.')); return; }
     if (!Number.isFinite(paid) || !Number.isFinite(total)) { alert(L('المبلغ المدفوع مش واضح، اكتبيه من جديد.', 'The paid amount is not clear, type it again.')); return; }
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
+    // over the customer's debt limit: asked, never blocked. The balance is read now: another device may have sold to them.
+    let over = '';
+    if (!ctlRx && paid < due && customerId) {
+      const c = await db.customers.get(customerId), after = Math.max(0, c?.balance || 0) + due - paid;
+      if (c?.debtLimit && after > c.debtLimit + 0.005) {
+        over = `${c.name}: ${money(after)} > ${money(c.debtLimit)}`;
+        if (!confirm(`${c.name}: ${L('هالبيعة بتخلّي الدين فوق الحد.', 'this sale takes the debt over the limit.')}\n${L('الدين بعدها', 'Debt after it')}: ${money(after)}\n${L('الحد', 'Limit')}: ${money(c.debtLimit)}\n${L('بدك تكمّلي؟', 'Continue anyway?')}`)) return;
+      }
+    }
     if (!ctlRx) {
       const st = await stockSplit();
       const old = cart.map((l) => ({ l, usable: Math.max(0, st.get(l.item.id)?.usable || 0), expired: st.get(l.item.id)?.expired || 0 })).filter((x) => x.expired > 0 && x.l.qty > x.usable && differ(x.l.qty, x.usable));
@@ -277,6 +286,7 @@ export default function POS() {
     const note = [...offerHits.map((d) => d.offer.name), custDisc ? `${L('خصم زبون', 'Customer discount')} ${cust?.discountPct}%` : '', pointsUsed ? `${L('نقاط', 'Points')} ${pointsUsed}` : ''].filter(Boolean).join(' · ') || undefined;
     const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: fullName(l.item), qty: l.qty, price: l.price, cost: 0, part: partOf(l) })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, fee: fee > 0 ? fee : undefined, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: ctlRx || rxId, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
     if (ctlRx && rxId && ctlRx !== rxId) await db.prescriptions.update(rxId, { status: 'dispensed' }); // the controlled drug came on another paper: this one is dispensed too
+    if (over) void audit('debt-limit', over);
     setReceipt(sale); resetInvoice();
   }
 
@@ -288,8 +298,8 @@ export default function POS() {
     const c = customers.find((x) => x.id === customerId);
     setCheck('…');
     try {
-      const out = await aiChat(s.ai, `You are a clinical pharmacist assistant. Reply in ${s.lang === 'ar' ? 'Arabic' : 'the language with code ' + s.lang}. Be concise. Flag only real, clinically relevant issues: drug-drug interactions, duplicate therapy, allergy conflicts, contraindications with the listed chronic conditions, and items that need a prescription. If nothing important, say so in one line. End with: "${SAFETY_NOTE_AR}"`,
-        [{ role: 'user', text: JSON.stringify({ cart: cart.map((l) => ({ name: l.item.name, generic: l.item.generic, form: l.item.form, strength: l.item.strength, qty: l.qty, needsPrescription: l.item.rx })), patient: c ? { allergies: c.allergies, chronic: c.chronic } : null, hasPrescription: !!rxId }) }]);
+      const out = await aiChat(s.ai, `You are a clinical pharmacist assistant. Reply in ${s.lang === 'ar' ? 'Arabic' : 'the language with code ' + s.lang}. Be concise. Flag only real, clinically relevant issues: drug-drug interactions, duplicate therapy, allergy conflicts, contraindications with the listed chronic conditions or with pregnancy / breastfeeding when stated, and items that need a prescription. If nothing important, say so in one line. End with: "${SAFETY_NOTE_AR}"`,
+        [{ role: 'user', text: JSON.stringify({ cart: cart.map((l) => ({ name: l.item.name, generic: l.item.generic, form: l.item.form, strength: l.item.strength, qty: l.qty, needsPrescription: l.item.rx })), patient: c ? { allergies: c.allergies, chronic: c.chronic, ...(c.care ? { state: c.care } : {}) } : null, hasPrescription: !!rxId }) }]);
       if (basketRef.current === asked) setCheck(out);
     } catch (e) { if (basketRef.current === asked) setCheck('⚠ ' + (e as Error).message); }
   }
@@ -373,7 +383,7 @@ export default function POS() {
                 </div>
               </div>); })}
             {cart.length > 0 && <>
-              <SafetyBox safety={safety} customer={!!cust} allergies={cust?.allergies} onFill={can('items.edit') ? () => go('items', 'nogeneric') : undefined} />
+              <SafetyBox safety={safety} customer={!!cust} allergies={cust?.allergies} care={cust} onFill={can('items.edit') ? () => go('items', 'nogeneric') : undefined} />
               <button className="btn sm" onClick={aiCheck}><Icon n="spark" />{L('افحص التداخلات والتحذيرات', 'Check interactions & warnings')}</button>
               <div className="spread small muted"><span>{L('الدفع', 'Payment')}</span><Help id="pos.payment" /></div>
               {check && <div className={'alert small ' + (check === '…' ? 'g' : '')} style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{check === '…' ? <span className="spin" /> : check}</div>}
@@ -386,7 +396,7 @@ export default function POS() {
                 {(method === 'shamcash' || method === 'syriatel' || method === 'mtn') && s.walletQR?.[method] && <WalletQR src={s.walletQR[method]!} label={payLabel(method, L)} amount={due} />}
                 {['shamcash', 'syriatel', 'mtn', 'card'].includes(method) && <Field label={L('رقم العملية', 'Transaction no.')} wide><input className="in" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>}
               </div>
-              {customerId && (() => { const c = customers.find((x) => x.id === customerId); return c && (c.allergies || c.balance > 0) ? <div className="alert small">{c.allergies && <div>{L('تحسس', 'Allergies')}: {c.allergies}</div>}{c.balance > 0 && <div>{L('عليه دين سابق', 'Previous debt')}: {money(c.balance)}</div>}</div> : null; })()}
+              {customerId && (() => { const c = customers.find((x) => x.id === customerId); return c && (c.allergies || c.balance > 0) ? <div className="alert small">{c.allergies && <div>{L('تحسس', 'Allergies')}: {c.allergies}</div>}{c.balance > 0 && <div>{L('عليه دين سابق', 'Previous debt')}: {money(c.balance)}{!!c.debtLimit && <> · {L('الحد', 'limit')} {money(c.debtLimit)}</>}</div>}</div> : null; })()}
               {offerHits.map((d) => <div key={d.itemId} className="spread small" style={{ color: 'var(--green)' }}><span>{L('عرض', 'Offer')}: {d.offer.name}</span><span>−<Money v={d.amount} /></span></div>)}
               {custDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('خصم الزبون', 'Customer discount')} <span className="num">{cust?.discountPct}%</span></span><span>−<Money v={custDisc} /></span></div>}
               {canRedeem && <label className="check small"><input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />{L('استعمل نقاط الولاء', 'Use loyalty points')} (<span className="num">{cust!.points}</span> = <Money v={(cust!.points || 0) * lo.pointValue} />)</label>}

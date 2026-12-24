@@ -1,6 +1,7 @@
 // The instant check on the invoice (same ingredient twice, recorded allergy) and the in-stock substitutes (v0.37).
 // All local: see src/ingredients.ts. It warns, the pharmacist decides; it never blocks a sale.
-import type { Item } from '../db';
+import type { Customer, Item } from '../db';
+import { fmtDate, today } from '../util';
 import { useSettings } from '../settings';
 import { checkInvoice, ingredientName, ingredientsOf, needsIngredient, substitutesFor, type Safety, type SafetyHit } from '../ingredients';
 import { Empty, Modal, Money, Qty } from './ui';
@@ -10,7 +11,7 @@ import { Help } from './Help';
 const label = (i: Item) => [i.name, i.strength].filter(Boolean).join(' ');
 
 /** `customer`: is a customer chosen; `allergies`: what is written for them (always shown as written). */
-export function SafetyBox({ safety, customer, allergies, onFill }: { safety: Safety; customer: boolean; allergies?: string; onFill?: () => void }) {
+export function SafetyBox({ safety, customer, allergies, care, onFill }: { safety: Safety; customer: boolean; allergies?: string; care?: Pick<Customer, 'care' | 'careUntil'>; onFill?: () => void }) {
   const { L, s } = useSettings();
   const ing = (h: SafetyHit) => ingredientName(h.ingredient, s.lang === 'ar');
   const text = (h: SafetyHit) => {
@@ -25,6 +26,8 @@ export function SafetyBox({ safety, customer, allergies, onFill }: { safety: Saf
   return (
     <div className="col" style={{ gap: 6 }} data-tour="pos-safety" role={safety.hits.length ? 'alert' : undefined}>
       <div className="spread small muted"><span>{L('فحص فوري (بلا نت)', 'Instant check (offline)')}</span><Help id="pos.safety" /></div>
+      {care?.care && <div className="alert small a" data-safety="care" data-tour="pos-care"><b>{care.care === 'pregnant' ? L('الزبونة حامل', 'The customer is pregnant') : L('الزبونة عم ترضّع', 'The customer is breastfeeding')}</b>
+        <div>{care.careUntil && care.careUntil < today() ? <>{L('هالملاحظة كانت لحد ', 'This note was until ')}<span className="num">{fmtDate(new Date(care.careUntil + 'T00:00:00').getTime())}</span>. {L('اسأليها وعدّلي بطاقتها.', 'Ask her and update her card.')}</> : L('تأكدي من كل دوا بالنشرة قبل ما تعطيه. التطبيق بيذكّر بس، ما بيفحص الأدوية للحمل أو الرضاعة.', 'Check every medicine in its leaflet before giving it. The app only reminds; it does not check medicines for pregnancy or breastfeeding.')}</div></div>}
       {safety.hits.map((h, k) => <div key={k} className={'alert small ' + (h.level === 'high' ? 'r' : 'a')} data-safety={h.kind + ':' + h.level}>{text(h)}</div>)}
       {safety.allergy === 'unread' && <div className="alert small a" data-safety="unread">{L('تحسس الزبون فيه كلام ما فهمو الفحص كلو، اقريه لحالك: ', 'This check did not understand all of the customer\'s allergy note, read it yourself: ')}<b>{allergies}</b></div>}
       {safety.unknown.length > 0

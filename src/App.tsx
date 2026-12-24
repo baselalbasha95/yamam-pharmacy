@@ -29,6 +29,7 @@ import { startFeedbackSync } from './feedbackRemote';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { PAGE_TOURS } from './pageTours';
 import { startOrderSync } from './orders';
+import { startRate } from './dollar';
 import { startStorePublish } from './storePublish';
 import { autoCloud } from './site';
 import { InstallButton } from './components/InstallButton';
@@ -70,7 +71,7 @@ export default function App() {
     const run = () => void morningAuto(sRef.current, L, { canData: can('ai.data'), owner: can('settings') });
     const t0 = setTimeout(run, 15000); const t = setInterval(run, 30 * 60000); return () => { clearTimeout(t0); clearInterval(t); };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { startFeedbackSync(); startOrderSync(() => sRef.current); startStorePublish(() => sRef.current); void autoCloud(); setTimeout(() => void retryUploads(), 20000); startAutoUpdate(); addEventListener('online', () => void retryUploads()); }, []);
+  useEffect(() => { startFeedbackSync(); startOrderSync(() => sRef.current); startStorePublish(() => sRef.current); startRate(); void autoCloud(); setTimeout(() => void retryUploads(), 20000); startAutoUpdate(); addEventListener('online', () => void retryUploads()); }, []);
   const [upd, setUpd] = useState(updateReady()); useEffect(() => onUpdate(() => setUpd(true)), []);
   const [asks, setAsks] = useState(0); useEffect(() => { void import('./shopAsk').then((m) => m.waitingAsks()).then(setAsks); }, []); // a reviewer's question under one of her design notes
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone && f.status !== 'deleted').toArray(), []) || [];

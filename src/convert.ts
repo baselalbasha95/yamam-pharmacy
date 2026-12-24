@@ -1,7 +1,7 @@
 // Multiply every stored amount by one number (two zeros removed from the lira = ×0.01, or another currency), once, for all devices.
 // Every amount is converted, past sales too: reports, returns and drawer totals add old and new rows together, so one unit for all.
 // Stock, points and percentages are not amounts and stay. Rows become normal edits, so sync carries them to the other devices.
-import { db, audit, deviceId, recomputeCaches, getCurrentUser, type ExLine, type PriceUndo } from './db';
+import { db, audit, deviceId, recomputeCaches, getCurrentUser, type ExLine, type PriceUndo, type UsdRate } from './db';
 import { syncedNow } from './orders';
 import { getConfig, pendingCount, syncNow } from './sync';
 import { saveCopy } from './site';
@@ -75,6 +75,7 @@ async function convertRows(f: number, dec: number, mine: ConvertMark) {
       if (x.fee) x.fee = a(x.fee); if (x.insurerShare) x.insurerShare = a(x.insurerShare);
     });
     await db.ledger.filter((x) => x.party !== 'points').modify((x) => { x.delta = a(x.delta); });
+    await db.customers.filter((x) => !!x.debtLimit).modify((x) => { x.debtLimit = p(x.debtLimit); });
     await db.payments.toCollection().modify((x) => { x.amount = a(x.amount); });
     await db.purchases.toCollection().modify((x) => { x.lines = x.lines.map((l) => ({ ...l, cost: a(l.cost), ...(l.list ? { list: a(l.list) } : {}) })); x.total = a(x.total); x.paid = a(x.paid); });
     await db.expenses.toCollection().modify((x) => { x.amount = a(x.amount); });
@@ -87,6 +88,8 @@ async function convertRows(f: number, dec: number, mine: ConvertMark) {
       ...(app.store?.deliveryFee ? { store: { ...app.store, deliveryFee: p(app.store.deliveryFee) } } : {}) } });
     const undo = (await db.shared.get('priceUndo'))?.value as PriceUndo | null | undefined;
     if (undo) await db.shared.put({ key: 'priceUndo', value: { ...undo, rows: undo.rows.map((r) => ({ ...r, old: p(r.old), now: p(r.now) })) } });
+    const usd = (await db.shared.get('usd'))?.value as UsdRate | null | undefined; // the dollar price of a medicine is not in lira and stays
+    if (usd) await db.shared.put({ key: 'usd', value: { ...usd, rate: a(usd.rate), old: f < 0.5 ? false : f > 2 ? true : usd.old } });
     await recomputeCaches();
     await db.shared.put({ key: 'convert', value: { ...mine, at: Date.now(), done: true } });
   });

@@ -1,3 +1,4 @@
+import { comingNights, openNow } from '../duty';
 import { DoveMark, DOVE_PATH } from '../components/DoveMark';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -91,6 +92,8 @@ function MyOrders({ L, name }: { L: (a: string, e: string) => string; name: stri
 type TStep = { sel: string; center?: boolean; t: [string, string]; b: [string, string] };
 const STORE_TOUR: TStep[] = [
   { sel: 'body', center: true, t: ['أهلاً فيك 👋', 'Welcome 👋'], b: ['من هون فيك تشوف الأدوية الموجودة عنا وأسعارها، وتطلب، وتبعتلنا وصفتك، بدون ما تنزل تطبيق.', 'Here you can see our medicines and prices, order and send us your prescription, with no app to install.'] },
+  { sel: '[data-tour="store-duty"]', t: ['مناوبين الليلة', 'On duty tonight'], b: ['الصيدلية فاتحة الليلة بعد الدوام العادي لحد هالساعة.', 'The pharmacy stays open tonight past its normal hours, until this time.'] },
+  { sel: '[data-tour="store-nights"]', t: ['ليالي المناوبة', 'Duty nights'], b: ['الليالي الجاية اللي منضل فيها فاتحين لوقت متأخر.', 'The coming nights when we stay open late.'] },
   { sel: '[data-tour="store-install"]', t: ['ثبّت التطبيق', 'Install the app'], b: ['كبسة وحدة بتحط أيقونة الصيدلية على شاشة تلفونك، وبتفتح متل التطبيق.', 'One tap puts the pharmacy icon on your phone; it opens like an app.'] },
   { sel: '[data-tour="store-apk"]', t: ['تطبيق الأندرويد', 'Android app'], b: ['نزّل تطبيق الصيدلية عالأندرويد: بتطلب وبتتابع طلباتك وبتوصلك إشعارات.', 'Download the pharmacy app for Android: order and follow your orders.'] },
   { sel: '[data-tour="store-dove"]', t: ['شعارنا', 'Our logo'], b: ['يمامة وبقلبها إشارة الصيدلية.', 'A dove with the pharmacy cross in its heart.'] },
@@ -212,6 +215,7 @@ const mins = (t: string) => { const [h, m] = (t || '0:0').split(':').map(Number)
 const ico = {
   phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
   pin: 'M12 22s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
   heart: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 1 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z',
   chat: 'M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z',
@@ -432,7 +436,7 @@ function RxSheet({ open, onClose, L, wa, name, orderKey }: { open: boolean; onCl
 // MediHeal / AC Pharmacy on Dribbble). Her photo is cut out once (public/owner-cut.webp, made with rembg); a photo set in
 // Settings is shown in an arch instead. The shelves behind her are drawn (no photo of the inside yet), or the shop photo, blurred.
 const ownerCut = (card: StoreCard) => card.ownerCut || (card.ownerPhoto && card.ownerPhoto !== './owner.jpg' ? '' : './owner-cut.webp');
-function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { card: StoreCard; open: boolean; L: (a: string, e: string) => string; onShop: () => void; onRx: () => void; closes: string; inStock: number; feature?: StoreProduct }) {
+function HeroPro({ card, open, L, onShop, onRx, closes, duty, inStock, feature }: { card: StoreCard; open: boolean; duty?: string; L: (a: string, e: string) => string; onShop: () => void; onRx: () => void; closes: string; inStock: number; feature?: StoreProduct }) {
   const box = useRef<HTMLElement>(null);
   // her photo without background: made in Settings when she picks a photo (ownerCut), or the default one; '' = could not cut
   const cut = ownerCut(card);
@@ -446,6 +450,7 @@ function HeroPro({ card, open, L, onShop, onRx, closes, inStock, feature }: { ca
     <section className="hp" ref={box}>
       <div className="hp-copy">
         <span className="hp-chip"><span className={'dot' + (open ? '' : ' off')} />{open ? L('مفتوحة هلق', 'Open now') : L('مسكّرة هلق', 'Closed now')}{open && closes ? <> · {L('لحد', 'until')} <span className="num">{closes}</span></> : null}</span>
+        {duty && <span className="hp-chip" data-tour="store-duty"><I d={ico.moon} /><b>{L('مناوبين الليلة', 'On duty tonight')}</b> {L('لحد', 'until')} <span className="num">{duty}</span></span>}
         <h1 className="hp-title">{L('صحتك', 'Your health')}<br />{L('بإيدين أمينة', 'in safe hands')}</h1>
         <p className="hp-sub">{L(`${card.name}: اطلب أدويتك، ابعت وصفتك، واسأل الصيدلانية. منجهّزلك كل شي لتستلمو بدون انتظار.`, `${card.name}: order your medicines, send your prescription and ask the pharmacist. We prepare everything so you can pick it up without waiting.`)}</p>
         <div className="hp-cta">
@@ -510,12 +515,8 @@ export default function Store({ card }: { card: StoreCard }) {
   useEffect(() => { document.documentElement.dataset.theme = card.theme || 'green'; }, [card.theme]);
   useEffect(() => { document.documentElement.dir = ar ? 'rtl' : 'ltr'; document.documentElement.lang = ar ? 'ar' : 'en'; document.title = card.name; }, [ar, card.name]);
 
-  const open = useMemo(() => {
-    if (now.getDay() === card.closedDay) return false;
-    const m = now.getHours() * 60 + now.getMinutes(); const a = mins(card.opens); const b = mins(card.closes);
-    if (a === b) return true; // 24h
-    return a < b ? m >= a && m < b : m >= a || m < b; // past midnight
-  }, [now, card]);
+  const state = useMemo(() => openNow(card, now), [now, card]), nights = useMemo(() => comingNights(card, now).slice(0, 6), [now, card]);
+  const night = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(ar ? 'ar-SY' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'numeric' });
   const tel = (card.phone || '').replace(/[^\d+]/g, '');
   const wa = (card.whatsapp || card.phone || '').replace(/[^\d]/g, '');
   const map = card.mapUrl || (card.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(card.name + ' ' + card.address)}` : '');
@@ -569,7 +570,7 @@ export default function Store({ card }: { card: StoreCard }) {
         <button className="store-bar-btn" onClick={() => setRxOpen(true)} aria-label={L('ارفع وصفة', 'Upload prescription')} title={L('ارفع وصفة', 'Upload prescription')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg></button>
         {hasShop && <button className="store-bar-btn cartbar-store" id="cart" onClick={() => setCartOpen(true)} aria-label={L('السلة', 'Basket')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6" /><circle cx="10" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>{count > 0 && <span className="store-badge num" key={count}>{count}</span>}</button>}
       </div>
-      <HeroPro card={card} open={open} L={L} closes={is24 ? '' : card.closes} inStock={inStock} feature={feature} onShop={() => { const el = document.querySelector('.shop') || document.querySelector('.store-actions'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} onRx={() => setRxOpen(true)} />
+      <HeroPro card={card} open={state.open} L={L} closes={state.until} duty={nights.find((n) => n.tonight)?.until} inStock={inStock} feature={feature} onShop={() => { const el = document.querySelector('.shop') || document.querySelector('.store-actions'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} onRx={() => setRxOpen(true)} />
       <section className="si-strip" aria-label={L('معلومات', 'Info')}>
         {tel && <a className="si-item" href={`tel:${tel}`}><span className="si-ico"><I d={ico.phone} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('اتصل فينا', 'Call us')}</span><b className="num">{card.phone}</b></span></a>}
         <div className="si-item"><span className="si-ico"><I d={ico.clock} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{is24 ? L('كل يوم', 'Every day') : card.closedDay >= 0 ? L('كل الأيام إلا ' + DAYS_AR[card.closedDay], 'Every day except ' + DAYS_EN[card.closedDay]) : L('كل يوم', 'Every day')}</span><b>{is24 ? L('٢٤ ساعة', '24 hours') : <><span className="num">{card.opens}</span> – <span className="num">{card.closes}</span></>}</b></span></div>
@@ -605,7 +606,7 @@ export default function Store({ card }: { card: StoreCard }) {
         <div className="sc-card">
           <span className="sa-k">{L('تواصل معنا', 'Contact us')}</span>
           {tel && <div className="sc-row"><span className="si-ico"><I d={ico.phone} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('رقم الهاتف', 'Phone')}</span><b className="num">{card.phone}</b></span></div>}
-          <div className="sc-row"><span className="si-ico"><I d={ico.clock} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('أوقات الدوام', 'Opening hours')}</span><b>{is24 ? L('مفتوحة ٢٤ ساعة', 'Open 24 hours') : <><span className="num">{card.opens}</span> – <span className="num">{card.closes}</span></>}</b>{card.closedDay >= 0 && <span className="small muted">{(ar ? DAYS_AR : DAYS_EN)[card.closedDay]}: {L('عطلة', 'closed')}</span>}{card.hoursNote && <span className="small muted">{card.hoursNote}</span>}</span></div>
+          <div className="sc-row"><span className="si-ico"><I d={ico.clock} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('أوقات الدوام', 'Opening hours')}</span><b>{is24 ? L('مفتوحة ٢٤ ساعة', 'Open 24 hours') : <><span className="num">{card.opens}</span> – <span className="num">{card.closes}</span></>}</b>{card.closedDay >= 0 && <span className="small muted">{(ar ? DAYS_AR : DAYS_EN)[card.closedDay]}: {L('عطلة', 'closed')}</span>}{card.hoursNote && <span className="small muted">{card.hoursNote}</span>}{nights.length > 0 && <span className="small" data-tour="store-nights"><b>{L('ليالي المناوبة', 'Duty nights')}:</b> {nights.map((n, i) => <span key={n.d}>{i > 0 && L('، ', ', ')}{n.tonight ? L('الليلة', 'tonight') : night(n.d)} {L('لحد', 'until')} <span className="num">{n.until}</span></span>)}</span>}</span></div>
           {card.address && <div className="sc-row"><span className="si-ico"><I d={ico.pin} /></span><span className="col" style={{ gap: 0 }}><span className="si-k">{L('موقعنا', 'Our location')}</span><b>{card.address}</b></span></div>}
           <nav className="store-actions" aria-label={L('تواصل', 'Contact')}>
             {tel && <a className="store-act" href={`tel:${tel}`}><I d={ico.phone} />{L('اتصل', 'Call')}</a>}

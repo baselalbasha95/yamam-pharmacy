@@ -75,7 +75,7 @@ const TOOLS: Record<string, Tool> = {
     return Promise.all(cs.map(async (c) => {
       const sales = (await db.sales.where('customerId').equals(c.id).toArray()).sort((x, y) => y.at - x.at).slice(0, 10);
       const pays = (await db.payments.where('customerId').equals(c.id).toArray()).sort((x, y) => y.at - x.at).slice(0, 5);
-      return { name: c.name, phone: c.phone, owes: c.balance, points: c.points, allergies: c.allergies, chronic: c.chronic, refills: c.refills?.map((r) => ({ name: r.name, everyDays: r.everyDays, last: r.last })),
+      return { name: c.name, phone: c.phone, owes: c.balance, points: c.points, allergies: c.allergies, chronic: c.chronic, pregnancyOrBreastfeeding: c.care, debtLimit: c.debtLimit, refills: c.refills?.map((r) => ({ name: r.name, everyDays: r.everyDays, last: r.last })),
         purchases: sales.map((s) => ({ on: day(s.at), no: s.no, total: s.total, paid: s.paid, items: s.lines.map((l) => `${lineQty(l, (_, e) => e)}× ${l.name}`).join(', ') })), payments: pays.map((p) => ({ on: day(p.at), amount: p.amount, method: p.method })) };
     }));
   } },

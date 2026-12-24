@@ -37,7 +37,7 @@ export default function Customers() {
         <label className="check"><input type="checkbox" checked={onlyDebt} onChange={(e) => setOnlyDebt(e.target.checked)} />{L('اللي عليهم دين بس', 'Only with debt')}</label></div>
       <div className="card spread"><span className="muted">{L('مجموع الديون', 'Total debts')}<Help id="customers.debt" /></span><span className="big"><Money v={totalDebt} /></span></div>
       <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('الاسم', 'Name')}</th><th>{L('الهاتف', 'Phone')}</th><th>{L('أمراض مزمنة', 'Chronic')}</th><th>{L('الرصيد', 'Balance')}</th></tr></thead>
-        <tbody>{list.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td data-l={L('الاسم', 'Name')}><b>{c.name}</b></td><td data-l={L('الهاتف', 'Phone')}><span className="num">{c.phone}</span></td><td data-l={L('أمراض مزمنة', 'Chronic')} className="muted">{c.chronic}</td><td data-l={L('الرصيد', 'Balance')}>{c.balance > 0 ? <span className="pill r"><Money v={c.balance} /></span> : <span className="pill g">{L('ما عليه شي', 'Clear')}</span>}</td></tr>)}</tbody></table>
+        <tbody>{list.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td data-l={L('الاسم', 'Name')}><b>{c.name}</b></td><td data-l={L('الهاتف', 'Phone')}><span className="num">{c.phone}</span></td><td data-l={L('أمراض مزمنة', 'Chronic')} className="muted">{c.chronic}</td><td data-l={L('الرصيد', 'Balance')}>{c.balance > 0 ? <><span className="pill r"><Money v={c.balance} /></span>{!!c.debtLimit && c.balance > c.debtLimit && <span className="small" style={{ color: 'var(--red)' }}> {L('فوق الحد', 'over the limit')}</span>}</> : <span className="pill g">{L('ما عليه شي', 'Clear')}</span>}</td></tr>)}</tbody></table>
         {!list.length && <Empty>{L('ما في زبائن', 'No customers')}</Empty>}</div>
       </>}
       {edit && <CustomerModal c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
@@ -74,7 +74,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
   const set = (p: Partial<Customer>) => setX({ ...x, ...p });
   const balance = live?.balance ?? x.balance;
   async function save() { if (!x.name.trim()) return; if (c && live) { // only what was changed in this window: another device may have added an allergy while it was open
-      const edited = Object.fromEntries((['name', 'phone', 'notes', 'allergies', 'chronic', 'discountPct'] as const).filter((k) => x[k] !== c[k]).map((k) => [k, x[k]]));
+      const edited = Object.fromEntries((['name', 'phone', 'notes', 'allergies', 'chronic', 'discountPct', 'debtLimit', 'care', 'careUntil'] as const).filter((k) => x[k] !== c[k]).map((k) => [k, x[k]]));
       if (Object.keys(edited).length) await db.customers.update(x.id, edited as Partial<Pick<Customer, "name">>);
     } else await db.customers.put({ ...x, balance, points: x.points }); onSaved?.(x.id); onClose(); }
   async function pay() { const a = readAmount(amt); if (!a || !c) return; await recordPayment({ customerId: c.id, amount: a, method: m === 'debt' ? 'cash' : m }); setAmt(''); }
@@ -87,6 +87,9 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
         <Field label={L('أمراض مزمنة', 'Chronic conditions')}><input className="in" value={x.chronic || ''} onChange={(e) => set({ chronic: e.target.value })} /></Field>
         <Field label={L('تحسس من أدوية', 'Drug allergies')}><input className="in" value={x.allergies || ''} onChange={(e) => set({ allergies: e.target.value })} /></Field>
         {can('discount') && <Field label={L('خصم دائم % (كبار السن، أمراض مزمنة…)', 'Permanent discount % (elderly, chronic…)')}><AmountInput value={x.discountPct || 0} onValue={(n) => set({ discountPct: n || undefined })} /></Field>}
+        {can('discount') && <Field label={L('حد الدين (0 = بلا حد)', 'Debt limit (0 = none)')}><span data-tour="cust-limit" title={L('بيسألك قبل ما يعدّي هالحد', 'Asks before passing it')}><AmountInput value={x.debtLimit || 0} onValue={(n) => set({ debtLimit: n > 0 ? n : undefined })} /></span></Field>}
+        <Field label={L('حمل أو رضاعة', 'Pregnancy or breastfeeding')}><select className="in" data-tour="cust-care" value={x.care || ''} onChange={(e) => set({ care: (e.target.value || undefined) as Customer['care'], ...(e.target.value ? {} : { careUntil: undefined }) })}><option value="">—</option><option value="pregnant">{L('حامل', 'Pregnant')}</option><option value="breastfeeding">{L('عم ترضّع', 'Breastfeeding')}</option></select></Field>
+        {x.care && <Field label={L('لإيمتى تقريباً (اختياري)', 'Until about (optional)')}><input className="in" type="date" value={x.careUntil || ''} onChange={(e) => set({ careUntil: e.target.value || undefined })} /></Field>}
         <Field label={L('ملاحظات', 'Notes')} wide><textarea className="in" value={x.notes || ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
       </div>
       {c && s.loyalty.enabled && <div className="card spread"><span>{L('نقاط الولاء', 'Loyalty points')}</span><span><b className="num">{live?.points || 0}</b> = <Money v={(live?.points || 0) * s.loyalty.pointValue} /></span></div>}
@@ -96,7 +99,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
         {sheet && <MedSheet c={{ ...x }} onClose={() => setSheet(false)} />}
         {card && <CustomerCard c={{ ...x }} onClose={() => setCard(false)} />}
         <RefillEditor c={c} />
-        <div className="card spread"><span>{L('الرصيد عليه', 'Balance owed')}</span><span className="big"><Money v={balance} /></span></div>
+        <div className="card spread"><span>{L('الرصيد عليه', 'Balance owed')}</span><span className="big"><Money v={balance} />{!!x.debtLimit && <span className="small muted"> / {L('الحد', 'limit')} <Money v={x.debtLimit} /></span>}</span></div>
         {balance > 0 && x.phone && <a className="btn" href={`https://wa.me/${waNumber(x.phone)}?text=${reminder}`} target="_blank" rel="noreferrer">{L('تذكير بالدين على واتساب', 'Send WhatsApp reminder')}</a>}
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <Field label={L('استلام دفعة', 'Receive payment')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field>

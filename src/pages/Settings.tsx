@@ -1,4 +1,5 @@
 import { readAmount, typeAmount } from '../prices';
+import { convertError, convertMoney, previewConvert, type ConvertMark, type ConvertPreview } from '../convert';
 import { DocLink } from '../components/DocLink';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,7 +8,7 @@ import { db, exportAll, importAll, wipeData, audit, type Role, type User } from 
 import { useAuth, createUser, setPin, roleLabel } from '../auth';
 import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, cloudUrl, type SyncConfig, type SyncState } from '../sync';
 import { siteCapable, releaseSite, relinkSite, saveCopy } from '../site';
-import { Modal , payLabel, AmountInput } from '../components/ui';
+import { Modal , payLabel, AmountInput, useOnce } from '../components/ui';
 import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
 import { InstallButton } from '../components/InstallButton';
@@ -29,7 +30,6 @@ export default function Settings() {
   const { can, user } = useAuth();
   const [d, setD] = useState<AppSettings>(s);
   const [msg, setMsg] = useState(''); const [test, setTest] = useState('');
-  const [factor, setFactor] = useState('');
   const set = (p: Partial<AppSettings>) => setD({ ...d, ...p });
   const [cutting, setCutting] = useState(false);
   const [orderKey, setOrderKey] = useState(''); const [pageUrl, setPageUrl] = useState(''); const [pub, setPub] = useState<PublishState | null>(null);
@@ -59,16 +59,6 @@ export default function Settings() {
     if (!confirm(L('رح تنمسح كل البيانات (أصناف، مبيعات، زبائن…) وتبلّش من الصفر. المستخدمين والإعدادات بيضلوا. إذا المزامنة شغّالة، المسح بيوصل للأجهزة التانية كمان. متأكد؟', 'This deletes all data (items, sales, customers…) and starts fresh. Users and settings stay. If sync is on, the deletion reaches the other devices too. Continue?'))) return;
     await wipeData(); await audit('wipe', ''); await db.settings.delete('sample'); location.hash = 'home'; location.reload();
   }
-  async function convert() {
-    const f = readAmount(factor); if (!f || f <= 0) return;
-    if (!confirm(L(`رح ينضرب كل سعر وكلفة بـ ${f}. متأكد؟`, `Every price and cost will be multiplied by ${f}. Continue?`))) return;
-    await db.transaction('rw', [db.items, db.batches], async () => {
-      await db.items.toCollection().modify((i) => { i.price = Math.round(i.price * f * 100) / 100; });
-      await db.batches.toCollection().modify((b) => { b.cost = Math.round(b.cost * f * 100) / 100; });
-    });
-    setFactor(''); setMsg(L('تم تحويل الأسعار', 'Prices converted'));
-  }
-
   const help: Record<AIProvider, string> = {
     gemini: L('مجاني لحد معيّن. خود مفتاح من aistudio.google.com. متاح بسوريا حسب آخر الأخبار.', 'Free tier available. Get a key at aistudio.google.com.'),
     openai: L('مفتاح من platform.openai.com. انتبه: ممكن ما يكون مدعوم بسوريا. بتقدر تحط عنوان أي خدمة متوافقة مع OpenAI.', 'Key from platform.openai.com, or any OpenAI-compatible endpoint (set Base URL).'),
@@ -110,7 +100,7 @@ export default function Settings() {
       </section>
 
       <section className="card col" data-tour="settings-store"><h2>{L('صفحة الزبائن', 'Customer page')}<Help id="settings.store" /></h2>
-        <p className="small muted" style={{ margin: 0 }}>{L('صفحة حلوة للمرضى فيها اسم الصيدلية وعنوانها وتلفونها وأوقات الدوام والخدمات، مع أزرار اتصل وواتساب والموقع. كل المعلومات جوّا الرابط نفسو، فبتفتح على أي تلفون بدون تسجيل دخول. إذا غيّرت شي، ابعت الرابط الجديد.', 'A page for patients with your name, address, phone, hours and services, plus Call / WhatsApp / Directions. Everything is inside the link itself, so it opens on any phone without login. After changes, share the new link.')}</p>
+        <p className="small muted" style={{ margin: 0 }}>{L('صفحة حلوة للمرضى فيها اسم الصيدلية وعنوانها وتلفونها وأوقات الدوام والخدمات، مع أزرار اتصل وواتساب والموقع. بتفتح على أي تلفون بدون تسجيل دخول. الرابط ثابت: لما تحفظي أي تغيير، الصفحة بتتحدّث لحالها وما في داعي تبعتيه من جديد.', 'A page for patients with your name, address, phone, hours and services, plus Call / WhatsApp / Directions. It opens on any phone without login. The link stays the same: when you save a change the page updates by itself, so there is no need to send it again.')}</p>
         <div className="form">
           <Field label={L('عنّا (كم سطر)', 'About (a few lines)')} wide><textarea className="in" value={d.store.about} onChange={(e) => set({ store: { ...d.store, about: e.target.value } })} /></Field>
           <Field label={L('بتفتح الساعة', 'Opens at')}><input className="in" type="time" value={d.store.opens} onChange={(e) => set({ store: { ...d.store, opens: e.target.value } })} /></Field>
@@ -180,8 +170,8 @@ export default function Settings() {
           <Field label={L('خانات بعد الفاصلة', 'Decimals')}><select className="in" value={d.currency.decimals} onChange={(e) => set({ currency: { ...d.currency, decimals: Number(e.target.value) } })}>{[0, 1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select></Field>
           <label className="check"><input type="checkbox" checked={d.currency.symbolAfter} onChange={(e) => set({ currency: { ...d.currency, symbolAfter: e.target.checked } })} />{L('الرمز بعد الرقم', 'Symbol after the number')}</label>
         </div>
-        <div className="small muted">{L('تغيير العملة بيغيّر طريقة العرض بس. إذا بدك تحوّل الأسعار نفسها (مثلاً حذف صفرين من الليرة = ضرب بـ 0.01) استعمل هاد:', 'Changing currency only changes display. To convert stored prices (e.g. ×0.01 after removing two zeros), use this:')}</div>
-        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('اضرب كل الأسعار بـ', 'Multiply all prices by')}><input className="in" dir="ltr" inputMode="decimal" placeholder="0.01" value={factor} onChange={(e) => setFactor(typeAmount(e.target.value, factor))} style={{ width: 140 }} /></Field><button className="btn" onClick={convert}>{L('حوّل', 'Convert')}</button></div>
+        <div className="small muted">{L('تغيير العملة بيغيّر طريقة العرض بس. إذا بدك تحوّلي الأرقام نفسها (مثلاً حذف صفرين من الليرة = ضرب بـ 0.01) استعملي هاد:', 'Changing currency only changes display. To convert the stored amounts themselves (e.g. ×0.01 after removing two zeros), use this:')}</div>
+        <ConvertBox dirty={dirty} decimals={s.currency.decimals} onDone={async () => { const v = ((await db.shared.get('app'))?.value || {}) as Partial<AppSettings>; const n = { ...d, loyalty: v.loyalty || d.loyalty, store: { ...d.store, ...v.store } }; setD(n); void publishStore(n).then(setPub); }} />
       </section>
 
       {/* Basel: AI keys and the computer/server (sync) settings are for the admin only, not the pharmacy's owner */}
@@ -265,6 +255,50 @@ export default function Settings() {
           <span className="muted">{L('التطبيقين بيفتحوا الموقع نفسو، فالتحديثات بتوصل لحالها. بعد التنزيل افتحي الملف واسمحي بالتثبيت.', 'Both apps open the site itself, so updates arrive by themselves. After downloading, open the file and allow installing.')}</span></div>}
       </section>
     </>
+  );
+}
+
+/** Multiply every stored amount by one number (src/convert.ts): shows what will change, then does it once for all devices. */
+function ConvertBox({ dirty, decimals, onDone }: { dirty: boolean; decimals: number; onDone: () => Promise<void> }) {
+  const { L } = useSettings();
+  const [factor, setFactor] = useState(''); const [view, setView] = useState<ConvertPreview | null>(null);
+  const [msg, setMsg] = useState(''); const [ok, setOk] = useState(false); const [busy, once] = useOnce();
+  const last = useLiveQuery(async () => (await db.shared.get('convert'))?.value as ConvertMark | undefined, []);
+  const f = readAmount(factor), dec = Math.max(2, decimals);
+  const open = () => once(async () => {
+    setMsg(''); setOk(false);
+    if (!(f > 0) || f === 1) return setMsg(L('اكتبي الرقم اللي بدك تضربي فيه، مثلاً 0.01', 'Enter the number to multiply by, e.g. 0.01'));
+    if (dirty) return setMsg(L('في تعديلات ما انحفظت بالإعدادات. احفظيها أو تراجعي عنها أول.', 'There are unsaved settings. Save or undo them first.'));
+    setView(await previewConvert(f, dec));
+  });
+  const run = () => once(async () => {
+    setMsg('');
+    try { await markBusy(convertMoney(f, dec, view!.lastAt)); await onDone(); setView(null); setFactor(''); setOk(true); }
+    catch (e) { setMsg(L(...convertError((e as Error).message))); }
+  });
+  const from = (x: [number, number]) => <span className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}><Money v={x[0]} /><span aria-hidden="true">{L('←', '→')}</span><b><Money v={x[1]} /></b></span>;
+  return (
+    <div className="col" data-tour="settings-convert" style={{ gap: 8 }}>
+      <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('اضربي كل المبالغ بـ', 'Multiply all amounts by')}><input className="in" dir="ltr" inputMode="decimal" placeholder="0.01" value={factor} onChange={(e) => setFactor(typeAmount(e.target.value, factor))} style={{ width: 140 }} /></Field><button className="btn" disabled={busy} onClick={open}>{L('شوفي شو رح يتغيّر', 'Show what will change')}</button></div>
+      {last?.done && <span className="small muted">{L('آخر تحويل: ', 'Last conversion: ')}<span className="num">× {last.factor}</span> · <span className="num">{new Date(last.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</span></span>}
+      {!view && msg && <div className="alert small">{msg}</div>}
+      {ok && <div className="alert g small">{L('تم التحويل، ورح يوصل لكل الأجهزة. نزلت نسخة من البيانات القديمة كملف: احتفظي فيها.', 'Converted, and it will reach every device. A copy of the data from before was saved as a file: keep it.')}</div>}
+      {view && <Modal title={L('تحويل كل المبالغ', 'Convert all amounts')} onClose={() => !busy && setView(null)} footer={<><button className="btn" disabled={busy} onClick={() => setView(null)}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" data-tour="convert-go" disabled={busy} onClick={run}>{busy ? <span className="spin" /> : <>{L('حوّلي الكل', 'Convert everything')} <span className="num">× {f}</span></>}</button></>}>
+        {last?.done && <div className="alert r small">{L('انعمل تحويل قبل هاد: ', 'A conversion was already done: ')}<span className="num">× {last.factor}</span> · <span className="num">{new Date(last.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</span>. {L('إذا كملتي، المبالغ بتنضرب مرة تانية.', 'If you continue, the amounts are multiplied once more.')}</div>}
+        <table className="tbl"><tbody>
+          {view.sample && <tr><td>{L('مثال: ', 'Example: ')}{view.sample.name}</td><td>{from(view.sample.price)}</td></tr>}
+          <tr><td>{L('ديون الزبائن', 'Customer debts')}</td><td>{from(view.customers)}</td></tr>
+          <tr><td>{L('اللي علينا للموردين', 'Owed to suppliers')}</td><td>{from(view.suppliers)}</td></tr>
+          <tr><td>{L('اللي على شركات التأمين', 'Owed by insurers')}</td><td>{from(view.insurers)}</td></tr>
+          <tr><td>{L('كل المبيعات المسجّلة', 'All recorded sales')}</td><td>{from(view.sales)}</td></tr>
+        </tbody></table>
+        <div className="small">{L('رح يتغيّر:', 'What changes:')} <span className="num">{view.items}</span> {L('دوا (سعرو وسعرو الرسمي)', 'medicines (price and official price)')}، <span className="num">{view.batches}</span> {L('دفعة (الكلفة)', 'batches (cost)')}، <span className="num">{view.refs}</span> {L('سطر بدليل الأدوية', 'drug reference rows')}، <span className="num">{view.records}</span> {L('فاتورة ودفعة ومصروف ووردية وتبديل، وأجرة التوصيل وقيمة نقاط الولاء.', 'invoices, payments, expenses, shifts and exchanges, plus the delivery fee and the value of loyalty points.')}</div>
+        {view.tiny > 0 && <div className="alert small"><span className="num">{view.tiny}</span> {L('دوا سعرو بيصير أقل من أصغر مبلغ، فمنخليه أصغر مبلغ. راجعي أسعارهن بعدها.', 'medicines would cost less than the smallest amount and get that amount. Check their prices afterwards.')}</div>}
+        {decimals === 0 && f < 1 && <div className="alert small">{L('العملة هلق بلا كسور. إذا صار في كسور بالأسعار، خلّي «خانات بعد الفاصلة» 2 من فوق.', 'The currency shows no decimals now. If prices get fractions, set "Decimals" to 2 above.')}</div>}
+        <div className="alert small">{L('قبل ما تكبسي: خلّي كل الأجهزة مفتوحة وعليها نت ومزامنة، وما حدا يبيع لحد ما يخلص. فاتورة بتنعمل على جهاز بلا نت بتضل بالمبلغ القديم.', 'Before you start: keep every device open, online and synced, and nobody sells until it is done. An invoice made on an offline device keeps the old amounts.')}</div>
+        {msg && <div className="alert r small">{msg}</div>}
+      </Modal>}
+    </div>
   );
 }
 

@@ -22,7 +22,8 @@ export let lastSendError = '';
 export async function sendNote(f: Feedback, who: { name?: string; role?: string }) {
   if (!online || !navigator.onLine) return false;
   try {
-    const r = await fetch('./api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam' }, cache: 'no-store',
+    const sk = await siteKey().catch(() => ''); // shows that the note is the pharmacy's own
+    const r = await fetch('./api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app': 'yamam', ...(sk ? { 'x-sync-key': sk } : {}) }, cache: 'no-store',
       body: JSON.stringify({ id: f.id, page: f.route, kind: f.kind, text: f.text, image: f.image ? await shrinkImage(f.image) : undefined, user: who.name, role: who.role, device: f.device, build: BUILD }) });
     if (r.status === 404 || r.status === 405) { online = false; return false; }
     if (!r.ok) { lastSendError = `${r.status} ${(await r.text().catch(() => '')).slice(0, 160)}`; await db.feedback.update(f.id, { remote: 'failed' }); return false; }

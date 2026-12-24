@@ -1,6 +1,6 @@
 import { useSavedOrder, useDragOrder, Grip } from '../components/Sortable';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { addDays, daysUntil, fmtDate, startOfDay, today } from '../util';
 import { useAuth } from '../auth';
 import { dueRefills } from './Refills';
+import { fridgeState } from '../fridge';
 import { AutoToday } from '../components/AutoToday';
 import { dailyBriefing } from '../auto';
 import { ONLINE_MS, myPresenceId, useOnline } from '../presence';
@@ -102,6 +103,8 @@ export default function Dashboard() {
   const sideOrd = useDragOrder('home-side', sideSaved.sort(SIDE_IDS), sideSaved.save);
   const mainOrd = useDragOrder('home-main', mainSaved.sort(MAIN_IDS), mainSaved.save);
   const [day, setDay] = useState<string | null>(null); // a past day picked on the timeline; null = live
+  const [tick, setTick] = useState(0); useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 10 * 60000); return () => clearInterval(t); }, []); // the fridge reminder depends on the hour
+  const fridge = useLiveQuery(() => fridgeState(), [tick]);
   const data = useLiveQuery(async () => {
     const now = today(), t = day || now;
     const [sales, items, batches, customers, sample] = await Promise.all([
@@ -212,6 +215,8 @@ export default function Dashboard() {
         <button className={'card alert ' + (data.soon ? '' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('items', 'expiring')}>{L('دفعات قربت تنتهي', 'Expiring soon')}: <span className="num">{data.soon}</span></button>
         <button className={'card alert ' + (data.low.length ? 'r' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('items', 'low')}>{L('أصناف ناقصة', 'Low stock items')}: <span className="num">{data.low.length}</span></button>
         <button className={'card alert ' + (data.refills ? '' : 'g')} style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'refills')}>{L('زبائن لازم نذكّرهم بدواءهم', 'Customers due a refill reminder')}: <span className="num">{data.refills}</span></button>
+        {fridge?.bad && <button className="card alert r" data-tour="home-fridge" style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('items', 'fridge')}>{L('حرارة البراد برّا الحد', 'Fridge temperature out of range')}: <span className="num" dir="ltr">{fridge.bad.temp}°C</span></button>}
+        {fridge?.due && !fridge.bad && <button className="card alert" data-tour="home-fridge" style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('items', 'fridge')}>{fridge.due === 'morning' ? L('سجّلي حرارة البراد (قراءة الصبح)', 'Record the fridge temperature (morning)') : L('سجّلي حرارة البراد (قراءة المسا)', 'Record the fridge temperature (evening)')}</button>}
         {data.arrived > 0 && <button className="card alert g" style={{ textAlign: 'start', cursor: 'pointer', border: 0 }} onClick={() => go('customers', 'shortages')}>{L('وصلت أدوية طلبها زبائن', 'Requested medicines arrived')}: <span className="num">{data.arrived}</span></button>}
       </div>
     ),

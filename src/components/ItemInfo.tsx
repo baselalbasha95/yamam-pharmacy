@@ -5,6 +5,7 @@ import { ItemPic } from './ItemPic';
 import { useSettings } from '../settings';
 import { SHELF_PLACES } from '../shop3d/packs';
 import type { Item } from '../db';
+import { ShelfSpot } from './ShelfPicture';
 
 /** The barcode as bars with its number under it; nothing when the item has no barcode. */
 export function ItemBarcode({ code, small }: { code?: string; small?: boolean }) {
@@ -19,7 +20,7 @@ export function ItemBarcode({ code, small }: { code?: string; small?: boolean })
 }
 
 /** Details of one medicine (opened from the "i" on a sell card). */
-export function ItemInfoModal({ item, stock, onClose, onAdd, on3D }: { item: Item; stock: number; onClose: () => void; onAdd: () => void; on3D: () => void }) {
+export function ItemInfoModal({ item, stock, onClose, onAdd, on3D, onSubs }: { onSubs?: () => void; item: Item; stock: number; onClose: () => void; onAdd: () => void; on3D: () => void }) {
   const { L } = useSettings();
   const place = SHELF_PLACES.find((p) => p[0] === item.shelf);
   const rows: [string, string | undefined][] = [
@@ -40,6 +41,8 @@ export function ItemInfoModal({ item, stock, onClose, onAdd, on3D }: { item: Ite
         </div>
       </div>
       <div className="col small" style={{ gap: 4 }}>{rows.filter((r) => r[1]).map(([k, v]) => <div key={k} className="spread"><span className="muted">{k}</span><b>{v}</b></div>)}</div>
+      {onSubs && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={onSubs}>{L('بدائل موجودة عندك (نفس المادة والتركيز)', 'Substitutes in stock (same ingredient and strength)')}</button>}
+      <ShelfSpot item={item} />
       {item.barcode ? <ItemBarcode code={item.barcode} /> : <span className="small muted">{L('هالدوا ما إلو باركود.', 'This item has no barcode.')}</span>}
     </Modal>
   );

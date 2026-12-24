@@ -256,8 +256,11 @@ with sync_playwright() as p:
     a.wait_for_timeout(4000)
     docs = a.evaluate(READ, 'docs')
     check('file uploaded to the cloud (encrypted)', any(d.get('remote') for d in docs), docs)
-    nav(b, 'items'); b.wait_for_timeout(3000)
-    b.locator('.main input').first.fill('دوا من ملف'); b.wait_for_timeout(800); b.locator('.main tbody tr, .main .card', has_text='دوا من ملف').first.click(); b.wait_for_timeout(1000)
+    for _ in range(40):  # wait until the file's record has synced to this device
+        if any(d.get('remote') for d in b.evaluate(READ, 'docs')): break
+        b.wait_for_timeout(1000)
+    nav(b, 'items'); b.wait_for_timeout(1000)
+    b.locator('.main input').first.fill('دوا من ملف'); b.wait_for_timeout(800); b.locator('.main tbody tr, .main .card', has_text='دوا من ملف').first.locator('b', has_text='دوا من ملف').first.click(); b.wait_for_timeout(1000)  # on the name: the row also has a print-barcode button
     b.locator('.modal [data-tour="doc-link"]').first.click(); b.wait_for_timeout(3000)
     vt = b.locator('.modal').last.inner_text()
     check('other device opens the original file from the cloud', 'نزّل الملف' in vt and 'مش موجود' not in vt, vt[:200])

@@ -18,7 +18,7 @@ interface Synced { updatedAt?: number; _dirty?: number }
 
 export interface Item extends Synced {
   id: string; name: string; nameEn?: string; generic?: string; company?: string; form?: string; strength?: string;
-  barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; controlled?: boolean /* narcotic / controlled: sold only with a recorded prescription (doctor, patient, photo) */; shelf?: string; createdAt: number; docId?: string /* the file it was imported from */; priceDocId?: string /* the price list its official price came from */;
+  barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; notDrug?: boolean /* cosmetics, shampoo…: no active ingredient to check */; controlled?: boolean /* narcotic / controlled: sold only with a recorded prescription (doctor, patient, photo) */; shelf?: string; createdAt: number; docId?: string /* the file it was imported from */; priceDocId?: string /* the price list its official price came from */;
   image?: string;   // photo: small data URL (camera/file) or a web address from an imported list
   icon?: string;    // AI-made SVG icon (data URL), shown with an "AI" mark when there is no photo or it fails to load
 }
@@ -26,8 +26,10 @@ export interface Batch extends Synced { id: string; itemId: string; qty: number 
 export interface Move extends Synced { id: string; at: number; batchId: string; itemId: string; delta: number; ref: string; userId?: string; }
 export interface SaleLine { itemId: string; name: string; qty: number; price: number; cost: number; }
 export interface Sale extends Synced { id: string; no: string; at: number; lines: SaleLine[]; discount: number; total: number; /** delivery fee included in total (not stock) */ fee?: number; paid: number; method: PayMethod; ref?: string; customerId?: string; prescriptionId?: string; returned?: boolean; returnedAt?: number; returnDevice?: string; note?: string; pointsUsed?: number; pointsEarned?: number; insurerId?: string; insurerShare?: number; userId?: string; device?: string; }
+/** One line of the patient's medicine sheet: what is taken when (v0.37). The amounts are typed by the pharmacist. */
+export interface MedPlan { itemId?: string; name: string; morning?: string; noon?: string; evening?: string; night?: string; food?: 'before' | 'after' | 'with'; note?: string; }
 export interface Refill { itemId?: string; name: string; everyDays: number; last?: string /* YYYY-MM-DD last bought */; remindedAt?: string; }
-export interface Customer extends Synced { id: string; name: string; phone?: string; notes?: string; allergies?: string; chronic?: string; balance: number /* cache: + = owes us */; points?: number /* cache: loyalty points */; discountPct?: number; refills?: Refill[]; createdAt: number; }
+export interface Customer extends Synced { id: string; name: string; phone?: string; notes?: string; allergies?: string; chronic?: string; balance: number /* cache: + = owes us */; points?: number /* cache: loyalty points */; discountPct?: number; refills?: Refill[]; meds?: MedPlan[] /* the medicine sheet */; createdAt: number; }
 export interface Supplier extends Synced { id: string; name: string; phone?: string; rep?: string; notes?: string; abroad?: boolean /* brings medicines from outside Syria */; country?: string; leadDays?: number; payment?: string; balance: number /* cache: + = we owe */; createdAt: number; }
 export interface Ledger extends Synced { id: string; at: number; partyId: string; party: 'customer' | 'supplier' | 'points' | 'insurer'; delta: number; ref: string; userId?: string; }
 export interface Payment extends Synced { id: string; at: number; customerId?: string; supplierId?: string; insurerId?: string; amount: number; method: PayMethod; note?: string; userId?: string; device?: string; }
@@ -59,6 +61,10 @@ export interface Setting { key: string; value: unknown; }                 // thi
 export interface Doc extends Synced { id: string; at: number; name: string; type: string; size: number; kind: 'purchase' | 'import' | 'prices' | 'other'; note?: string; remote?: boolean; userId?: string; }
 /** One injection given in the shop's injection room (idea 14). */
 export interface Injection extends Synced { id: string; at: number; customerId?: string; patient: string; itemId?: string; medicine: string; dose?: string; route: 'im' | 'iv' | 'sc' | 'other'; site?: string; prescriptionId?: string; doctor?: string; notes?: string; userId?: string; }
+/** A fridge temperature reading in °C (v0.37). Added, never edited; the log shows who and when. */
+export interface TempLog extends Synced { id: string; at: number; temp: number; note?: string; userId?: string; device?: string; }
+/** A shelf photo and where each medicine stands on it: box = [top, left, bottom, right], 0–1000 of the picture (v0.37). */
+export interface ShelfPic extends Synced { id: string; at: number; unit: string; image: string; boxes: { itemId: string; box: [number, number, number, number] }[]; userId?: string; }
 export interface DocFile { id: string; data: Blob; }
 export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
 export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
@@ -76,6 +82,7 @@ export const db = new Dexie('pharmacy') as Dexie & {
   feedback: EntityTable<Feedback, 'id'>;
   drugref: EntityTable<DrugRef, 'id'>;
   exchanges: EntityTable<Exchange, 'id'>; docs: EntityTable<Doc, 'id'>; docfiles: EntityTable<DocFile, 'id'>; injections: EntityTable<Injection, 'id'>;
+  temps: EntityTable<TempLog, 'id'>; shelfpics: EntityTable<ShelfPic, 'id'>;
 };
 
 db.version(1).stores({
@@ -129,9 +136,12 @@ db.version(7).stores({ drugref: 'id, name, barcode, source, _dirty' });
 db.version(8).stores({ exchanges: 'id, at, supplierId, status, _dirty' });
 db.version(9).stores({ docs: 'id, at, kind, _dirty', docfiles: 'id' });
 db.version(10).stores({ injections: 'id, at, customerId, _dirty' });
+// v11: also read everything from the server once more. A device still on the old version skips rows of tables it does not know
+// yet and moves its pull position past them, so without this it would never get readings saved before its update.
+db.version(11).stores({ temps: 'id, at, _dirty', shelfpics: 'id, at, unit, _dirty' }).upgrade((tx) => tx.table('settings').bulkDelete(['syncSince', 'syncSeen']));
 
 /** Tables copied between devices. chats, settings and tombstones stay on the device. */
-export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref', 'exchanges', 'docs', 'injections'] as const;
+export const SYNC_TABLES = ['items', 'batches', 'moves', 'sales', 'customers', 'suppliers', 'ledger', 'payments', 'prescriptions', 'purchases', 'adjusts', 'users', 'shared', 'expenses', 'shifts', 'audit', 'requests', 'offers', 'insurers', 'counts', 'feedback', 'drugref', 'exchanges', 'docs', 'injections', 'temps', 'shelfpics'] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto && typeof crypto.randomUUID === 'function' && isSecureContext ? crypto.randomUUID() : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
@@ -416,6 +426,35 @@ export async function applyPriceList(rows: { itemId: string; official: number; s
     for (const r of rows) await db.items.update(r.itemId, { ...(r.setPrice ? { officialPrice: r.official, price: r.official } : { officialPrice: r.official }), ...(docId ? { priceDocId: docId } : {}) });
   });
   await audit('price-import', `${rows.length} items, ${rows.filter((r) => r.setPrice).length} prices changed`);
+}
+
+export interface PriceUndo { id: string; at: number; label: string; userId?: string; rows: { itemId: string; old: number; now: number }[] }
+/** Change the price of a chosen group at once. Items whose price changed since the preview was made are left alone.
+ *  The old prices are kept (shared 'priceUndo', the last change only) so the whole change can be taken back. */
+export async function bulkPrices(rows: { itemId: string; old: number; now: number }[], label: string): Promise<number> {
+  const done: PriceUndo['rows'] = [];
+  await db.transaction('rw', [db.items, db.shared], async () => {
+    for (const r of rows) {
+      const it = await db.items.get(r.itemId);
+      if (!it || it.price !== r.old || r.old === r.now || !(r.now > 0)) continue;
+      await db.items.update(r.itemId, { price: r.now }); done.push(r);
+    }
+    if (done.length) await db.shared.put({ key: 'priceUndo', value: { id: uid(), at: Date.now(), label, userId: currentUserId, rows: done } satisfies PriceUndo });
+  });
+  if (done.length) await audit('price-bulk', `${label}: ${done.length}`);
+  return done.length;
+}
+/** Take the last group change back. A price somebody changed afterwards stays as it is. */
+export async function undoBulkPrices(): Promise<{ back: number; kept: number }> {
+  let back = 0, kept = 0, label = '';
+  await db.transaction('rw', [db.items, db.shared], async () => {
+    const u = (await db.shared.get('priceUndo'))?.value as PriceUndo | undefined; if (!u) return;
+    label = u.label;
+    for (const r of u.rows) { const it = await db.items.get(r.itemId); if (it && it.price === r.now) { await db.items.update(r.itemId, { price: r.old }); back++; } else if (it) kept++; }
+    await db.shared.put({ key: 'priceUndo', value: null }); // emptied, not deleted: a deletion waiting to sync could remove the next change's undo
+  });
+  if (back || kept) await audit('price-undo', `${label}: ${back}`);
+  return { back, kept };
 }
 
 // ---------- drug reference (every price list ever imported) ----------

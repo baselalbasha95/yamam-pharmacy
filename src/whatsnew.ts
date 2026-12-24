@@ -16,6 +16,14 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-24a', steps: [
+    { route: 'pos', sel: '[data-tour="pos-cart"]', t: ['فحص فوري وانتي عم تبيعي', 'An instant check while you sell'], b: ['التطبيق صار ينبّهك لحالو وبلا نت إذا بالفاتورة دواين بنفس المادة الفعالة، أو إذا الزبون عندو تحسس مسجّل. وإذا الدوا خالص وعندك متلو، بيطلع «في بديل عندك» على بطاقتو وبتضيفيه بكبسة.', 'The app now warns by itself, offline, when two medicines on the invoice share an ingredient or the customer has a recorded allergy. When a medicine is out and you have an equivalent, its card shows "Substitute in stock".'] },
+    { route: 'items', sel: '.tabs button', text: 'بلا مادة فعالة', t: ['كمّلي المواد الفعالة', 'Fill in the ingredients'], b: ['مشان الفحص والبدائل يشتغلوا على كل الأدوية: هالفلتر بيفرجيكي مين ناقصو مادة فعالة، والتطبيق بيقترح وانتي بتراجعي.', 'So the check and substitutes cover every medicine: this filter shows which lack an ingredient; the app suggests and you review.'] },
+    { route: 'items', sel: '[data-tour="items-pricechange"]', topic: 'items.pricechange' },
+    { route: 'items', sel: '[data-tour="items-tabs"]', topic: 'items.fridge' },
+    { route: 'customers', topic: 'customers.meds' },
+    { route: 'shop', sel: '[data-tour="shop3d-shelfcam"]', topic: 'items.shelfbox' },
+  ] },
   { id: '2026-12-20d', steps: [
     { route: 'home', sel: '[data-tour="home-arrange"]', t: ['رتّبي الرئيسية على كيفك', 'Arrange Home your way'], b: ['«رتّبي البطاقات» وبعدها اسحبي أي بطاقة لمكانها. وطلبات الزبائن صارت توصل خلال ثواني بلا ما تسكّري الصفحة.', 'Arrange cards, then drag any card. Customer orders now arrive within seconds without reopening.'] },
     { route: 'pos', sel: '[data-tour="pos-sort"]', t: ['ترتيب الأدوية بالبيع', 'Order of medicines'], b: ['اختاري الترتيب، أو «رتّبي بالسحب» وامسكي بطاقة الدوا وحطّيها بمكانها. بيطلع على كل الأجهزة.', 'Choose the order, or drag the cards. Shared with every device.'] },

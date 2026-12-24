@@ -1,3 +1,4 @@
+import { MedSheet } from '../components/MedSheet';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db, uid, recordPayment, type Customer, type PayMethod, type Sale, type Payment } from '../db';
@@ -64,14 +65,14 @@ function CustomerCard({ c, onClose }: { c: Customer; onClose: () => void }) {
 export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onClose: () => void; onSaved?: (id: string) => void }) {
   const { L, s, money } = useSettings();
   const [x, setX] = useState<Customer>(c || { id: uid(), name: '', balance: 0, createdAt: Date.now() });
-  const [amt, setAmt] = useState(''); const [m, setM] = useState<PayMethod>('cash'); const [card, setCard] = useState(false);
+  const [amt, setAmt] = useState(''); const [m, setM] = useState<PayMethod>('cash'); const [card, setCard] = useState(false); const [sheet, setSheet] = useState(false);
   const live = useLiveQuery(() => (c ? db.customers.get(c.id) : undefined), [c?.id]);
   const sales = useLiveQuery(() => (c ? db.sales.where('customerId').equals(c.id).reverse().sortBy('at') : Promise.resolve([] as Sale[])), [c?.id]) || [];
   const pays = useLiveQuery(() => (c ? db.payments.where('customerId').equals(c.id).toArray() : Promise.resolve([] as Payment[])), [c?.id]) || [];
   const { can } = useAuth();
   const set = (p: Partial<Customer>) => setX({ ...x, ...p });
   const balance = live?.balance ?? x.balance;
-  async function save() { if (!x.name.trim()) return; await db.customers.put({ ...x, balance, points: live?.points ?? x.points, refills: live?.refills ?? x.refills }); onSaved?.(x.id); onClose(); }
+  async function save() { if (!x.name.trim()) return; await db.customers.put({ ...x, balance, points: live?.points ?? x.points, refills: live?.refills ?? x.refills, meds: live?.meds ?? x.meds }); onSaved?.(x.id); onClose(); }
   async function pay() { const a = Number(amt); if (!a || !c) return; await recordPayment({ customerId: c.id, amount: a, method: m === 'debt' ? 'cash' : m }); setAmt(''); }
   const reminder = encodeURIComponent(L(`مرحباً ${x.name}، تذكير لطيف من ${s.pharmacyName}: الرصيد المتبقي ${money(balance)}. شكراً لك.`, `Hello ${x.name}, a friendly reminder from ${s.pharmacyName}: your balance is ${money(balance)}. Thank you.`));
   return (
@@ -87,6 +88,8 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
       {c && s.loyalty.enabled && <div className="card spread"><span>{L('نقاط الولاء', 'Loyalty points')}</span><span><b className="num">{live?.points || 0}</b> = <Money v={(live?.points || 0) * s.loyalty.pointValue} /></span></div>}
       {c && <>
         <button className="btn" data-tour="cust-card-btn" onClick={() => setCard(true)} style={{ alignSelf: 'flex-start' }}><Icon n="barcode" />{L('بطاقة الزبون (باركود)', 'Customer card (barcode)')}</button>
+        <button className="btn" data-tour="cust-meds-btn" onClick={() => setSheet(true)} style={{ alignSelf: 'flex-start' }}><Icon n="print" />{L('جدول أدويتو (طباعة أو واتساب)', 'Medicine sheet (print or WhatsApp)')}{(live?.meds?.length || 0) > 0 && <span className="num"> ({live!.meds!.length})</span>}</button>
+        {sheet && <MedSheet c={{ ...x }} onClose={() => setSheet(false)} />}
         {card && <CustomerCard c={{ ...x }} onClose={() => setCard(false)} />}
         <RefillEditor c={c} />
         <div className="card spread"><span>{L('الرصيد عليه', 'Balance owed')}</span><span className="big"><Money v={balance} /></span></div>

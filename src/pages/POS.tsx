@@ -10,7 +10,7 @@ import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel } from '../components/ui';
-import { fmtDate, fmtTime, matches, startOfDay, today, addDays, isTouch } from '../util';
+import { daysUntil, fmtDate, fmtTime, matches, startOfDay, today, addDays, isTouch } from '../util';
 import { aiChat, SAFETY_NOTE_AR } from '../ai';
 import { BarcodeScanner } from '../components/Scanner';
 import { useAuth } from '../auth';
@@ -21,6 +21,8 @@ import { pushCart } from '../liveCart';
 import { btAvailable, btPrint } from '../btPrint';
 import { MicButton } from '../components/Voice';
 import { waNumber, CustomerModal, cardCode } from './Customers';
+import { SafetyBox, SubstitutesModal } from '../components/Safety';
+import { checkInvoice, substitutesFor } from '../ingredients';
 
 interface Line { item: Item; qty: number; price: number }
 
@@ -86,6 +88,9 @@ export default function POS() {
 
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
   const stock = useLiveQuery(async () => { const m = new Map<string, number>(); (await db.batches.toArray()).forEach((b) => m.set(b.itemId, (m.get(b.itemId) || 0) + b.qty)); return m; }, []) || new Map();
+  // what can really be handed out: expired batches do not count (used for substitutes)
+  const usable = useLiveQuery(async () => { const m = new Map<string, number>(); (await db.batches.toArray()).forEach((b) => { if (daysUntil(b.expiry) >= 0) m.set(b.itemId, (m.get(b.itemId) || 0) + b.qty); }); return m; }, []);
+  const [subs, setSubs] = useState<{ item: Item; swap: boolean } | null>(null);
   const customers = useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || [];
   const shift = useLiveQuery(() => currentShift().then((x) => x ?? null), []);
 
@@ -121,6 +126,7 @@ export default function POS() {
     if (arrange) { const by = new Map(items.map((i) => [i.id, i])); return drag.ids.map((id) => by.get(id)!).filter(Boolean); }
     return q ? sorted.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : sorted.slice(0, 18);
   }, [q, sorted, arrange, drag.ids, items]);
+  const subCount = useMemo(() => { const m = new Map<string, number>(); if (usable && !arrange) for (const i of results) if ((usable.get(i.id) || 0) <= 0) m.set(i.id, substitutesFor(i, items, usable).length); return m; }, [results, items, usable, arrange]);
   const offers = useLiveQuery(() => db.offers.toArray(), []) || [];
   const insurers = useLiveQuery(() => db.insurers.orderBy('name').toArray(), []) || [];
   const [usePoints, setUsePoints] = useState(draft?.usePoints || false);
@@ -135,6 +141,7 @@ export default function POS() {
   }, [draft]);
   useEffect(() => { writeDraft({ cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints, fee }); }, [cart, customerId, discount, method, paidStr, ref, rxId, insurerId, usePoints, fee]);
   const cust = customers.find((x) => x.id === customerId);
+  const safety = useMemo(() => checkInvoice(cart.map((l) => l.item), cust?.allergies), [cart, cust?.allergies]);
   const sub = cart.reduce((a, l) => a + l.qty * l.price, 0);
   const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, category: l.item.category })), offers, today());
   const offerDisc = offerHits.reduce((a, d) => a + d.amount, 0);
@@ -182,6 +189,13 @@ export default function POS() {
     window.addEventListener('cart-queue', drain);
     return () => window.removeEventListener('cart-queue', drain);
   }, []);
+  /** Put the substitute in the invoice: instead of the missing medicine (same quantity), or as a new line. */
+  function useSubstitute(it: Item) {
+    if (!subs) return;
+    if (!subs.swap) add(it);
+    else setCart((c) => { const old = c.find((l) => l.item.id === subs.item.id); if (!old) return c; const rest = c.filter((l) => l !== old); return rest.some((l) => l.item.id === it.id) ? rest.map((l) => (l.item.id === it.id ? { ...l, qty: l.qty + old.qty } : l)) : c.map((l) => (l === old ? { item: it, qty: old.qty, price: it.price } : l)); });
+    setSubs(null); setInfo(null);
+  }
   const setQty = (id: string, qty: number) => setCart((c) => c.map((l) => (l.item.id === id ? { ...l, qty: Math.max(1, qty) } : l)));
 
   /** Drop the whole invoice in one go (asked first: it cannot be brought back). Nothing was saved yet, so stock is untouched. */
@@ -202,14 +216,18 @@ export default function POS() {
     setReceipt(sale); setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setFee(0); setMethod('cash'); setCustomerId('');
   }
 
+  // an AI answer belongs to the medicines and customer it was asked about: it goes away when they change (also if it arrives late)
+  const basket = cart.map((l) => l.item.id).join('|') + '#' + customerId, basketRef = useRef(basket);
+  useEffect(() => { basketRef.current = basket; setCheck(null); }, [basket]);
   async function aiCheck() {
+    const asked = basket;
     const c = customers.find((x) => x.id === customerId);
     setCheck('…');
     try {
       const out = await aiChat(s.ai, `You are a clinical pharmacist assistant. Reply in ${s.lang === 'ar' ? 'Arabic' : 'the language with code ' + s.lang}. Be concise. Flag only real, clinically relevant issues: drug-drug interactions, duplicate therapy, allergy conflicts, contraindications with the listed chronic conditions, and items that need a prescription. If nothing important, say so in one line. End with: "${SAFETY_NOTE_AR}"`,
         [{ role: 'user', text: JSON.stringify({ cart: cart.map((l) => ({ name: l.item.name, generic: l.item.generic, form: l.item.form, strength: l.item.strength, qty: l.qty, needsPrescription: l.item.rx })), patient: c ? { allergies: c.allergies, chronic: c.chronic } : null, hasPrescription: !!rxId }) }]);
-      setCheck(out);
-    } catch (e) { setCheck('⚠ ' + (e as Error).message); }
+      if (basketRef.current === asked) setCheck(out);
+    } catch (e) { if (basketRef.current === asked) setCheck('⚠ ' + (e as Error).message); }
   }
 
   return (
@@ -248,11 +266,12 @@ export default function POS() {
                   <b>{i.name}</b>
                   <span className="small muted">{[i.generic, i.strength].filter(Boolean).join(' · ')}</span>
                   <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{st}</span></span></span>
+                  {(subCount.get(i.id) || 0) > 0 && <span role="button" tabIndex={0} className="prod-sub" data-tour="pos-substitute" onClick={(e) => { e.stopPropagation(); setSubs({ item: i, swap: false }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setSubs({ item: i, swap: false }); } }}>{L('في بديل عندك', 'Substitute in stock')} (<span className="num">{subCount.get(i.id)}</span>)</span>}
                 </button>); })}
               {!results.length && <Empty>{L('ما في نتائج.', 'No results.')} <button className="btn sm" onClick={() => setReq(true)}>{L('سجّلو بدفتر النواقص', 'Add to shortages book')}</button></Empty>}
               {!results.length && refHits.length > 0 && <div className="card col" style={{ gridColumn: '1 / -1' }}>
                 <b className="small">{L('موجود بدليل الأدوية (مش بأصنافك):', 'In the drug reference (not in your items):')}</b>
-                {refHits.map((r) => <div key={r.id} className="spread small"><span>{r.nameAr || r.name} <span className="muted">{r.strength}</span></span><span className="row" style={{ gap: 6 }}><Money v={r.price} />{can('items.edit') && <button className="btn sm" onClick={async () => { const id = uid(); await db.items.add({ id, name: r.nameAr || r.name, nameEn: r.nameAr ? r.name : undefined, strength: r.strength, form: r.form, barcode: r.barcode, company: r.company, price: r.price, officialPrice: r.price, minStock: 5, rx: false, createdAt: Date.now() }); const it = await db.items.get(id); if (it) add(it); }}>{L('أضف وبيع', 'Add & sell')}</button>}</span></div>)}
+                {refHits.map((r) => <div key={r.id} className="spread small"><span>{r.nameAr || r.name} <span className="muted">{r.strength}</span></span><span className="row" style={{ gap: 6 }}><Money v={r.price} />{can('items.edit') && <button className="btn sm" onClick={async () => { const id = uid(); await db.items.add({ id, name: r.nameAr || r.name, nameEn: r.nameAr ? r.name : undefined, strength: r.strength, form: r.form, barcode: r.barcode, company: r.company, generic: r.generic, price: r.price, officialPrice: r.price, minStock: 5, rx: false, createdAt: Date.now() }); const it = await db.items.get(id); if (it) add(it); }}>{L('أضف وبيع', 'Add & sell')}</button>}</span></div>)}
                 <span className="small muted">{L('المخزون صفر لحد ما تستلم بضاعة.', 'Stock stays zero until you receive goods.')}</span>
               </div>}
             </div>
@@ -269,6 +288,7 @@ export default function POS() {
                   <b>{l.item.name}</b>
                   <span className="small muted"><Money v={l.price} /> × <span className="num">{l.qty}</span> = <Money v={l.price * l.qty} /></span>
                   {l.qty > st && <span className="pill r">{L('الكمية أكبر من المخزون', 'More than in stock')}</span>}
+                  {usable && l.qty > (usable.get(l.item.id) || 0) && substitutesFor(l.item, items, usable).length > 0 && <button className="btn sm" data-tour="pos-swap" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs({ item: l.item, swap: true })}>{L('شوفي البديل', 'See substitutes')}</button>}
                   {l.item.rx && !rxId && <span className="pill a">{L('يحتاج وصفة', 'Prescription item')}</span>}
                 </div>
                 <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -277,6 +297,7 @@ export default function POS() {
                 </div>
               </div>); })}
             {cart.length > 0 && <>
+              <SafetyBox safety={safety} customer={!!cust} allergies={cust?.allergies} onFill={can('items.edit') ? () => go('items', 'nogeneric') : undefined} />
               <button className="btn sm" onClick={aiCheck}><Icon n="spark" />{L('افحص التداخلات والتحذيرات', 'Check interactions & warnings')}</button>
               <div className="spread small muted"><span>{L('الدفع', 'Payment')}</span><Help id="pos.payment" /></div>
               {check && <div className={'alert small ' + (check === '…' ? 'g' : '')} style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{check === '…' ? <span className="spin" /> : check}</div>}
@@ -299,6 +320,7 @@ export default function POS() {
               {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
               {lo.enabled && cust && <div className="small muted">{L('رح يكسب', 'Will earn')} <span className="num">{Math.floor(Math.min(paid, due) / lo.earnPer)}</span> {L('نقطة', 'points')} · {L('رصيده', 'balance')} <span className="num">{cust.points || 0}</span></div>}
               {method !== 'debt' && paidStr !== '' && <div className="spread small"><span>{change >= 0 ? L('الباقي للزبون', 'Change') : L('يُسجّل ديناً', 'Goes on account')}</span><Money v={Math.abs(change)} /></div>}
+              {safety.hits.some((h) => h.level === 'high') && <div className="small" style={{ color: 'var(--red)', fontWeight: 700 }}>{L('في تحذير عالفاتورة فوق: اقريه قبل ما تكمّلي.', 'There is a warning above: read it before you complete the sale.')}</div>}
               <div className="row pos-end" style={{ flexWrap: 'nowrap', gap: 8 }}><button className="btn pri" style={{ minHeight: 54, fontSize: 18, flex: 1 }} onClick={() => checkout()}>{L('إتمام البيع', 'Complete sale')}</button><button className="btn danger" style={{ minHeight: 54 }} onClick={clearAll}>{L('إلغاء', 'Cancel')}</button></div>
               <div id="cart-end" style={{ height: 1, scrollMarginBottom: 110 }} />
             </>}
@@ -310,7 +332,8 @@ export default function POS() {
         <span className="small muted">{L('بدها المزامنة السحابية ونت. للرجوع من شاشة الزبون اكبسي × بالزاوية.', 'Needs cloud sync and internet. To leave the display, tap × in the corner.')}</span>
       </Modal>}
       {ctl && <ControlledModal items={cart.filter((l) => l.item.controlled)} customerId={customerId || undefined} patient={cust?.name} onClose={() => setCtl(false)} onDone={(id) => { setCtl(false); setRxId(id); checkout(id); }} />}
-      {info && <ItemInfoModal item={info} stock={stock.get(info.id) || 0} onClose={() => setInfo(null)} onAdd={() => { add(info); setInfo(null); }} on3D={() => go('shop', 'item:' + info.id)} />}
+      {subs && usable && <SubstitutesModal item={subs.item} items={items} usable={usable} swap={subs.swap} allergies={cust?.allergies} onPick={useSubstitute} onClose={() => setSubs(null)} />}
+      {info && <ItemInfoModal onSubs={usable && substitutesFor(info, items, usable).length > 0 ? () => { setSubs({ item: info, swap: false }); setInfo(null); } : undefined} item={info} stock={stock.get(info.id) || 0} onClose={() => setInfo(null)} onAdd={() => { add(info); setInfo(null); }} on3D={() => go('shop', 'item:' + info.id)} />}
       {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(code) => { setScan(false); if (cardHit(code)) return; const it = items.find((i) => i.barcode === code); if (it) add(it); else setQ(code); }} />}
       {receipt && <Receipt sale={receipt} onClose={() => setReceipt(null)} />}
       {req && <RequestModal initialName={q} onClose={() => setReq(false)} />}

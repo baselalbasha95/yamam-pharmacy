@@ -4,6 +4,7 @@ import { db, stockMap } from './db';
 import { today, daysUntil } from './util';
 import { dueRefills } from './pages/Refills';
 import type { AppSettings } from './settings';
+import { fridgeState } from './fridge';
 
 export async function morningCheck(s: AppSettings, L: (a: string, e: string) => string, force = false) {
   const on = (await db.settings.get('dailyNotify'))?.value === true;
@@ -15,7 +16,9 @@ export async function morningCheck(s: AppSettings, L: (a: string, e: string) => 
   const soon = batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) >= 0 && daysUntil(b.expiry) <= s.expiryWarnDays).length;
   const low = items.filter((i) => (sm.get(i.id) || 0) <= i.minStock).length;
   const refills = dueRefills(customers, s.refillDaysBefore).length;
+  const fr = await fridgeState();
   const parts = [
+    fr.bad && `${L('حرارة البراد', 'fridge')}: ${fr.bad.temp}°C`, fr.used && !fr.bad && (fr.due || new Date().getHours() < 9) && L('سجّلي حرارة البراد', 'record the fridge temperature'),
     expired && `${L('منتهي', 'expired')}: ${expired}`, soon && `${L('قرب ينتهي', 'expiring')}: ${soon}`, low && `${L('ناقص', 'low stock')}: ${low}`,
     refills && `${L('تذكير أدوية', 'refills due')}: ${refills}`, arrived && `${L('طلبات وصلت', 'requests arrived')}: ${arrived}`,
   ].filter(Boolean) as string[];

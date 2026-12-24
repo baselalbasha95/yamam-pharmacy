@@ -1,5 +1,9 @@
 import { applySampleIcons } from '../seed';
 import { ItemBarcode } from '../components/ItemInfo';
+import { ShelfSpot } from '../components/ShelfPicture';
+import { FridgeTab } from './Fridge';
+import { IngredientFill, PriceChangeModal } from './InventoryTools';
+import { needsIngredient } from '../ingredients';
 import { saveDoc } from '../docs';
 import { DocLink } from '../components/DocLink';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -18,19 +22,19 @@ import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
 import { OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
 import { readTable, findColumns, normDate, fileKind, readDocxText, ANY_FILE_ACCEPT } from '../tables';
 
-type Filter = 'all' | 'low' | 'expiring' | 'expired' | 'new' | 'nobarcode';
+type Filter = 'all' | 'low' | 'expiring' | 'expired' | 'new' | 'nobarcode' | 'nogeneric';
 
 export default function Inventory() {
   const { L, s } = useSettings();
   const { param, go } = useNav();
-  const [f, setF] = useState<Filter>((['low', 'expiring', 'expired', 'new', 'nobarcode'].includes(param || '') ? param : 'all') as Filter);
+  const [f, setF] = useState<Filter>((['low', 'expiring', 'expired', 'new', 'nobarcode', 'nogeneric'].includes(param || '') ? param : 'all') as Filter);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Item | 'new' | null>(null);
   const [imp, setImp] = useState(false);
   const { can } = useAuth();
   const canEdit = can('items.edit');
-  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref'>(param === 'ref' ? 'ref' : 'items');
-  const [prices, setPrices] = useState(false); const [labels, setLabels] = useState<string[] | null>(null);
+  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref' | 'fridge'>(param === 'ref' || param === 'fridge' ? param : 'items');
+  const [prices, setPrices] = useState(false); const [change, setChange] = useState(false); const [labels, setLabels] = useState<string[] | null>(null);
 
   const rows = useLiveQuery(async () => {
     const [items, batches] = await Promise.all([db.items.orderBy('name').toArray(), db.batches.toArray()]);
@@ -47,7 +51,7 @@ export default function Inventory() {
   const opened = useRef('');
   useEffect(() => { if (param?.startsWith('edit:') && opened.current !== param) { const r = rows.find((x) => x.i.id === param.slice(5)); if (r) { opened.current = param; setEdit(r.i); } } }, [param, rows]);
   const list = rows.filter((r) => matches(q, r.i.name, r.i.generic, r.i.barcode, r.i.company, r.i.category)).filter((r) =>
-    f === 'low' ? r.stock <= r.i.minStock : f === 'expired' ? r.exp > 0 : f === 'expiring' ? !!r.next && daysUntil(r.next) <= s.expiryWarnDays : f === 'new' ? r.i.createdAt >= Date.now() - 7 * 864e5 : f === 'nobarcode' ? !r.i.barcode : true);
+    f === 'low' ? r.stock <= r.i.minStock : f === 'expired' ? r.exp > 0 : f === 'expiring' ? !!r.next && daysUntil(r.next) <= s.expiryWarnDays : f === 'new' ? r.i.createdAt >= Date.now() - 7 * 864e5 : f === 'nobarcode' ? !r.i.barcode : f === 'nogeneric' ? needsIngredient(r.i) : true);
 
   function exportCSV() {
     downloadText(`stock-${today()}.csv`, toCSV([['name', 'generic', 'barcode', 'category', 'price', 'stock', 'next_expiry', 'expired_qty', 'cost_value'], ...rows.map((r) => [r.i.name, r.i.generic || '', r.i.barcode || '', r.i.category || '', r.i.price, r.stock, r.next || '', r.exp, Math.round(r.value)])]), 'text/csv');
@@ -56,17 +60,17 @@ export default function Inventory() {
   return (
     <>
       <div className="head"><h1>{L('الأدوية والمخزون', 'Medicines & stock')}<Help id="items" /></h1>
-        <div className="row" data-tour="items-tools">{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}</div>
+        <div className="row" data-tour="items-tools">{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}{canEdit && <button className="btn" data-tour="items-pricechange" onClick={() => setChange(true)}>{L('غيّري أسعار مجموعة', 'Change group prices')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}</div>
       </div>
-      {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
-      {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button></div>}
-      {view === 'offers' ? <OffersTab /> : view === 'count' ? <CountTab /> : view === 'ref' ? <DrugRefTab /> : <>
+      {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
+      {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
+      {view === 'offers' ? <OffersTab /> : view === 'count' ? <CountTab /> : view === 'ref' ? <DrugRefTab /> : view === 'fridge' ? <FridgeTab /> : <>
       <div className="tabs">
-        {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')]] as [Filter, string][]).map(([k, t]) => <button key={k} className={'tab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{t}</button>)}
+        {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')], ['nogeneric', L('بلا مادة فعالة', 'No ingredient')]] as [Filter, string][]).map(([k, t]) => <button key={k} className={'tab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{t}</button>)}
       </div>
       <input className="in" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
       {f === 'nobarcode' && list.length > 0 && <div className="row"><button className="btn" data-tour="items-print-all-bc" onClick={() => setLabels(list.map((r) => r.i.id))}><Icon n="barcode" />{L('اطبع باركود لكلهن', 'Print barcodes for all of them')} <span className="num">({list.length})</span></button></div>}
-      <div className="card scroll" data-tour="items-list">
+      {f === 'nogeneric' && canEdit ? <IngredientFill items={list.map((r) => r.i)} /> : <div className="card scroll" data-tour="items-list">
         <table className="tbl stack item-rows"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المادة الفعالة', 'Ingredient')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('السعر', 'Price')}</th><th>{L('أقرب انتهاء', 'Next expiry')}</th><th></th></tr></thead>
           <tbody>{list.map((r) => (
             <tr key={r.i.id} className={canEdit ? 'click' : ''} onClick={() => canEdit && setEdit(r.i)}>
@@ -78,9 +82,10 @@ export default function Inventory() {
               <td>{r.exp > 0 && <span className="pill r">{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span>} <button className="btn sm ghost go3d" data-tour="item-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + r.i.id); }}>3D</button></td>
             </tr>))}</tbody></table>
         {!list.length && <Empty>{L('ما في أصناف هون', 'Nothing here')}</Empty>}
-      </div>
+      </div>}
       </>}
       {prices && <PriceImportModal onClose={() => setPrices(false)} />}
+      {change && <PriceChangeModal onClose={() => setChange(false)} />}
       {labels && <LabelsModal preset={labels} onClose={() => setLabels(null)} />}
       {edit && <ItemModal item={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
       {imp && <ImportModal onClose={() => setImp(false)} />}
@@ -146,7 +151,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
           set(r ? { name: v, nameEn: r.nameAr ? r.name : it.nameEn, strength: r.strength || it.strength, form: r.form || it.form, barcode: r.barcode || it.barcode, company: r.company || it.company, generic: r.generic || it.generic, price: r.price, officialPrice: r.price } : { name: v });
         }} autoFocus={!item && !isTouch} />
           {!item && <datalist id="drugref-names">{refs.slice(0, 400).map((r) => <option key={r.id} value={r.nameAr || r.name}>{[r.name, r.strength, r.price].filter(Boolean).join(' · ')}</option>)}</datalist>}</Field>
-        <Field label={L('المادة الفعالة', 'Active ingredient')}><input className="in" dir="ltr" value={it.generic || ''} onChange={(e) => set({ generic: e.target.value })} /></Field>
+        <Field label={L('المادة الفعالة', 'Active ingredient')}><input className="in" dir="ltr" value={it.generic || ''} onChange={(e) => set({ generic: e.target.value })} />{it.generic && needsIngredient(it) && <span className="small muted">{L('هاد وصف مش مادة فعالة: اكتبي اسم المادة مشان الفحص الفوري والبدائل.', 'This is a description, not an ingredient: write the ingredient for the instant check and substitutes.')}</span>}</Field>
         <Field label={L('الشكل', 'Form')}><input className="in" value={it.form || ''} onChange={(e) => set({ form: e.target.value })} /></Field>
         <Field label={L('التركيز', 'Strength')}><input className="in" dir="ltr" value={it.strength || ''} onChange={(e) => set({ strength: e.target.value })} /></Field>
         <Field label={L('الشركة', 'Company')}><input className="in" value={it.company || ''} onChange={(e) => set({ company: e.target.value })} /></Field>
@@ -162,8 +167,10 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
         <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><input className="in" inputMode="numeric" value={it.minStock} onChange={(e) => set({ minStock: Number(e.target.value) })} /></Field>
         <Field label={L('مكانه بالرفوف', 'Shelf')}><select className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })}><option value="">{L('تلقائي (حسب التصنيف)', 'Automatic (by category)')}</option>{SHELF_PLACES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}{it.shelf && !SHELF_PLACES.some((p) => p[0] === it.shelf) ? <option value={it.shelf}>{it.shelf}</option> : null}</select></Field>
         <label className="check"><input type="checkbox" checked={it.rx} onChange={(e) => set({ rx: e.target.checked })} />{L('يحتاج وصفة', 'Needs prescription')}</label>
+        <label className="check" data-tour="item-notdrug"><input type="checkbox" checked={!!it.notDrug} onChange={(e) => set({ notDrug: e.target.checked })} />{L('مش دوا (تجميل، شامبو…): بلا مادة فعالة', 'Not a medicine (cosmetic, shampoo…): no active ingredient')}</label>
         <label className="check" data-tour="item-controlled"><input type="checkbox" checked={!!it.controlled} onChange={(e) => set({ controlled: e.target.checked, rx: e.target.checked || it.rx })} />{L('دوا مخدّر (ما بينباع إلا بوصفة مسجّلة)', 'Controlled drug (sold only with a recorded prescription)')}</label>
       </div>
+      {item && <ShelfSpot item={it} />}
       <div className="row"><button className="btn sm" onClick={aiFill} disabled={busy || !it.name}><Icon n="spark" />{L('عبّي التفاصيل بالذكاء الاصطناعي', 'Fill details with AI')}</button><button className="btn sm" onClick={aiAlt} disabled={busy || !it.name}><Icon n="spark" />{L('البدائل والجرعة', 'Alternatives & dose')}</button>{busy && <span className="spin" />}</div>
       {ai && <div className="alert g small" style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{ai}</div>}
 

@@ -11,14 +11,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ItemPic } from '../components/ItemPic';
 import { makeIcon, queueIcons, iconQueue } from '../icons';
 import { useEffect, useRef, useState } from 'react';
-import { db, uid, audit, adjustStock, addBatch, disposeExpired, deleteItem, type Item, type Batch, type DrugRef } from '../db';
+import { db, uid, audit, adjustStock, addBatch, disposeExpired, deleteItem, stockSplit, usableMap, type Item, type Batch, type DrugRef } from '../db';
 import { useAuth } from '../auth';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { SHELF_PLACES } from '../shop3d/packs';
-import { D, Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput } from '../components/ui';
-import { daysUntil, downloadText, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
+import { D, Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, useOnce } from '../components/ui';
+import { daysUntil, downloadText, fullName, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
 import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
 import { OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
 import { readTable, findColumns, normDate, fileKind, readDocxText, ANY_FILE_ACCEPT } from '../tables';
@@ -38,11 +38,10 @@ export default function Inventory() {
   const [prices, setPrices] = useState(false); const [change, setChange] = useState(false); const [labels, setLabels] = useState<string[] | null>(null);
 
   const rows = useLiveQuery(async () => {
-    const [items, batches] = await Promise.all([db.items.orderBy('name').toArray(), db.batches.toArray()]);
+    const [items, batches, split] = await Promise.all([db.items.orderBy('name').toArray(), db.batches.toArray(), stockSplit()]);
     return items.map((i) => {
       const bs = batches.filter((b) => b.itemId === i.id && b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
-      const stock = batches.filter((b) => b.itemId === i.id).reduce((a, b) => a + b.qty, 0);
-      const exp = bs.filter((b) => daysUntil(b.expiry) < 0).reduce((a, b) => a + b.qty, 0);
+      const { usable: stock, expired: exp } = split.get(i.id) || { usable: 0, expired: 0 }; // expired boxes are shown beside it, not counted in it
       const next = bs.find((b) => daysUntil(b.expiry) >= 0)?.expiry;
       return { i, stock, exp, next, value: bs.reduce((a, b) => a + b.qty * b.cost, 0) };
     });
@@ -61,7 +60,7 @@ export default function Inventory() {
   return (
     <>
       <div className="head"><h1>{L('الأدوية والمخزون', 'Medicines & stock')}<Help id="items" /></h1>
-        <div className="row" data-tour="items-tools">{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}{canEdit && <button className="btn" data-tour="items-pricechange" onClick={() => setChange(true)}>{L('غيّري أسعار مجموعة', 'Change group prices')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}</div>
+        <div className="row" data-tour="items-tools">{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}{canEdit && <button className="btn" data-tour="items-pricechange" onClick={() => setChange(true)}>{L('غيّري أسعار مجموعة', 'Change group prices')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button></div>
       </div>
       {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
       {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
@@ -75,12 +74,12 @@ export default function Inventory() {
         <table className="tbl stack item-rows"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المادة الفعالة', 'Ingredient')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('السعر', 'Price')}</th><th>{L('أقرب انتهاء', 'Next expiry')}</th><th></th></tr></thead>
           <tbody>{list.map((r) => (
             <tr key={r.i.id} className={canEdit ? 'click' : ''} onClick={() => canEdit && setEdit(r.i)}>
-              <td data-l={L('الصنف', 'Item')}><span className="row ir-item" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}><ItemPic item={r.i} size={38} /><span className="ir-text"><b>{r.i.name}</b> <span className="small muted">{r.i.strength}</span>{r.i.barcode ? <div className="small muted"><span className="num">{r.i.barcode}</span></div> : <div className="small row" style={{ color: 'var(--amber, #b7791f)', gap: 6 }}>{L('بلا باركود', 'No barcode')}<button className="btn sm ghost" data-tour="item-print-bc" title={L('اعملّو باركود واطبعي ملصق', 'Make a barcode and print a label')} onClick={(e) => { e.stopPropagation(); setLabels([r.i.id]); }}><Icon n="barcode" />{L('اطبع باركود', 'Print barcode')}</button></div>}</span></span></td>
+              <td data-l={L('الصنف', 'Item')}><span className="row ir-item" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}><ItemPic item={r.i} size={38} /><span className="ir-text"><div style={{ whiteSpace: 'normal' }}><b>{r.i.name}</b> <span className="small muted"><bdi>{r.i.strength}</bdi></span></div>{r.i.barcode ? <div className="small muted"><span className="num">{r.i.barcode}</span></div> : <div className="small row" style={{ color: 'var(--amber, #b7791f)', gap: 6 }}>{L('بلا باركود', 'No barcode')}<button className="btn sm ghost" data-tour="item-print-bc" title={L('اعملّو باركود واطبعي ملصق', 'Make a barcode and print a label')} onClick={(e) => { e.stopPropagation(); setLabels([r.i.id]); }}><Icon n="barcode" />{L('اطبع باركود', 'Print barcode')}</button></div>}</span></span></td>
               <td data-l={L('المادة الفعالة', 'Ingredient')} className="muted">{r.i.generic}</td>
-              <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><span className="num">{r.stock}</span></span></td>
+              <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><span className="num">{r.stock}</span></span>{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span></>}</td>
               <td data-l={L('السعر', 'Price')}><Money v={r.i.price} />{r.i.officialPrice != null && r.i.price > r.i.officialPrice && <span className="pill r" title={L('أعلى من السعر الرسمي', 'Above official price')}>{L('فوق الرسمي', 'Above official')}</span>}</td>
               <td data-l={L('أقرب انتهاء', 'Next expiry')}>{r.next ? <span className={'pill ' + (daysUntil(r.next) <= s.expiryWarnDays ? 'a' : '')}><D v={r.next} /></span> : '—'}</td>
-              <td>{r.exp > 0 && <span className="pill r">{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span>} <button className="btn sm ghost go3d" data-tour="item-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + r.i.id); }}>3D</button></td>
+              <td><button className="btn sm ghost go3d" data-tour="item-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + r.i.id); }}>3D</button></td>
             </tr>))}</tbody></table>
         {!list.length && <Empty>{L('ما في أصناف هون', 'Nothing here')}</Empty>}
       </div>}
@@ -109,7 +108,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   const { L, s } = useSettings();
   const [it, setIt] = useState<Item>(item || { id: uid(), name: '', price: 0, minStock: 5, rx: false, createdAt: Date.now() });
   const [qty, setQty] = useState(''); const [exp, setExp] = useState(''); const [cost, setCost] = useState('');
-  const [adj, setAdj] = useState(''); const [recall, setRecall] = useState(false); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false);
+  const [adj, setAdj] = useState(''); const [recall, setRecall] = useState(false); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false); const [saving, once] = useOnce();
   const batches = useLiveQuery(() => (item ? db.batches.where('itemId').equals(item.id).toArray() : Promise.resolve([] as Batch[])), [item?.id]) || [];
   const refs = useLiveQuery(() => (item ? Promise.resolve([] as DrugRef[]) : db.drugref.toArray()), [item?.id]) || [];
   const set = (p: Partial<Item>) => setIt({ ...it, ...p });
@@ -135,8 +134,8 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   async function aiAlt() {
     setBusy(true); setAi('');
     try {
-      const all = await db.items.toArray();
-      const same = all.filter((x) => x.id !== it.id && it.generic && x.generic && x.generic.toLowerCase() === it.generic.toLowerCase()).map((x) => x.name);
+      const [all, have] = [await db.items.toArray(), await usableMap()];
+      const same = all.filter((x) => x.id !== it.id && it.generic && x.generic && x.generic.toLowerCase() === it.generic.toLowerCase()).map((x) => `${fullName(x)} (${(have.get(x.id) || 0) > 0 ? 'in stock' : 'none left'})`);
       const out = await aiChat(s.ai, `You help a pharmacist. Reply in ${s.lang === 'ar' ? 'Arabic' : s.lang}. Be concise. End with: "${SAFETY_NOTE_AR}"`,
         [{ role: 'user', text: `Medicine: ${it.name} (${it.generic || '?'} ${it.strength || ''} ${it.form || ''}). Items in my pharmacy with the same ingredient: ${same.join(', ') || 'none'}. My other items: ${all.slice(0, 300).map((x) => `${x.name}[${x.generic || ''}]`).join('; ')}.\nGive: 1) the usual adult dose and key warnings in 3 lines, 2) equivalent alternatives I have in stock, 3) common alternatives by ingredient if I have none.` }]);
       setAi(out);
@@ -145,7 +144,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   }
 
   return (
-    <Modal side title={item ? it.name : L('صنف جديد', 'New item')} onClose={onClose} footer={<>{item && can('delete') && <button className="btn danger" onClick={del}><Icon n="trash" />{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
+    <Modal side title={item ? it.name : L('صنف جديد', 'New item')} onClose={onClose} footer={<>{item && can('delete') && <button className="btn danger" onClick={del}><Icon n="trash" />{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={saving} onClick={() => once(save)}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الاسم التجاري', 'Trade name')}><input className="in" list="drugref-names" value={it.name} onChange={(e) => {
           const v = e.target.value; const r = !item ? refs.find((x) => (x.nameAr || x.name) === v) : undefined;
@@ -183,12 +182,12 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
         </div>
       ) : (
         <div className="col">
-          <div className="spread"><h3>{L('الدفعات', 'Batches')}<Help id="items.batches" /></h3>{batches.some((b) => b.qty > 0 && daysUntil(b.expiry) < 0) && <button className="btn sm danger" onClick={() => disposeExpired(it.id)}>{L('إتلاف المنتهي', 'Dispose expired')}</button>}</div>
+          <div className="spread"><h3>{L('الدفعات', 'Batches')}<Help id="items.batches" /></h3>{batches.some((b) => b.qty > 0 && daysUntil(b.expiry) < 0) && <button className="btn sm danger" disabled={saving} onClick={() => once(() => disposeExpired(it.id))}>{L('إتلاف المنتهي', 'Dispose expired')}</button>}</div>
           <table className="tbl"><thead><tr><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('الكلفة', 'Cost')}</th><th>{L('رقم الدفعة', 'Batch')}</th></tr></thead>
             <tbody>{batches.filter((b) => b.qty !== 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => <tr key={b.id}><td><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : daysUntil(b.expiry) <= s.expiryWarnDays ? 'a' : '')}><D v={b.expiry === '9999-12-31' ? '—' : b.expiry} /></span></td><td><span className="num">{b.qty}</span></td><td><Money v={b.cost} /></td><td className="small muted">{b.batchNo}</td></tr>)}</tbody></table>
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <Field label={L('تعديل جرد (+ أو −)', 'Stock count adjustment (+/−)')}><input className="in" inputMode="numeric" value={adj} onChange={(e) => setAdj(typeAmount(e.target.value, adj))} style={{ width: 140 }} /></Field>
-            <button className="btn" onClick={async () => { const d = readAmount(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } }}>{L('تطبيق', 'Apply')}</button>
+            <button className="btn" disabled={saving} onClick={() => once(async () => { const d = readAmount(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } })}>{L('تطبيق', 'Apply')}</button>
           </div>
           <div className="small muted">{L('لإضافة بضاعة جديدة مع تاريخ انتهاء استعمل "استلام بضاعة" من صفحة الموردين.', 'To add new stock with an expiry date, use "Receive stock" on the Suppliers page.')}</div>
           {(it.docId || it.priceDocId) && <div className="row" style={{ gap: 6 }}><DocLink id={it.docId} label={L('ملف الاستيراد', 'Import file')} /><DocLink id={it.priceDocId} label={L('نشرة السعر', 'Price list')} /></div>}
@@ -209,7 +208,7 @@ function ImportModal({ onClose }: { onClose: () => void }) {
   const docRef = useRef<string | undefined>(undefined);
   const { L, s } = useSettings();
   const [rows, setRows] = useState<ImpRow[] | null>(null);
-  const [msg, setMsg] = useState(''); const [progress, setProgress] = useState('');
+  const [busy, once] = useOnce(); const [msg, setMsg] = useState(''); const [progress, setProgress] = useState('');
   const num = (v: unknown) => Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0;
 
   async function withExisting(raw: Omit<ImpRow, 'pick' | 'existingId'>[]) {
@@ -305,7 +304,7 @@ function ImportModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title={L('استيراد أصناف من ملف', 'Import items from a file')} onClose={onClose} footer={rows?.length ? <><button className="btn" onClick={() => setRows(null)}>{L('رجوع', 'Back')}</button><button className="btn pri" onClick={doImport} disabled={!rows.some((r) => r.pick)}>{L('استورد المختار', 'Import selected')} (<span className="num">{rows.filter((r) => r.pick).length}</span>)</button></> : undefined}>
+    <Modal title={L('استيراد أصناف من ملف', 'Import items from a file')} onClose={onClose} footer={rows?.length ? <><button className="btn" onClick={() => setRows(null)}>{L('رجوع', 'Back')}</button><button className="btn pri" onClick={() => once(doImport)} disabled={busy || !rows.some((r) => r.pick)}>{L('استورد المختار', 'Import selected')} (<span className="num">{rows.filter((r) => r.pick).length}</span>)</button></> : undefined}>
       {!rows && <>
         <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>{L('ارفع أي ملف فيه أصناف: Excel، أو CSV، أو PDF، أو Word، أو صورة، أو نص. ملفات Excel وCSV بتنقرأ مباشرة (أسماء الأعمدة بالعربي أو الإنكليزي، متل الاسم، الباركود، السعر، الكمية، الانتهاء). باقي الأنواع بيقراها الذكاء الاصطناعي. قبل الاستيراد بتشوف كل شي وبتختار.', 'Upload any file with items: Excel, CSV, PDF, Word, a photo or text. Excel/CSV are read directly (Arabic or English column names such as name, barcode, price, quantity, expiry); other types are read by the AI. You review everything before importing.')}</p>
         {!progress && <input type="file" accept={ANY_FILE_ACCEPT} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />}
@@ -342,9 +341,9 @@ function RecallModal({ item, onClose }: { item: Item; onClose: () => void }) {
     return { people: [...people.values()], anon, left: batches.find((b) => b.id === bid)?.qty || 0 };
   }, [bid, batches.length]);
   const b = batches.find((x) => x.id === bid);
-  const msg = (name: string) => L(`مرحبا ${name}، معك ${s.pharmacyName}. الدوا ${item.name} اللي اشتريتو من عنا (دفعة ${b?.batchNo || b?.expiry || ''}) انسحب من السوق. لا تستعملو، ورجّعو عالصيدلية ومنبدّلك ياه.`, `Hello ${name}, this is ${s.pharmacyName}. The ${item.name} you bought from us (batch ${b?.batchNo || b?.expiry || ''}) has been recalled. Please do not use it and bring it back for a replacement.`);
+  const msg = (name: string) => L(`مرحبا ${name}، معك ${s.pharmacyName}. الدوا ${fullName(item)} اللي اشتريتو من عنا (دفعة ${b?.batchNo || b?.expiry || ''}) انسحب من السوق. لا تستعملو، ورجّعو عالصيدلية ومنبدّلك ياه.`, `Hello ${name}, this is ${s.pharmacyName}. The ${fullName(item)} you bought from us (batch ${b?.batchNo || b?.expiry || ''}) has been recalled. Please do not use it and bring it back for a replacement.`);
   return (
-    <Modal title={L('سحب دفعة', 'Batch recall') + ' · ' + item.name} onClose={onClose}>
+    <Modal title={L('سحب دفعة', 'Batch recall') + ' · ' + fullName(item)} onClose={onClose}>
       <Field label={L('الدفعة', 'Batch')}><select className="in" value={bid} onChange={(e) => setBid(e.target.value)}><option value="">—</option>{batches.sort((a, x) => a.expiry.localeCompare(x.expiry)).map((x) => <option key={x.id} value={x.id}>{(x.batchNo || L('بلا رقم', 'no number'))} · {x.expiry} · {L('باقي', 'left')} {x.qty}</option>)}</select></Field>
       {res && <div className="col" style={{ gap: 8 }}>
         <div className="small">{L('باقي من هالدفعة بالصيدلية:', 'Still in the pharmacy:')} <b className="num">{res.left}</b>{res.left > 0 && <> · {L('وقّفي بيعها ورجّعيها للمستودع من "تبديلات ومرتجعات".', 'Stop selling it and return it from "Exchanges & returns".')}</>}</div>

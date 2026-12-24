@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { db, uid, recordPayment, type Customer, type PayMethod, type Sale, type Payment } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, useOnce } from '../components/ui';
 import { fmtDate, matches, isTouch } from '../util';
 import { code128Svg } from '../components/barcode';
 import { useAuth } from '../auth';
@@ -70,7 +70,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
   const live = useLiveQuery(() => (c ? db.customers.get(c.id) : undefined), [c?.id]);
   const sales = useLiveQuery(() => (c ? db.sales.where('customerId').equals(c.id).reverse().sortBy('at') : Promise.resolve([] as Sale[])), [c?.id]) || [];
   const pays = useLiveQuery(() => (c ? db.payments.where('customerId').equals(c.id).toArray() : Promise.resolve([] as Payment[])), [c?.id]) || [];
-  const { can } = useAuth();
+  const { can } = useAuth(); const [paying, once] = useOnce();
   const set = (p: Partial<Customer>) => setX({ ...x, ...p });
   const balance = live?.balance ?? x.balance;
   async function save() { if (!x.name.trim()) return; if (c && live) { // only what was changed in this window: another device may have added an allergy while it was open
@@ -101,12 +101,12 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <Field label={L('استلام دفعة', 'Receive payment')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field>
           <Field label={L('الطريقة', 'Method')}><select className="in" value={m} onChange={(e) => setM(e.target.value as PayMethod)}>{PAY_METHODS.filter((p) => p !== 'debt').map((p) => <option key={p} value={p}>{payLabel(p, L)}</option>)}</select></Field>
-          <button className="btn pri" onClick={pay}>{L('سجّل', 'Record')}</button>
+          <button className="btn pri" disabled={paying} onClick={() => once(pay)}>{L('سجّل', 'Record')}</button>
         </div>
         <h3>{L('السجل', 'History')}</h3>
         <table className="tbl"><tbody>
-          {[...sales.map((x) => ({ at: x.at, t: `${L('فاتورة', 'Invoice')} #${x.no}: ${x.lines.map((l) => l.name).join('، ')}`, v: x.total, owe: x.total - x.paid })), ...pays.map((p) => ({ at: p.at, t: L('دفعة', 'Payment') + ' · ' + payLabel(p.method, L), v: -p.amount, owe: -p.amount }))].sort((a, b) => b.at - a.at).slice(0, 40).map((r, i) => (
-            <tr key={i}><td><span className="num small">{fmtDate(r.at)}</span></td><td>{r.t}</td><td>{r.owe !== 0 && <span className={'pill ' + (r.owe > 0 ? 'r' : 'g')}><Money v={Math.abs(r.owe)} /></span>}</td></tr>))}
+          {[...sales.map((x) => ({ at: x.at, t: `${L('فاتورة', 'Invoice')} #${x.no}: ${x.lines.map((l) => l.name).join('، ')}`, back: x.returned, owe: x.returned ? 0 : x.total - x.paid - (x.insurerShare || 0) })), ...pays.map((p) => ({ at: p.at, t: L('دفعة', 'Payment') + ' · ' + payLabel(p.method, L), back: false, owe: -p.amount }))].sort((a, b) => b.at - a.at).slice(0, 40).map((r, i) => (
+            <tr key={i}><td><span className="num small">{fmtDate(r.at)}</span></td><td>{r.t}{r.back && <> <span className="pill">{L('مرتجعة', 'Returned')}</span></>}</td><td>{r.owe !== 0 && <span className={'pill ' + (r.owe > 0 ? 'r' : 'g')}><Money v={Math.abs(r.owe)} /></span>}</td></tr>))}
         </tbody></table>
       </>}
     </Modal>

@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, stockMap, type ChatAction, type ChatMsg, type Role, type Feedback } from '../db';
+import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, usableMap, type ChatAction, type ChatMsg, type Customer, type Role, type Feedback } from '../db';
 import { MAX_ROUNDS, runTool, splitTools, toolsRule } from '../aiTools';
 import { sendNote } from '../feedbackRemote';
 import { queueCart } from '../cartQueue';
 import { useNav } from '../App';
-import { norm } from '../util';
+import { fullName, norm } from '../util';
+import { matchMedicine } from '../match';
 import { useSettings, type AppSettings as Settings } from '../settings';
-import { Icon, Money } from './ui';
+import { Icon, Money, useOnce } from './ui';
 import { aiChat, pharmacySnapshot, SAFETY_NOTE_AR, type AIMsg } from '../ai';
 import { imageToDataURL } from '../util';
 import { useAuth, MATRIX, type Perm } from '../auth';
@@ -28,7 +29,7 @@ function systemFor(s: Settings, who: Who | null) {
   return `You are the AI assistant built into the management app of the pharmacy "${s.pharmacyName}" in Syria. Answer in ${ar ? 'Arabic (Syrian-friendly, clear)' : 'the language with code ' + s.lang}. Currency: ${s.currency.code} (${s.currency.symbol}).
 ${user}
 You handle both kinds of questions and decide from the question which one it is (some mix both, e.g. "what can I give instead that we have in stock?"):
-1) THE PHARMACY'S OWN DATA (sales, stock, debts, expiry, suppliers, orders): ${withData ? 'you receive a JSON snapshot of live data with each question; answer ONLY from it, do the arithmetic carefully, and say so when the data does not contain the answer. The snapshot includes items (with barcode and addedOn), itemsAddedLast7Days (barcode "NONE" = no barcode), drugReference (uploaded price lists: a reference, not stock), shortagesAndOrders and recentActivity (audit log).' : 'this user\'s role does not include the business data (profits, debts, reports). You only get the item list (names, prices, in stock). If they ask for business figures, tell them kindly that the owner or the pharmacist can see that.'}
+1) THE PHARMACY'S OWN DATA (sales, stock, debts, expiry, suppliers, orders): ${withData ? 'you receive a JSON snapshot of live data with each question; answer ONLY from it, do the arithmetic carefully, and say so when the data does not contain the answer. The snapshot includes items (with barcode and addedOn), itemsAddedLast7Days (barcode "NONE" = no barcode), drugReference (uploaded price lists: a reference, not stock) and shortagesAndOrders' + (who!.perms.includes('profit') ? ', and recentActivity (audit log).' : '. This user may not see profit, margins, costs or the activity log: they are not in the data. If asked, say kindly that the owner can see that; do not estimate them.') : 'this user\'s role does not include the business data (profits, debts, reports). You only get the item list (names, prices, in stock). If they ask for business figures, tell them kindly that the owner or the pharmacist can see that.'}
 2) CLINICAL DRUG QUESTIONS: interactions, doses by age/weight per the label, contraindications, pregnancy/breastfeeding, alternatives by active ingredient (prefer ones in stock), counselling points. Use international non-proprietary names next to trade names. When unsure, say so; point out when a case needs a doctor. End clinical answers with: "${SAFETY_NOTE_AR}"
 Keep answers short; use bullet lists for lists.`;
 }
@@ -38,10 +39,10 @@ const ACTIONS_RULE = `
 ACTIONS: You cannot change the pharmacy's data yourself, and you must NEVER say you saved, recorded, ordered or changed anything.
 The app can do these actions after the user taps a confirm button:
 - add_shortage: put an item on the order / shortages list ("دفتر النواقص"), fields: name (as in the data), qty (number), optional customerName, phone.
-- add_to_cart: when the user wants to SELL something ("بيع حبتين بنادول", "حطلي علبة أوغمنتين بالفاتورة"), put it on the till's invoice. Fields: name (exactly as in items), qty (packs; "حبة/علبة" = 1 pack, "حبتين" = 2). This one runs straight away (the user still completes the sale on the till), so reply like "حطيت 2 بنادول بالفاتورة" and do not ask for confirmation. If the item is not in items, say so and suggest similar names instead of adding it.
+- add_to_cart: when the user wants to SELL something ("بيع حبتين بنادول", "حطلي علبة أوغمنتين بالفاتورة"), put it on the till's invoice. Fields: name (exactly as in items, with the strength when several items share the name), qty (packs; "حبة/علبة" = 1 pack, "حبتين" = 2). This one runs straight away (the user still completes the sale on the till), so reply like "حطيت 2 بنادول بالفاتورة" and do not ask for confirmation. If the item is not in items, say so and suggest similar names instead of adding it.
 When the user clearly asks for such an action, write your short reply saying it is READY TO CONFIRM (e.g. "جهزتلك الطلب، اكبس تأكيد تحت"), then on the very last line put exactly:
 <<ACTIONS [{"type":"add_shortage","name":"...","qty":100}]>>  or  <<ACTIONS [{"type":"add_to_cart","name":"...","qty":2}]>>
-- record_payment: a customer paid (part of) their debt ("أبو أحمد دفع 50 ألف"). Fields: name (the customer's name as in the data), amount (number), optional method ("cash" default, or "shamcash", "syriatel", "mtn", "card"). Needs confirmation.
+- record_payment: a customer paid (part of) their debt ("أبو أحمد دفع 50 ألف"). Fields: name (the customer's full name as in the data; if several customers fit, ask which one, the app also lets the user choose), amount (number), optional method ("cash" default, or "shamcash", "syriatel", "mtn", "card"). Needs confirmation.
 - send_feedback: the user wants to send a note / request / problem report to the app developer ("ابعت ملاحظة لباسل إنو…", "سجّل ملاحظة إنو زر الطباعة ما بيشتغل"). Fields: name: a 3-6 word title, text: the full note in the user's own words (clear, complete, in their language). Needs confirmation; after it the note goes to the developer like the notes button does.
 <<ACTIONS [{"type":"record_payment","name":"...","amount":50000}]>>  or  <<ACTIONS [{"type":"send_feedback","name":"...","text":"..."}]>>
 Use several objects for several items. If the user asks for something else to be changed (prices, sales, stock), explain which page does it; do not pretend.
@@ -64,43 +65,59 @@ export function splitActions(text: string): { text: string; actions?: ChatAction
   } catch { return { text: text.replace(m[0], '').trim() }; }
 }
 
-/** Run (or cancel) the actions attached to one assistant message. */
-export async function resolveActions(msg: ChatMsg, ok: boolean) {
-  if (!msg.actions) return;
-  const next = [...msg.actions];
-  for (let i = 0; i < next.length; i++) {
-    if (next[i].status !== 'pending') continue;
-    let st: ChatAction['status'] = ok ? 'done' : 'cancelled';
-    if (ok) {
-      const a = next[i];
-      if (a.type === 'record_payment') {
-        const cs = await db.customers.toArray(); const k = norm(a.name);
-        const c = cs.find((x) => norm(x.name) === k) || cs.find((x) => norm(x.name).includes(k) || k.includes(norm(x.name)));
-        if (c) { await recordPayment({ customerId: c.id, amount: a.amount || 0, method: a.method || 'cash', note: 'AI' }); next[i] = { ...a, customerId: c.id, name: c.name }; } else st = 'notfound';
-      } else if (a.type === 'send_feedback') {
-        const f: Feedback = { id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route: 'assistant', kind: 'note', text: (a.name ? a.name + '\n' : '') + (a.text || ''), status: 'new' };
-        await db.feedback.add(f);
-        const u = await db.users.get(f.userId || ''); void sendNote(f, { name: u?.name, role: u?.role });
-      } else await addShortage(a);
-    }
-    next[i] = { ...next[i], status: st };
+/** The customers a spoken name can mean: the name inside theirs or theirs inside it (whole words), else any part of it. */
+export function customersNamed(cs: Customer[], name: string): Customer[] {
+  const k = norm(name).replace(/\s+/g, ' '), pad = (x: string) => ` ${norm(x).replace(/\s+/g, ' ')} `; if (!k) return [];
+  const hits = cs.filter((c) => c.name.trim() && (pad(c.name).includes(` ${k} `) || ` ${k} `.includes(pad(c.name))));
+  const exact = (c: Customer) => (pad(c.name).trim() === k ? 0 : 1);
+  return hits.length ? hits.sort((a, b) => exact(a) - exact(b)) : k.length > 2 ? cs.filter((c) => norm(c.name).includes(k)) : [];
+}
+
+/** Run (or cancel) the actions attached to one assistant message. A payment is recorded only for the customer shown on the card (`payer`). */
+export async function resolveActions(msg: ChatMsg, ok: boolean, payer: Record<number, Customer | undefined> = {}) {
+  // taken in one step, from the saved message: a second tap, or the same card open in two places, finds nothing left to do
+  const mine = await db.transaction('rw', db.chats, async () => {
+    const list = (await db.chats.get(msg.id))?.actions || [];
+    const take = list.map((_, i) => i).filter((i) => list[i].status === 'pending' && (!ok || list[i].type !== 'record_payment' || payer[i]));
+    const next = list.map((a, i) => (take.includes(i) ? { ...a, status: ok ? ('done' as const) : ('cancelled' as const), ...(ok && payer[i] ? { customerId: payer[i]!.id, name: payer[i]!.name } : {}) } : a));
+    if (take.length) await db.chats.update(msg.id, { actions: next });
+    return take.map((i) => ({ i, a: next[i] }));
+  });
+  if (ok) for (const { i, a } of mine) try {
+    if (a.type === 'record_payment') await recordPayment({ customerId: a.customerId, amount: a.amount || 0, method: a.method || 'cash', note: 'AI' });
+    else if (a.type === 'send_feedback') {
+      const f: Feedback = { id: uid(), at: Date.now(), userId: getCurrentUser(), device: deviceId(), route: 'assistant', kind: 'note', text: (a.name ? a.name + '\n' : '') + (a.text || ''), status: 'new' };
+      await db.feedback.add(f);
+      const u = await db.users.get(f.userId || ''); void sendNote(f, { name: u?.name, role: u?.role });
+    } else await addShortage(a);
+  } catch (e) { // not saved: it can be confirmed again
+    await db.chats.where('id').equals(msg.id).modify((m) => { m.actions![i].status = 'pending'; }); throw e;
   }
-  await db.chats.update(msg.id, { actions: next });
 }
 
 /** Confirm card under an assistant message. */
 export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void }) {
   const { L } = useSettings();
   const { go } = useNav();
+  const [busy, once] = useOnce(); const [picked, setPicked] = useState<Record<number, string>>({}); const [err, setErr] = useState('');
+  const isPay = !!msg.actions?.some((a) => a.type === 'record_payment' && a.status === 'pending'), noItem = !!msg.actions?.some((a) => a.type === 'add_to_cart' && a.status === 'notfound');
+  const cs = useLiveQuery(async () => (isPay ? db.customers.toArray() : undefined), [isPay]);
+  const items = useLiveQuery(async () => (noItem ? db.items.toArray() : undefined), [noItem]) || [];
   if (!msg.actions?.length) return null;
   const cartLines = msg.actions.filter((a) => a.type === 'add_to_cart');
   if (cartLines.length) return (
     <div className="card col action-card" style={{ alignSelf: 'flex-start', maxWidth: '94%', gap: 6, padding: 10 }}>
       <b className="small">{L('الفاتورة', 'Invoice')}</b>
-      {cartLines.map((a, i) => <div key={i} className="spread small"><span>{a.name}</span><span>× <span className="num">{a.qty}</span> {a.status === 'done' ? '✓' : L('مش موجود بالأصناف', 'not in your items')}</span></div>)}
+      {msg.actions.map((a, i) => { if (a.type !== 'add_to_cart') return null; const opts = a.status === 'notfound' ? matchMedicine(items, a.name).options : [];
+        return <div key={i} className="col small" style={{ gap: 4 }}><div className="spread"><span>{a.name}</span><span>× <span className="num">{a.qty}</span> {a.status === 'done' ? '✓' : opts.length ? L('أي واحد منهن؟', 'Which one?') : L('مش موجود بالأصناف', 'not in your items')}</span></div>
+          {opts.length > 0 && <div className="chips" data-tour="ai-pick-item">{opts.map((o) => <button key={o.id} className="chip" disabled={busy} onClick={() => once(async () => { await db.chats.update(msg.id, { actions: msg.actions!.map((x, j) => (j === i ? { ...x, status: 'done' as const, itemId: o.id, name: fullName(o) } : x)) }); queueCart([{ itemId: o.id, qty: a.qty || 1 }]); go('pos'); })}>{fullName(o)}</button>)}</div>}</div>; })}
       {cartLines.some((a) => a.status === 'done') && <button className="btn sm pri" onClick={() => go('pos')}>{L('روح عالفاتورة', 'Go to the invoice')}</button>}
     </div>
   );
+  const choices = msg.actions.map((a) => (a.type === 'record_payment' && a.status === 'pending' ? customersNamed(cs || [], a.name) : []));
+  const payer = Object.fromEntries(choices.map((c, i) => [i, c.length === 1 ? c[0] : c.find((x) => x.id === picked[i])]));
+  const unclear = msg.actions.some((a, i) => a.type === 'record_payment' && a.status === 'pending' && !payer[i]);
+  const run = (ok: boolean) => once(async () => { setErr(''); try { await resolveActions(msg, ok, payer); } catch (e) { setErr((e as Error).message); } });
   const pending = msg.actions.some((a) => a.status === 'pending');
   const kind = msg.actions[0].type;
   const title = kind === 'record_payment' ? L('بدو تأكيد: تسجيل دفعة', 'Needs confirmation: record a payment') : kind === 'send_feedback' ? L('بدو تأكيد: إرسال ملاحظة للمطوّر', 'Needs confirmation: send a note to the developer') : L('بدو تأكيد: إضافة لدفتر النواقص', 'Needs confirmation: add to the shortages list');
@@ -112,30 +129,41 @@ export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void 
       {msg.actions.map((a, i) => a.type === 'send_feedback'
         ? <div key={i} className="col small" style={{ gap: 2 }}><b>{a.name}</b><span style={{ whiteSpace: 'pre-wrap' }}>{a.text}</span><span>{mark(a)}</span></div>
         : a.type === 'record_payment'
-          ? <div key={i} className="spread small"><span>{a.name}</span><span><Money v={a.amount || 0} /> {mark(a)}</span></div>
+          ? <div key={i} className="col small" style={{ gap: 4 }}>
+            <div className="spread"><b>{payer[i]?.name || a.name}</b><span><Money v={a.amount || 0} /> {mark(a)}</span></div>
+            {payer[i] && choices[i].length === 1 && <CustomerLine c={payer[i]!} />}
+            {choices[i].length > 1 && <div className="col" style={{ gap: 4 }} data-tour="ai-pick-customer"><span className="muted">{L('في أكتر من زبون بهالاسم. مين اللي دفع؟', 'Several customers have this name. Who paid?')}</span>
+              {choices[i].slice(0, 12).map((c) => <label key={c.id} className="check"><input type="radio" name={msg.id + i} checked={picked[i] === c.id} onChange={() => setPicked({ ...picked, [i]: c.id })} /><span><b>{c.name}</b> <CustomerLine c={c} /></span></label>)}</div>}
+            {cs && a.status === 'pending' && !choices[i].length && <span style={{ color: 'var(--red)' }}>{L('ما لقيت زبون بهالاسم. سجّلي الدفعة من صفحة الزبائن.', 'No customer with this name. Record the payment on the Customers page.')}</span>}
+          </div>
           : <div key={i} className="spread small"><span>{a.name}{a.customerName ? ` · ${a.customerName}` : ''}</span><span>× <span className="num">{a.qty}</span> {mark(a)}</span></div>)}
-      {pending ? <div className="row" style={{ gap: 6 }}><button className="btn sm pri" onClick={() => resolveActions(msg, true)}>{kind === 'send_feedback' ? L('ابعتها', 'Send it') : L('تأكيد', 'Confirm')}</button><button className="btn sm ghost" onClick={() => resolveActions(msg, false)}>{L('إلغاء', 'Cancel')}</button></div>
+      {pending ? <div className="row" style={{ gap: 6 }}><button className="btn sm pri" disabled={busy || unclear} onClick={() => run(true)}>{kind === 'send_feedback' ? L('ابعتها', 'Send it') : L('تأكيد', 'Confirm')}</button><button className="btn sm ghost" disabled={busy} onClick={() => run(false)}>{L('إلغاء', 'Cancel')}</button></div>
         : msg.actions.some((a) => a.status === 'done') ? <div className="row small" style={{ gap: 6 }}><span>{doneMsg}</span>{onOpen && kind === 'add_shortage' && <button className="btn sm ghost" onClick={onOpen}>{L('افتحو', 'Open')}</button>}</div>
         : <span className="small muted">{msg.actions.some((a) => a.status === 'notfound') ? L('ما انعمل شي', 'Nothing done') : L('انلغى', 'Cancelled')}</span>}
+      {err && <div className="alert r small">{err}</div>}
     </div>
   );
 }
 
+const CustomerLine = ({ c }: { c: Customer }) => { const { L } = useSettings(); return <span className="muted">{c.phone && <><span className="num">{c.phone}</span> · </>}{c.balance < 0 ? L('إلو عنا', 'We owe') : L('عليه', 'Owes')} <Money v={Math.abs(c.balance)} /></span>; };
+
 /** Save the question, ask the AI with recent history (plus live data in data mode), save and return the answer. Shared by the page, the floating chat and the call. */
-export const THREAD = 'main';
+export const THREAD = 'main'; // up to v0.37.1 everybody wrote in this one
+/** One conversation per person: what the owner asked is not for whoever logs in next. The old shared one stays with the owner / admin. */
+const threadOf = (id?: string) => `${THREAD}:${id || ''}`;
+const threadsFor = (id?: string, role?: Role) => (role === 'owner' || role === 'admin' ? [threadOf(id), THREAD] : [threadOf(id)]);
 async function whoIsTalking(): Promise<Who | null> {
   const u = await db.users.get(getCurrentUser() || '');
   return u ? { name: u.name, role: u.role, perms: MATRIX[u.role] || [] } : null;
 }
 export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: { image?: string; voice?: boolean } = {}) {
-  const mode = THREAD;
+  const who = await whoIsTalking(), mode = threadOf(getCurrentUser());
   await db.chats.add({ id: uid(), at: Date.now(), thread: mode, role: 'user', text: q || L('(صورة)', '(image)') });
-  const prev = await db.chats.where('thread').equals(mode).sortBy('at');
-  const who = await whoIsTalking();
+  const prev = await db.chats.where('thread').anyOf(threadsFor(getCurrentUser(), who?.role)).sortBy('at');
   const history: AIMsg[] = prev.slice(-12).map((m) => ({ role: m.role, text: m.text }));
   const last = history[history.length - 1];
-  if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}] (a summary: top items only; use TOOLS for anything not in it)\n${JSON.stringify(await pharmacySnapshot(120))}`;
-  else { const [items, sm] = await Promise.all([db.items.toArray(), stockMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, inStock: (sm.get(i.id) || 0) > 0 })))}`; }
+  if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}] (a summary: top items only; use TOOLS for anything not in it)\n${JSON.stringify(await pharmacySnapshot(120, who.perms.includes('profit')))}`;
+  else { const [items, sm] = await Promise.all([db.items.toArray(), usableMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
   const perms = who?.perms || [];
   const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : '');
@@ -150,9 +178,8 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   const { text: out, actions } = splitActions(raw);
   if (actions?.some((a) => a.type === 'add_to_cart')) {
     const items = await db.items.toArray();
-    const find = (n: string) => { const k = norm(n); return items.find((i) => norm(i.name) === k || i.barcode === n.trim()) || items.find((i) => norm(i.name + ' ' + (i.strength || '')) === k) || items.find((i) => norm(i.name).includes(k) || k.includes(norm(i.name))); };
     const add: { itemId: string; qty: number }[] = [];
-    for (const a of actions) if (a.type === 'add_to_cart') { const it = find(a.name); if (it) { a.itemId = it.id; a.name = it.name; a.status = 'done'; add.push({ itemId: it.id, qty: a.qty || 1 }); } else a.status = 'notfound'; }
+    for (const a of actions) if (a.type === 'add_to_cart') { const it = matchMedicine(items, a.name, { barcode: a.name }).item; if (it) { a.itemId = it.id; a.name = fullName(it); a.status = 'done'; add.push({ itemId: it.id, qty: a.qty || 1 }); } else a.status = 'notfound'; }
     if (add.length) queueCart(add);
   }
   const msg: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: out, actions };
@@ -168,17 +195,17 @@ const PhoneIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="no
 export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStart, initialMode }: { compact?: boolean; onSettings: () => void; onShortages?: () => void; onSell?: () => void; onCallStart?: () => void; initialMode?: Mode }) {
   const { L, s } = useSettings();
   const { go } = useNav();
-  const { can } = useAuth();
-  const call = useCall();
+  const { can, user } = useAuth();
+  const call = useCall(); const threads = threadsFor(user.id, user.role);
   const mode: Mode = can('ai.data') ? 'data' : 'clinical'; void initialMode; // one assistant; what it may see depends on the user's role
   const [text, setText] = useState(''); const [img, setImg] = useState<string>(); const [micReset, setMicReset] = useState(0);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const end = useRef<HTMLDivElement>(null);
-  const msgs = useLiveQuery(() => db.chats.where('thread').equals(THREAD).sortBy('at'), []) || [];
+  const msgs = useLiveQuery(() => db.chats.where('thread').anyOf(threads).sortBy('at'), [threads.join()]) || [];
   useEffect(() => { if (compact) setTimeout(() => end.current?.scrollIntoView(), 30); }, [compact, msgs.length]);
 
   const starters = [
-    ...(can('ai.data') ? [L('شو أكتر 5 أصناف ربحاً هالشهر؟', 'Top 5 most profitable items this month?'), L('شو الأدوية اللي لازم بيعها قبل ما تنتهي؟', 'What should I sell before it expires?')] : [L('شو عنا متوفر للسعال؟', 'What do we have in stock for a cough?')]),
+    ...(can('ai.data') ? [can('profit') ? L('شو أكتر 5 أصناف ربحاً هالشهر؟', 'Top 5 most profitable items this month?') : L('شو أكتر 5 أصناف مبيعاً هالشهر؟', 'Top 5 best sellers this month?'), L('شو الأدوية اللي لازم بيعها قبل ما تنتهي؟', 'What should I sell before it expires?')] : [L('شو عنا متوفر للسعال؟', 'What do we have in stock for a cough?')]),
     L('هل في تداخل بين الوارفارين والأسبرين؟', 'Is there an interaction between warfarin and aspirin?'),
     L('جرعة الباراسيتامول لطفل وزنه 15 كغ', 'Paracetamol dose for a 15 kg child'),
   ];
@@ -195,7 +222,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
   return (
     <div className={'col' + (compact ? ' aipanel-body' : ' chat-page')} style={{ gap: 10 }}>
       <div className="row" style={{ gap: 6 }}>
-        {msgs.length > 0 && <button className="btn sm ghost" onClick={() => db.chats.where('thread').equals(THREAD).delete()}>{L('محادثة جديدة', 'New chat')}</button>}
+        {msgs.length > 0 && <button className="btn sm ghost" onClick={() => db.chats.where('thread').anyOf(threads).delete()}>{L('محادثة جديدة', 'New chat')}</button>}
         {voiceSupported(s.ai) && !noKey && <button className={'btn pri' + (compact ? ' sm' : '')} data-tour={compact ? undefined : 'ai-call'} disabled={!!call.active} onClick={() => { call.start(mode, title); onCallStart?.(); }}><PhoneIcon />{L('مكالمة صوتية', 'Voice call')}</button>}
       </div>
       {noKey && <div className="alert">{L('لازم تحط مفتاح الذكاء الاصطناعي بالإعدادات أول مرة.', 'Add your AI key in Settings first.')} <button className="btn sm" onClick={onSettings}>{L('الإعدادات', 'Settings')}</button></div>}

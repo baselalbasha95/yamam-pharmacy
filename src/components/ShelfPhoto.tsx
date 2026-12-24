@@ -6,11 +6,11 @@ import { useState } from 'react';
 import { db, audit, uid, getCurrentUser } from '../db';
 import { goodBox, saveShelfPic, ShelfPicture, type Box } from './ShelfPicture';
 import { useSettings } from '../settings';
-import { Field, Modal, PhotoPick } from './ui';
+import { Field, Modal, PhotoPick, useOnce } from './ui';
 import { SHELF_PLACES } from '../shop3d/packs';
 import { aiChat, parseJSON } from '../ai';
-import { imageToDataURL } from '../util';
-import { matchItem } from '../orders';
+import { fullName, imageToDataURL } from '../util';
+import { matchMedicine } from '../match';
 
 const PROMPT = 'You see a photo of pharmacy shelves. Read every medicine or product box, bottle or tube whose name is legible. Return only JSON: {"names": [{"name": trade name as printed (Latin or Arabic), "strength": if printed, "box_2d": [ymin, xmin, ymax, xmax] of one box of it in the photo, scaled 0-1000}]}. One entry per product (not per box). Do not guess names you cannot read.';
 
@@ -20,14 +20,14 @@ export function ShelfPhotoModal({ onClose }: { onClose: () => void }) {
   const { L, s } = useSettings();
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
   const [unit, setUnit] = useState(SHELF_PLACES[0][0]); const [img, setImg] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const [rows, setRows] = useState<{ read: string; id?: string; pick: boolean; box?: Box }[] | null>(null); const [done, setDone] = useState(0); const [sel, setSel] = useState(-1); const [draw, setDraw] = useState(false);
+  const [rows, setRows] = useState<{ read: string; id?: string; pick: boolean; box?: Box; /** same name, the strength is not clear: she chooses */ options?: string[] }[] | null>(null); const [done, setDone] = useState(0); const [saving, once] = useOnce(); const [sel, setSel] = useState(-1); const [draw, setDraw] = useState(false);
   async function read(f: File) {
     setErr(''); setRows(null); setDone(0); setSel(-1); setDraw(false);
     const data = await imageToDataURL(f, 1600, 0.8); setImg(data); setBusy(true);
     try {
       const out = parseJSON<{ names?: { name: string; strength?: string; box_2d?: unknown }[] }>(await aiChat(s.ai, PROMPT, [{ role: 'user', text: 'Read the products on this shelf.', image: data }], { json: true }));
       const seen = new Set<string>();
-      setRows((out.names || []).map((n) => { const it = matchItem(items, [n.name, n.strength].filter(Boolean).join(' ')) || matchItem(items, n.name); const r = { read: [n.name, n.strength].filter(Boolean).join(' '), id: it && !seen.has(it.id) ? it.id : undefined, pick: !!it && !seen.has(it.id), box: goodBox(n.box_2d) }; if (it) seen.add(it.id); return r; }));
+      setRows((out.names || []).map((n) => { const { item: it, options } = matchMedicine(items, n.name, { strength: n.strength }); const r = { read: fullName(n), options: options.map((x) => x.id), id: it && !seen.has(it.id) ? it.id : undefined, pick: !!it && !seen.has(it.id), box: goodBox(n.box_2d) }; if (it) seen.add(it.id); return r; }));
     } catch (e) { setErr(L('ما قدر الذكاء الاصطناعي يقرا الصورة: ', 'The AI could not read the photo: ') + (e as Error).message); }
     setBusy(false);
   }
@@ -43,7 +43,7 @@ export function ShelfPhotoModal({ onClose }: { onClose: () => void }) {
   }
   const place = SHELF_PLACES.find((p) => p[0] === unit)!;
   return (
-    <Modal title={L('صوّري رف: مين عليه؟', 'Photograph a shelf: what is on it?')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button>{rows && rows.some((r) => r.pick && r.id) && !done && <button className="btn pri" onClick={save}>{L('ثبّتي المختار على ', 'Pin the chosen to ')}{L(place[1], place[2])}</button>}</>}>
+    <Modal title={L('صوّري رف: مين عليه؟', 'Photograph a shelf: what is on it?')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button>{rows && rows.some((r) => r.pick && r.id) && !done && <button className="btn pri" disabled={saving} onClick={() => once(save)}>{L('ثبّتي المختار على ', 'Pin the chosen to ')}{L(place[1], place[2])}</button>}</>}>
       <span className="small muted" data-tour="shelf-photo">{L('اختاري الوحدة، وصوّري رف رف. الذكاء الاصطناعي بيقرا أسماء العلب، وإنتي بتأكدي. الأدوية المؤكّدة بتنحط بهالوحدة بالمحل 3D. القراءة ممكن تغلط، فراجعي القائمة قبل الحفظ.', 'Choose the unit and photograph one shelf at a time. The AI reads the names on the boxes and you confirm. Confirmed medicines are placed on that unit in the 3D shop. Reading can be wrong: check the list before saving.')}</span>
       <div className="form">
         <Field label={L('الوحدة', 'Unit')}><select className="in" value={unit} onChange={(e) => { setUnit(e.target.value); setDone(0); }}>{SHELF_PLACES.map(([k, a, b]) => <option key={k} value={k}>{L(a, b)}</option>)}</select></Field>
@@ -57,9 +57,10 @@ export function ShelfPhotoModal({ onClose }: { onClose: () => void }) {
       {rows && <div className="col" style={{ gap: 4 }}>
         <b className="small">{L('انقرا ', 'Read ')}<span className="num">{rows.length}</span>{L(' اسم، منهن ', ' names, ')}<span className="num">{rows.filter((r) => r.id).length}</span>{L(' بأصنافك:', ' in your items:')}</b>
         {rows.map((r, k) => { const it = items.find((i) => i.id === r.id); return (
-          <label key={k} className="row small" style={{ gap: 8, opacity: it ? 1 : 0.6 }}>
-            <input type="checkbox" disabled={!it} checked={r.pick} onChange={(e) => setRows((rs) => rs!.map((x, j) => (j === k ? { ...x, pick: e.target.checked } : x)))} />
-            <span>{r.read}</span>{it && <button type="button" className={'btn sm ghost' + (sel === k ? ' on' : '')} onClick={(e) => { e.preventDefault(); setSel(k); setDraw(false); }}>{r.box ? L('وين؟', 'Where?') : L('بلا مربع', 'No box')}</button>}{it ? <b>← {it.name}{it.shelf && it.shelf !== unit && <span className="muted"> ({L('كان ب', 'was on ')}{it.shelf})</span>}</b> : <span className="muted">{L('مش بأصنافك', 'not in your items')}</span>}
+          <label key={k} className="row small" style={{ gap: 8, opacity: it || r.options?.length ? 1 : 0.6 }}>
+            <input type="checkbox" disabled={!it && !r.options?.length} checked={r.pick} onChange={(e) => setRows((rs) => rs!.map((x, j) => (j === k ? { ...x, pick: e.target.checked && !!x.id } : x)))} />
+            <span>{r.read}</span>{it && <button type="button" className={'btn sm ghost' + (sel === k ? ' on' : '')} onClick={(e) => { e.preventDefault(); setSel(k); setDraw(false); }}>{r.box ? L('وين؟', 'Where?') : L('بلا مربع', 'No box')}</button>}{it ? <b>← {fullName(it)}{it.shelf && it.shelf !== unit && <span className="muted"> ({L('كان ب', 'was on ')}{it.shelf})</span>}</b> : !r.options?.length && <span className="muted">{L('مش بأصنافك', 'not in your items')}</span>}
+            {!!r.options?.length && <select className="in" data-tour="shelf-choose" style={{ width: 'auto', minHeight: 36 }} aria-label={L('أي واحد منهن؟', 'Which one is it?')} value={r.id || ''} onChange={(e) => setRows((rs) => rs!.map((x, j) => (j === k ? { ...x, id: e.target.value || undefined, pick: !!e.target.value } : x)))}><option value="">{L('أي واحد منهن؟', 'Which one is it?')}</option>{items.filter((i) => r.options!.includes(i.id)).map((i) => <option key={i.id} value={i.id}>{fullName(i)}</option>)}</select>}
           </label>); })}
       </div>}
       {done > 0 && <div className="alert g small">{L('انحطّ ', 'Placed ')}<span className="num">{done}</span>{L(' دوا على ', ' medicines on ')}{L(place[1], place[2])}{L('. صوّري الرف الجاي.', '. Photograph the next shelf.')}</div>}

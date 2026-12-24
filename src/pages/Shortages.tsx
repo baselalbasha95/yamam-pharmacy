@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { db, uid, getCurrentUser, type Request } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, AmountInput } from '../components/ui';
-import { fmtDate, isTouch } from '../util';
+import { Empty, Field, Icon, Modal, AmountInput, useOnce } from '../components/ui';
+import { fmtDate, fullName, isTouch } from '../util';
 import { waNumber } from './Customers';
 import { useNav } from '../App';
 import { useAuth } from '../auth';
@@ -14,7 +14,7 @@ import { useAuth } from '../auth';
 export function RequestModal({ initialName = '', onClose }: { initialName?: string; onClose: () => void }) {
   const { L } = useSettings();
   const items = useLiveQuery(() => db.items.orderBy('name').toArray(), []) || [];
-  const [r, setR] = useState<Partial<Request>>({ name: initialName, qty: 1 });
+  const [r, setR] = useState<Partial<Request>>({ name: initialName, qty: 1 }); const [busy, once] = useOnce();
   const set = (p: Partial<Request>) => setR({ ...r, ...p });
   async function save() {
     if (!r.name?.trim()) return;
@@ -22,10 +22,10 @@ export function RequestModal({ initialName = '', onClose }: { initialName?: stri
     onClose();
   }
   return (
-    <Modal title={L('تسجيل دوا ناقص', 'Record a missing medicine')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save} disabled={!r.name?.trim()}>{L('سجّل', 'Save')}</button></>}>
+    <Modal title={L('تسجيل دوا ناقص', 'Record a missing medicine')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={() => once(save)} disabled={busy || !r.name?.trim()}>{L('سجّل', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الدوا المطلوب', 'Medicine asked for')}><input className="in" value={r.name || ''} onChange={(e) => set({ name: e.target.value })} autoFocus={!isTouch} /></Field>
-        <Field label={L('إذا موجود بالأصناف (مخلص)', 'If it is in the catalogue (out of stock)')}><select className="in" value={r.itemId || ''} onChange={(e) => { const it = items.find((x) => x.id === e.target.value); set({ itemId: e.target.value || undefined, name: it ? it.name : r.name }); }}><option value="">—</option>{items.map((it) => <option key={it.id} value={it.id}>{it.name} {it.strength}</option>)}</select></Field>
+        <Field label={L('إذا موجود بالأصناف (مخلص)', 'If it is in the catalogue (out of stock)')}><select className="in" value={r.itemId || ''} onChange={(e) => { const it = items.find((x) => x.id === e.target.value); set({ itemId: e.target.value || undefined, name: it ? fullName(it) : r.name }); }}><option value="">—</option>{items.map((it) => <option key={it.id} value={it.id}>{it.name} {it.strength}</option>)}</select></Field>
         <Field label={L('اسم الزبون', 'Customer name')}><input className="in" value={r.customerName || ''} onChange={(e) => set({ customerName: e.target.value })} /></Field>
         <Field label={L('رقمه', 'Phone')}><input className="in" dir="ltr" inputMode="tel" value={r.phone || ''} onChange={(e) => set({ phone: e.target.value })} /></Field>
         <Field label={L('الكمية', 'Qty')}><AmountInput int blank={1} value={r.qty || 1} onValue={(n) => set({ qty: n || 1 })} /></Field>

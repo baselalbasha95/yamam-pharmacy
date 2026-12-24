@@ -2,9 +2,9 @@
 // the model writes <<TOOL {"name":"…","args":{…}}>> on its own line, the app runs the query on the local database and sends the result back,
 // up to MAX_ROUNDS times, then the model answers. A small snapshot still goes with the question; the tools fetch exact details.
 // Tools are gated by the user's permissions (a cashier gets no profits, debts or supplier data).
-import { db, stockMap } from './db';
+import { db, stockSplit, usableMap } from './db';
 import type { Perm } from './auth';
-import { addDays, daysUntil, norm, startOfDay, today } from './util';
+import { addDays, daysUntil, fullName, norm, startOfDay, today } from './util';
 
 export const MAX_ROUNDS = 4;
 type Args = Record<string, unknown>;
@@ -21,12 +21,12 @@ const range = (a: Args) => {
 };
 
 const TOOLS: Record<string, Tool> = {
-  searchItems: { desc: 'searchItems {q, limit?}: items whose trade name, generic (active ingredient), barcode or category contains q. Returns price, stock, nearest expiry, rx.', run: async (a) => {
-    const [items, sm, batches] = await Promise.all([db.items.toArray(), stockMap(), db.batches.toArray()]);
+  searchItems: { desc: 'searchItems {q, limit?}: items whose trade name, generic (active ingredient), barcode or category contains q. Returns price, stock (usable), expired boxes, nearest expiry, rx.', run: async (a) => {
+    const [items, sm, batches] = await Promise.all([db.items.toArray(), stockSplit(), db.batches.toArray()]);
     const q = str(a.q);
     return items.filter((i) => match(q, i.name, i.generic, i.barcode, i.category, i.company)).slice(0, num(a.limit, 25)).map((i) => {
-      const near = batches.filter((b) => b.itemId === i.id && b.qty > 0).sort((x, y) => (x.expiry < y.expiry ? -1 : 1))[0];
-      return { name: i.name, strength: i.strength, form: i.form, generic: i.generic, barcode: i.barcode, price: i.price, stock: sm.get(i.id) || 0, min: i.minStock, nearestExpiry: near?.expiry, rx: i.rx };
+      const near = batches.filter((b) => b.itemId === i.id && b.qty > 0 && daysUntil(b.expiry) >= 0).sort((x, y) => (x.expiry < y.expiry ? -1 : 1))[0];
+      return { name: i.name, strength: i.strength, form: i.form, generic: i.generic, barcode: i.barcode, price: i.price, stock: sm.get(i.id)?.usable || 0, expired: sm.get(i.id)?.expired || undefined, min: i.minStock, nearestExpiry: near?.expiry, rx: i.rx };
     });
   } },
   itemDetail: { desc: 'itemDetail {name}: one item with every batch (qty, expiry, cost if allowed) and its sales in the last 90 days.', run: async (a) => {
@@ -56,13 +56,13 @@ const TOOLS: Record<string, Tool> = {
     return { from: r.from, to: r.to, top: [...m.values()].sort((x, y) => y.qty - x.qty).slice(0, num(a.limit, 15)) };
   } },
   lowStock: { desc: 'lowStock {}: items at or under their reorder level, plus items that will run out within 7 days at the last 30 days\' pace.', run: async () => {
-    const [items, sm, sales] = await Promise.all([db.items.toArray(), stockMap(), db.sales.where('at').above(startOfDay(addDays(today(), -30))).toArray()]);
+    const [items, sm, sales] = await Promise.all([db.items.toArray(), usableMap(), db.sales.where('at').above(startOfDay(addDays(today(), -30))).toArray()]);
     const sold = new Map<string, number>(); for (const s of sales) if (!s.returned) for (const l of s.lines) sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty);
     return items.map((i) => { const st = sm.get(i.id) || 0; const pace = (sold.get(i.id) || 0) / 30; return { name: i.name, strength: i.strength, stock: st, min: i.minStock, sold30: sold.get(i.id) || 0, daysLeft: pace ? Math.floor(st / pace) : null }; })
       .filter((x) => x.stock <= x.min || (x.daysLeft !== null && x.daysLeft <= 7)).slice(0, 60);
   } },
   expiring: { desc: 'expiring {days?}: batches in stock that expire within N days (default 90), and expired ones.', run: async (a) => {
-    const [items, batches] = await Promise.all([db.items.toArray(), db.batches.toArray()]); const nm = new Map(items.map((i) => [i.id, i.name]));
+    const [items, batches] = await Promise.all([db.items.toArray(), db.batches.toArray()]); const nm = new Map(items.map((i) => [i.id, fullName(i)]));
     return batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= num(a.days, 90)).sort((x, y) => (x.expiry < y.expiry ? -1 : 1)).slice(0, 80).map((b) => ({ item: nm.get(b.itemId), qty: b.qty, expiry: b.expiry, daysLeft: daysUntil(b.expiry) }));
   } },
   customer: { desc: 'customer {q}: customers matching a name or phone: debt, loyalty points, allergies, chronic conditions, refills, last 10 purchases, last payments.', run: async (a) => {

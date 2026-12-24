@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { db, sendExchange, receiveExchange, exchangeValues, type Exchange, type ExLine, type Purchase, type Supplier } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, AmountInput } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, AmountInput, useOnce } from '../components/ui';
 import { addDays, fmtDate, norm, today } from '../util';
 import { waNumber } from './Customers';
 
@@ -69,7 +69,7 @@ function ExchangeCard({ e, sup, supName, onReceive }: { e: Exchange; sup?: Suppl
 function NewExchange({ suppliers, onClose }: { suppliers: Supplier[]; onClose: () => void }) {
   const { L, s } = useSettings();
   const [sup, setSup] = useState(''); const [q, setQ] = useState(''); const [note, setNote] = useState('');
-  const [qty, setQty] = useState<Record<string, number>>({}); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [qty, setQty] = useState<Record<string, number>>({}); const [err, setErr] = useState(''); const [busy, once] = useOnce();
   const rows = useLiveQuery(async () => {
     const [bs, items] = await Promise.all([db.batches.toArray(), db.items.toArray()]);
     const im = new Map(items.map((i) => [i.id, i]));
@@ -82,12 +82,11 @@ function NewExchange({ suppliers, onClose }: { suppliers: Supplier[]; onClose: (
   async function save() {
     if (!sup) { setErr(L('اختاري المستودع', 'Choose the supplier')); return; }
     if (!chosen.length) { setErr(L('حطي كمية لدوا واحد عالأقل', 'Enter a quantity for at least one item')); return; }
-    setBusy(true);
     try { await sendExchange(sup, chosen.map((r) => ({ batchId: r.b.id, qty: qty[r.b.id] })), note.trim()); onClose(); }
-    catch (e) { setErr((e as Error).message); setBusy(false); }
+    catch (e) { setErr((e as Error).message); }
   }
   return (
-    <Modal title={L('تبديل جديد مع مستودع', 'New exchange with a supplier')} onClose={onClose} footer={<><span className="small muted">{L('القيمة بالكلفة', 'Value at cost')}: <Money v={value} /></span><button className="btn pri" disabled={busy} onClick={save}>{L('سجّل اللي عطيتو', 'Record what I gave')}</button></>}>
+    <Modal title={L('تبديل جديد مع مستودع', 'New exchange with a supplier')} onClose={onClose} footer={<><span className="small muted">{L('القيمة بالكلفة', 'Value at cost')}: <Money v={value} /></span><button className="btn pri" disabled={busy} onClick={() => once(save)}>{L('سجّل اللي عطيتو', 'Record what I gave')}</button></>}>
       <div className="form">
         <Field label={L('المستودع', 'Supplier')}><select className="in" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">{L('اختاري', 'Choose')}</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <Field label={L('دوّري', 'Search')}><input className="in" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L('اسم، باركود، رقم دفعة', 'Name, barcode, batch no.')} /></Field>
@@ -120,7 +119,7 @@ function ReceiveExchange({ e, supName, onClose }: { e: Exchange; supName: string
     const got = e.back.filter((b) => b.itemId === o.itemId).reduce((a, b) => a + b.qty, 0);
     return { itemId: o.itemId, name: o.name, qty: Math.max(0, o.qty - got), cost: o.cost, expiry: '', batchNo: '' };
   }).filter((l) => l.qty > 0));
-  const [close, setClose] = useState(true); const [settle, setSettle] = useState(false); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [close, setClose] = useState(true); const [settle, setSettle] = useState(false); const [err, setErr] = useState(''); const [busy, once] = useOnce();
   const label = (i: { name: string; strength?: string }) => [i.name, i.strength].filter(Boolean).join(' ');
   const set = (k: number, p: Partial<RLine>) => setLines(lines.map((l, i) => (i === k ? { ...l, ...p } : l)));
   const v = exchangeValues(e);
@@ -131,12 +130,11 @@ function ReceiveExchange({ e, supName, onClose }: { e: Exchange; supName: string
     if (use.some((l) => !l.itemId)) { setErr(L('في سطر ما اخترتي دواه من القائمة', 'A line has no item chosen from the list')); return; }
     if (use.some((l) => !l.expiry)) { setErr(L('اكتبي تاريخ الانتهاء الجديد لكل سطر', 'Enter the new expiry date for each line')); return; }
     if (!use.length && !close) { setErr(L('ما في شي لتسجّليه', 'Nothing to record')); return; }
-    setBusy(true);
     try { await receiveExchange(e.id, use.map((l) => ({ itemId: l.itemId, name: l.name, qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo || undefined })), close, close && settle); onClose(); }
-    catch (x) { setErr((x as Error).message); setBusy(false); }
+    catch (x) { setErr((x as Error).message); }
   }
   return (
-    <Modal title={L('استلام البدل من', 'Replacement from') + ' ' + supName} onClose={onClose} footer={<button className="btn pri" disabled={busy} onClick={save}>{L('سجّل', 'Record')}</button>}>
+    <Modal title={L('استلام البدل من', 'Replacement from') + ' ' + supName} onClose={onClose} footer={<button className="btn pri" disabled={busy} onClick={() => once(save)}>{L('سجّل', 'Record')}</button>}>
       <div className="small muted">{L('غيّري الدوا إذا بدّلك بصنف تاني، واكتبي تاريخ الانتهاء الجديد والكمية اللي وصلت. إذا وصل جزء بس، سجّليه وشيلي علامة "خلص التبديل".', 'Change the item if he replaced it with another one, and enter the new expiry and quantity. If only part arrived, record it and untick "finished".')}</div>
       <datalist id="ex-items">{items.map((i) => <option key={i.id} value={label(i)} />)}</datalist>
       {lines.map((l, k) => (
@@ -169,7 +167,7 @@ export function PurchaseDetail({ p, supName, onClose }: { p: Purchase; supName: 
     return { bs: bs.filter((b) => b.purchaseId === p.id), exs: exs.filter((e) => e.purchaseId === p.id).sort((a, b) => b.at - a.at) };
   }, [p.id]);
   const [pick, setPick] = useState<Record<number, number>>({});
-  const [note, setNote] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [img, setImg] = useState(false);
+  const [note, setNote] = useState(''); const [err, setErr] = useState(''); const [busy, once] = useOnce(); const [img, setImg] = useState(false);
   // the batch each invoice line created (same item, same expiry, from this invoice)
   const batchOf = (k: number) => { const l = p.lines[k]; const own = (data?.bs || []).filter((b) => b.itemId === l.itemId); return own.find((b) => b.expiry === l.expiry && (b.batchNo || '') === (l.batchNo || '')) || own.find((b) => b.expiry === l.expiry) || own[0]; };
   const left = (k: number) => Math.max(0, batchOf(k)?.qty || 0);
@@ -181,13 +179,11 @@ export function PurchaseDetail({ p, supName, onClose }: { p: Purchase; supName: 
     if (!chosen.length) { setErr(L('اختاري الأدوية والكمية أول', 'Choose items and quantities first')); return; }
     const msg = kind === 'return' ? L('ترجّعي هالأدوية للمورد؟ بتطلع من المخزون وبتنقص قيمتها من اللي علينا إلو.', 'Return these to the supplier? They leave stock and their value comes off what we owe.') : L('تعطي هالأدوية للمورد ليبدّلها؟ بتطلع من المخزون لحد ما يرجّع البدل.', 'Give these to the supplier to exchange? They leave stock until the replacement comes.');
     if (!confirm(msg)) return;
-    setBusy(true);
     try { await sendExchange(p.supplierId, chosen.map((k) => ({ batchId: batchOf(k)!.id, qty: pick[k] })), note.trim(), { kind, purchaseId: p.id }); setPick({}); setNote(''); setErr(''); }
     catch (e) { setErr((e as Error).message); }
-    setBusy(false);
   }
   return (
-    <Modal title={L('فاتورة شراء', 'Purchase invoice') + (p.invoiceNo ? ' ' + p.invoiceNo : '')} onClose={onClose} footer={<><span className="small muted">{L('المختار', 'Selected')}: <Money v={value} /></span><button className="btn" disabled={busy} data-tour="pur-exchange" onClick={() => go('exchange')}>{L('تبديل المختار', 'Exchange selected')}</button><button className="btn pri" disabled={busy} data-tour="pur-return" onClick={() => go('return')}>{L('ترجيع المختار', 'Return selected')}</button></>}>
+    <Modal title={L('فاتورة شراء', 'Purchase invoice') + (p.invoiceNo ? ' ' + p.invoiceNo : '')} onClose={onClose} footer={<><span className="small muted">{L('المختار', 'Selected')}: <Money v={value} /></span><button className="btn" disabled={busy} data-tour="pur-exchange" onClick={() => once(() => go('exchange'))}>{L('تبديل المختار', 'Exchange selected')}</button><button className="btn pri" disabled={busy} data-tour="pur-return" onClick={() => once(() => go('return'))}>{L('ترجيع المختار', 'Return selected')}</button></>}>
       <div className="spread"><span><b>{supName}</b> · <span className="num">{fmtDate(p.at)}</span></span><span className="small muted">{L('المجموع', 'Total')} <Money v={p.total} /> · {L('مدفوع', 'Paid')} <Money v={p.paid} /></span></div>
       {p.docId && <DocLink id={p.docId} label={L('الملف الأصلي للفاتورة', 'Original invoice file')} />}
       {p.image && <div>{img ? <img src={p.image} alt={L('صورة الفاتورة', 'Invoice photo')} style={{ maxWidth: '100%', borderRadius: 10 }} onClick={() => setImg(false)} /> : <button className="btn sm" onClick={() => setImg(true)}>{L('شوفي صورة الفاتورة', 'View invoice photo')}</button>}</div>}

@@ -5,10 +5,10 @@ import { db, uid, audit } from '../db';
 import { useSettings } from '../settings';
 import { useAuth } from '../auth';
 import { useNav } from '../App';
-import { Money } from './ui';
+import { Money, useOnce } from './ui';
 import { Help } from './Help';
 import { anomalies, costRises, expiringSlow, orderText, reorderBySupplier } from '../auto';
-import { today } from '../util';
+import { fullName, today } from '../util';
 
 const wa = (p?: string) => (p || '').replace(/[^\d]/g, '').replace(/^0/, '963');
 
@@ -16,7 +16,7 @@ export function AutoToday() {
   const { L, s } = useSettings();
   const { can, user } = useAuth();
   const { go } = useNav();
-  const [done, setDone] = useState<Record<string, boolean>>({});
+  const [done, setDone] = useState<Record<string, boolean>>({}); const [busy, once] = useOnce();
   const d = useLiveQuery(async () => ({
     orders: can('suppliers') ? await reorderBySupplier() : [],
     slow: can('items.edit') ? await expiringSlow() : [],
@@ -34,7 +34,7 @@ export function AutoToday() {
     setDone({ ...done, offer: true });
   }
   async function price(id: string, v: number, old: number, name: string) {
-    await db.items.update(id, { price: v }); audit('price', `${name}: ${old} → ${v} (cost rise)`);
+    await db.transaction('rw', [db.items, db.audit], async () => { await db.items.update(id, { price: v }); await audit('price', `${name}: ${old} → ${v} (cost rise)`); }); // together: costRises() reads the log to know it is done
   }
   return (
     <div className="card col" data-tour="auto-today" style={{ gap: 10 }}>
@@ -53,9 +53,9 @@ export function AutoToday() {
       </div>}
       {d.slow.length > 0 && <div className="col" style={{ gap: 6 }} data-tour="auto-expiry">
         <b>{L('رح ينتهوا قبل ما ينباعوا', 'Will expire before they sell')}</b>
-        <span className="small">{d.slow.slice(0, 6).map((x, i) => <span key={x.item.id}>{i > 0 && '، '}{x.item.name} (<span className="num">{x.qty}</span> · <span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
+        <span className="small">{d.slow.slice(0, 6).map((x, i) => <span key={x.item.id}>{i > 0 && '، '}{fullName(x.item)} (<span className="num">{x.qty}</span> · <span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
         <div className="row" style={{ gap: 6 }}>
-          {done.offer ? <span className="small">✓ {L('انعمل العرض، بيطبّق لحالو بالبيع', 'Offer created; it applies at the till')}</span> : <button className="btn sm pri" onClick={offer}>{L('اعملي عرض خصم 20%', 'Make a 20% offer')}</button>}
+          {done.offer ? <span className="small">✓ {L('انعمل العرض، بيطبّق لحالو بالبيع', 'Offer created; it applies at the till')}</span> : <button className="btn sm pri" disabled={busy} onClick={() => once(offer)}>{L('اعملي عرض خصم 20%', 'Make a 20% offer')}</button>}
           <button className="btn sm" onClick={() => go('suppliers', 'exchanges')}>{L('رجّعيهن للمستودع', 'Return to supplier')}</button>
         </div>
       </div>}
@@ -63,8 +63,8 @@ export function AutoToday() {
         <b>{L('الكلفة غليت، والسعر لسا قديم', 'Cost went up, price did not')}</b>
         {d.rises.slice(0, 6).map((x) => (
           <div key={x.item.id} className="spread small" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span>{x.item.name}: {L('كلفة', 'cost')} <Money v={x.oldCost} /> ← <Money v={x.newCost} /></span>
-            <button className="btn sm" onClick={() => price(x.item.id, x.suggested, x.item.price, x.item.name)}><Money v={x.item.price} /> ← <Money v={x.suggested} /> {L('طبّقي', 'Apply')}</button>
+            <span>{fullName(x.item)}: {L('كلفة', 'cost')} <Money v={x.oldCost} /> ← <Money v={x.newCost} /></span>
+            <button className="btn sm" disabled={busy} onClick={() => once(() => price(x.item.id, x.suggested, x.item.price, fullName(x.item)))}><Money v={x.item.price} /> ← <Money v={x.suggested} /> {L('طبّقي', 'Apply')}</button>
           </div>))}
       </div>}
       {d.odd.length > 0 && <div className="col" style={{ gap: 6 }} data-tour="auto-odd">

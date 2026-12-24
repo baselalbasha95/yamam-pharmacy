@@ -9,7 +9,7 @@ import { db, type Customer, type Refill } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { Empty, Field, Icon, Modal } from '../components/ui';
-import { addDays, daysUntil, fmtDate, startOfDay, today } from '../util';
+import { addDays, daysUntil, fmtDate, fullName, startOfDay, today } from '../util';
 import { waNumber } from './Customers';
 
 export interface DueRefill { c: Customer; r: Refill; idx: number; next: string; inDays: number }
@@ -143,7 +143,7 @@ export function RefillEditor({ c }: { c: Customer }) {
         <Field label={L('الدواء', 'Medicine')}><select className="in" value={itemId} onChange={(e) => setItemId(e.target.value)}><option value="">—</option>{items.map((it) => <option key={it.id} value={it.id}>{it.name} {it.strength}</option>)}</select></Field>
         <Field label={L('بيخلص كل (يوم)', 'Lasts (days)')}><input className="in" inputMode="numeric" value={every} onChange={(e) => setEvery(typeAmount(e.target.value, every))} /></Field>
         <Field label={L('آخر مرة اشتراه', 'Last bought')}><input className="in" type="date" value={last} onChange={(e) => setLast(e.target.value)} /></Field>
-        <button className="btn pri" style={{ alignSelf: 'flex-end' }} disabled={!itemId || !(readAmount(every) > 0)} onClick={async () => { const it = items.find((x) => x.id === itemId)!; await save([...refills, { itemId, name: it.name, everyDays: readAmount(every), last }]); setAdd(false); setItemId(''); }}>{L('أضف', 'Add')}</button>
+        <button className="btn pri" style={{ alignSelf: 'flex-end' }} disabled={!itemId || !(readAmount(every) > 0)} onClick={async () => { const it = items.find((x) => x.id === itemId)!; await save([...refills, { itemId, name: fullName(it), everyDays: readAmount(every), last }]); setAdd(false); setItemId(''); }}>{L('أضف', 'Add')}</button>
       </div>}
     </div>
   );

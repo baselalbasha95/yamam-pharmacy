@@ -6,7 +6,7 @@ import { aiChat, parseJSON } from '../ai';
 import { useSettings } from '../settings';
 import { newPrice, readAmount } from '../prices';
 import { hasIngredient, plain } from '../ingredients';
-import { Empty, Field, Icon, Modal, Money } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, useOnce } from '../components/ui';
 import { Help } from '../components/Help';
 import { fmtDate, fmtTime } from '../util';
 
@@ -22,7 +22,7 @@ export function PriceChangeModal({ onClose }: { onClose: () => void }) {
   const undo = useLiveQuery(async () => ((await db.shared.get('priceUndo'))?.value as PriceUndo | null | undefined) || null, []);
   const [by, setBy] = useState<'supplier' | 'category' | 'company' | 'all'>('supplier'); const [val, setVal] = useState('');
   const [kind, setKind] = useState<'pct' | 'add'>('pct'); const [amount, setAmount] = useState(''); const [round, setRound] = useState<number | null>(null); const [cap, setCap] = useState(true);
-  const [off, setOff] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const [off, setOff] = useState<Set<string>>(new Set()); const [busy, once] = useOnce(); const [msg, setMsg] = useState('');
   const items = data?.items || [];
   const uniq = (k: 'category' | 'company') => [...new Set(items.map((i) => (i[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')).map((x) => [x, x] as [string, string]);
   const groups: [string, string][] = by === 'supplier' ? (data?.sups || []).map((x) => [x.id, x.name]) : by === 'all' ? [] : uniq(by);
@@ -35,20 +35,19 @@ export function PriceChangeModal({ onClose }: { onClose: () => void }) {
   const label = `${by === 'all' ? L('كل الأدوية', 'All medicines') : groups.find((g) => g[0] === val)?.[1] || ''} ${num > 0 ? '+' : ''}${num}${kind === 'pct' ? '%' : ''}`;
   async function apply() {
     if (!confirm(L(`رح يتغيّر سعر ${go.length} دوا (${label}). متأكدة؟`, `${go.length} prices will change (${label}). Continue?`))) return;
-    setBusy(true);
     const n = await bulkPrices(go.map((r) => ({ itemId: r.i.id, old: r.i.price, now: r.now! })), label);
-    setBusy(false); setAmount(''); setOff(new Set());
+    setAmount(''); setOff(new Set());
     setMsg(L(`تغيّر سعر ${n} دوا.`, `${n} prices changed.`) + (n < go.length ? ' ' + L(`${go.length - n} انتركوا لأنو سعرهم تغيّر بنفس الوقت.`, `${go.length - n} were left because their price changed meanwhile.`) : ''));
   }
   async function back() {
     if (!undo || !confirm(L(`ترجيع الأسعار القديمة لـ ${undo.rows.length} دوا (${undo.label})؟`, `Put back the old price of ${undo.rows.length} medicines (${undo.label})?`))) return;
-    setBusy(true); const r = await undoBulkPrices(); setBusy(false);
+    const r = await undoBulkPrices();
     setMsg(L(`رجع السعر القديم لـ ${r.back} دوا.`, `${r.back} old prices are back.`) + (r.kept ? ' ' + L(`${r.kept} ضلّوا متل ما هنن لأنو سعرهم تغيّر بعدها.`, `${r.kept} were kept because their price changed afterwards.`) : ''));
   }
   return (
-    <Modal title={L('تغيير أسعار مجموعة', 'Change prices of a group')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" data-tour="price-apply" disabled={busy || !go.length} onClick={apply}><span>{L('غيّري', 'Change')} (<span className="num">{go.length}</span>)</span></button></>}>
+    <Modal title={L('تغيير أسعار مجموعة', 'Change prices of a group')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" data-tour="price-apply" disabled={busy || !go.length} onClick={() => once(apply)}><span>{L('غيّري', 'Change')} (<span className="num">{go.length}</span>)</span></button></>}>
       <div className="small muted">{L('اختاري المجموعة والنسبة، وشوفي السعر القديم والجديد لكل دوا قبل ما تأكدي. الكلفة ما بتتغيّر.', 'Pick the group and the percentage, and see the old and new price of each medicine before you confirm. Costs do not change.')}<Help id="items.pricechange" /></div>
-      {undo && <div className="alert g small spread" data-tour="price-undo"><span>{L('آخر تغيير: ', 'Last change: ')}<b>{undo.label}</b> · <span className="num">{undo.rows.length}</span> {L('دوا', 'medicines')} · <span className="num">{fmtDate(undo.at)} {fmtTime(undo.at)}</span></span><button className="btn sm" disabled={busy} onClick={back}>{L('تراجعي عنو', 'Undo it')}</button></div>}
+      {undo && <div className="alert g small spread" data-tour="price-undo"><span>{L('آخر تغيير: ', 'Last change: ')}<b>{undo.label}</b> · <span className="num">{undo.rows.length}</span> {L('دوا', 'medicines')} · <span className="num">{fmtDate(undo.at)} {fmtTime(undo.at)}</span></span><button className="btn sm" disabled={busy} onClick={() => once(back)}>{L('تراجعي عنو', 'Undo it')}</button></div>}
       {msg && <div className="alert g small" role="status">{msg}</div>}
       <div className="form" data-tour="price-change">
         <Field label={L('المجموعة حسب', 'Group by')}><select className="in" value={by} onChange={(e) => { setBy(e.target.value as typeof by); setVal(''); setOff(new Set()); }}><option value="supplier">{L('المورد (آخر واحد اشترينا منو)', 'Supplier (last bought from)')}</option><option value="category">{L('التصنيف', 'Category')}</option><option value="company">{L('الشركة', 'Company')}</option><option value="all">{L('كل الأدوية', 'All medicines')}</option></select></Field>

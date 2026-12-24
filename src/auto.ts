@@ -1,12 +1,12 @@
 // Things the app prepares by itself so the pharmacist does less by hand (v0.18):
-//  1. reorderBySupplier(): today's order for each supplier (sales pace + reorder level − stock), the supplier = who sold it last
+//  1. reorderBySupplier(): today's order for each supplier (sales pace + reorder level − stock that has not expired), the supplier = who sold it last
 //  3. expiringSlow(): stock that will not sell before it expires at the current pace → offer a discount or send it back
 //  6. costRises(): the last delivery cost more than the one before, and the price did not follow → suggested new price
 //  7. anomalies(): cash differences, big discounts, many returns in the last 7 days (owner only)
 //  8. dailyBriefing(): the AI briefing written once a day by itself, plus one morning notification
 //  2. daySummary(): end-of-day summary when the drawer is closed (numbers computed here, AI only words it)
-import { db, stockMap, type Item } from './db';
-import { addDays, daysUntil, startOfDay, today } from './util';
+import { db, usableMap, type Item, type PriceUndo, type Sale } from './db';
+import { addDays, daysUntil, fullName, startOfDay, today } from './util';
 import { aiChat, pharmacySnapshot } from './ai';
 import type { AppSettings } from './settings';
 
@@ -21,7 +21,7 @@ async function soldSince(days: number) {
 
 export type SupplierOrder = { supplierId: string; name: string; phone?: string; lines: { item: Item; need: number }[] };
 export async function reorderBySupplier(): Promise<SupplierOrder[]> {
-  const [items, sm, sold, purchases, sups] = await Promise.all([db.items.toArray(), stockMap(), soldSince(30), db.purchases.orderBy('at').toArray(), db.suppliers.toArray()]);
+  const [items, sm, sold, purchases, sups] = await Promise.all([db.items.toArray(), usableMap(), soldSince(30), db.purchases.orderBy('at').toArray(), db.suppliers.toArray()]);
   const lastSup = new Map<string, string>();
   for (const p of purchases) if (p.supplierId) for (const l of p.lines) lastSup.set(l.itemId, p.supplierId);
   const by = new Map<string, SupplierOrder>();
@@ -37,7 +37,7 @@ export async function reorderBySupplier(): Promise<SupplierOrder[]> {
   return [...by.values()].sort((a, b) => (a.supplierId ? 0 : 1) - (b.supplierId ? 0 : 1) || b.lines.length - a.lines.length);
 }
 export function orderText(o: SupplierOrder, pharmacy: string, L: L) {
-  return `${L('طلبية من', 'Order from')} ${pharmacy}:\n` + o.lines.map((l) => `- ${l.item.name}${l.item.strength ? ' ' + l.item.strength : ''}: ${l.need}`).join('\n');
+  return `${L('طلبية من', 'Order from')} ${pharmacy}:\n` + o.lines.map((l) => `- ${fullName(l.item)}: ${l.need}`).join('\n');
 }
 
 export type SlowExpiry = { item: Item; qty: number; expiry: string; days: number; willSell: number };
@@ -56,16 +56,25 @@ export async function expiringSlow(withinDays = 60): Promise<SlowExpiry[]> {
   return out.sort((a, b) => a.days - b.days);
 }
 
+/** Not suggested once somebody set the price after that delivery, or when the price already keeps the old margin on the new cost. */
 export type CostRise = { item: Item; oldCost: number; newCost: number; suggested: number };
 export async function costRises(): Promise<CostRise[]> {
-  const [items, batches] = await Promise.all([db.items.toArray(), db.batches.toArray()]);
+  const [items, batches, set, undo] = await Promise.all([db.items.toArray(), db.batches.toArray(), db.audit.where('action').equals('price').toArray(), db.shared.get('priceUndo')]);
+  const group = undo?.value as PriceUndo | null | undefined;
+  let sales: Sale[] | undefined; // read only when a cost went up
   const out: CostRise[] = [];
   for (const i of items) {
     const bs = batches.filter((b) => b.itemId === i.id && b.cost > 0).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     if (bs.length < 2) continue;
-    const newCost = bs[bs.length - 1].cost, oldCost = bs[bs.length - 2].cost;
+    const last = bs[bs.length - 1].createdAt || 0, newCost = bs[bs.length - 1].cost, oldCost = bs[bs.length - 2].cost;
     if (newCost <= oldCost * 1.03) continue;
-    const margin = i.price / oldCost; const suggested = Math.ceil((newCost * margin) / 50) * 50; // keep the old margin, round up to 50
+    // the price now in force was set after the delivery (item window, this card, or a group change)
+    if (set.some((a) => a.at > last && a.detail.startsWith(i.name) && Number(/→ ([\d.]+)/.exec(a.detail)?.[1]) === i.price) || (group && group.at > last && group.rows.some((r) => r.itemId === i.id && r.now === i.price))) continue;
+    // what it sold for before the delivery: a price raised since then is not raised a second time
+    sales ??= await db.sales.where('at').above(Date.now() - 90 * DAY).toArray();
+    const before = sales.filter((x) => x.at < last && !x.returned).flatMap((x) => x.lines).filter((l) => l.itemId === i.id && l.price > 0).pop()?.price ?? i.price;
+    const margin = Math.min(i.price, before) / oldCost; if (i.price / newCost >= margin - 1e-6) continue;
+    const suggested = Math.ceil((newCost * margin) / 50) * 50; // keep the old margin, round up to 50
     if (suggested > i.price && !(i.officialPrice && i.price >= i.officialPrice)) out.push({ item: i, oldCost, newCost, suggested: i.officialPrice ? Math.min(suggested, i.officialPrice) : suggested });
   }
   return out.filter((x) => x.suggested > x.item.price);
@@ -108,7 +117,7 @@ export async function dailyBriefing(s: AppSettings, canData: boolean, force = fa
   if (!force && new Date().getHours() < 7) return null;
   if (!force) await db.settings.put({ key: 'briefing', value: { date: today(), text: '' } }); // one try a day
   try {
-    const snap = await pharmacySnapshot(200);
+    const snap = await pharmacySnapshot(200); // without profit: the text stays on this device for everyone who sees the home page
     const text = await aiChat(s.ai, `You are an assistant for a pharmacy owner. Answer in ${s.lang === 'ar' ? 'Syrian-friendly Arabic' : 'the language with code ' + s.lang}. Currency: ${s.currency.code}. Be short and practical: max 6 bullet points.`,
       [{ role: 'user', text: 'Here is my pharmacy data as JSON. Give me today\'s most important actions (what to reorder, what expires soon and how to move it, debts to follow up, sales trends).\n' + JSON.stringify(snap) }]);
     await db.settings.put({ key: 'briefing', value: { date: today(), text } });
@@ -162,7 +171,7 @@ export async function daySummary(s: AppSettings, L: L, withProfit: boolean, extr
   if (s.ai.provider !== 'none' && (s.ai.provider === 'ollama' || s.ai.apiKey) && navigator.onLine) {
     try {
       const ai = await aiChat(s.ai, `Write a very short end-of-day note for a pharmacy owner in ${s.lang === 'ar' ? 'Syrian Arabic' : s.lang}: 2 or 3 sentences after the numbers, e.g. how the day went compared to normal and one thing to do tomorrow. Do not change or repeat the numbers. No markdown.`,
-        [{ role: 'user', text: text + '\n\n[last 30 days for comparison]\n' + JSON.stringify((await pharmacySnapshot(60)).totals) }]);
+        [{ role: 'user', text: text + '\n\n[last 30 days for comparison]\n' + JSON.stringify((await pharmacySnapshot(60, withProfit)).totals) }]);
       if (ai.trim()) text += '\n\n' + ai.trim();
     } catch { /* numbers only */ }
   }

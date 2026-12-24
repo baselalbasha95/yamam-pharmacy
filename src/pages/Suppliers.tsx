@@ -3,12 +3,13 @@ import { saveDoc } from '../docs';
 import { FindSupplier } from './FindSupplier';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { db, uid, audit, commitPurchase, recordPayment, stockMap, type Supplier, type PurchaseLine, type Item } from '../db';
+import { db, uid, audit, commitPurchase, recordPayment, stockSplit, type Supplier, type PurchaseLine, type Item, type PayMethod } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput } from '../components/ui';
-import { addDays, fmtDate, imageToDataURL, norm, startOfDay, today } from '../util';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, PAY_METHODS, payLabel, useOnce } from '../components/ui';
+import { addDays, fmtDate, fullName, imageToDataURL, norm, startOfDay, today } from '../util';
+import { matchMedicine } from '../match';
 import { aiChat, parseJSON, pharmacySnapshot } from '../ai';
 import { waNumber } from './Customers';
 import { useAuth } from '../auth';
@@ -49,7 +50,7 @@ export default function Suppliers() {
 function SupplierModal({ x, onClose }: { x: Supplier | null; onClose: () => void }) {
   const { L } = useSettings();
   const [v, setV] = useState<Supplier>(x || { id: uid(), name: '', balance: 0, createdAt: Date.now() });
-  const [amt, setAmt] = useState('');
+  const [amt, setAmt] = useState(''); const [paying, once] = useOnce();
   const { can } = useAuth();
   const live = useLiveQuery(() => (x ? db.suppliers.get(x.id) : undefined), [x?.id]);
   const set = (p: Partial<Supplier>) => setV({ ...v, ...p });
@@ -68,75 +69,78 @@ function SupplierModal({ x, onClose }: { x: Supplier | null; onClose: () => void
         <Field label={L('ملاحظات', 'Notes')} wide><textarea className="in" value={v.notes || ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
       </div>
       {x && <><div className="card spread"><span>{L('الرصيد لهم علينا', 'We owe them')}</span><span className="big"><Money v={live?.balance ?? 0} /></span></div>
-        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('دفعنا لهم', 'Pay supplier')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field><button className="btn pri" onClick={async () => { const a = readAmount(amt); if (a) { await recordPayment({ supplierId: v.id, amount: a, method: 'cash' }); setAmt(''); } }}>{L('سجّل', 'Record')}</button></div></>}
+        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('دفعنا لهم', 'Pay supplier')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field><button className="btn pri" disabled={paying} onClick={() => once(async () => { const a = readAmount(amt); if (a) { await recordPayment({ supplierId: v.id, amount: a, method: 'cash' }); setAmt(''); } })}>{L('سجّل', 'Record')}</button></div></>}
     </Modal>
   );
 }
 
-type PLine = PurchaseLine & { newItem?: boolean; price?: number; barcode?: string };
+/** `printed`: the words on the invoice, kept beside the choice. `options`: what it could be when the invoice does not settle it. */
+type PLine = PurchaseLine & { newItem?: boolean; price?: number; barcode?: string; strength?: string; printed?: string; options?: string[] };
+type Read = { name: string; no?: number | null; strength?: string; barcode?: string; qty: number; bonus?: number; cost: number; price?: number; expiry?: string; batchNo?: string };
+
+/** Which item is this invoice line? The written name and strength decide; the AI's pick from my list only helps when the name is
+ *  written in another way, and it still has to fit the strength. Two answers that differ = nothing linked. */
+function matchLine(items: Item[], l: Read): { item?: Item; options: Item[] } {
+  const m = matchMedicine(items, l.name, { strength: l.strength, barcode: String(l.barcode || '') });
+  const pick = items[Number(l.no) - 1];
+  if (!pick || m.item?.id === pick.id || (m.item && m.item.barcode && m.item.barcode === String(l.barcode || '').replace(/\D/g, ''))) return m;
+  if (m.item) return { options: [m.item, pick] };
+  if (m.options.length) return { options: [...new Set([...m.options, pick])] };
+  const p = matchMedicine(items, pick.name, { strength: l.strength || l.name });
+  return p.item?.id === pick.id ? p : { options: [...new Set([pick, ...p.options])] };
+}
 
 function PurchaseModal({ onClose }: { onClose: () => void }) {
   const { L, s } = useSettings();
   const sups = useLiveQuery(() => db.suppliers.orderBy('name').toArray(), []) || [];
   const items = useLiveQuery(() => db.items.orderBy('name').toArray(), []) || [];
-  const [supplierId, setSup] = useState(''); const [invoiceNo, setInv] = useState(''); const [paid, setPaid] = useState('');
+  const [supplierId, setSup] = useState(''); const [invoiceNo, setInv] = useState(''); const [paid, setPaid] = useState(''); const [method, setMethod] = useState<PayMethod>('cash'); const [saving, once] = useOnce();
   const [newSup, setNewSup] = useState<{ name: string; phone?: string }>({ name: '' }); // read from the invoice and not in my list yet
   const [lines, setLines] = useState<PLine[]>([]); const [image, setImage] = useState<string>(); const [docId, setDocId] = useState<string>();
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const total = lines.reduce((a, l) => a + l.qty * l.cost, 0);
   const setLine = (i: number, x: Partial<PLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...x } : l)));
-  /** Match an invoice line to an existing item: barcode, then the name the AI picked from my list, then Arabic/Latin name. */
-  const find = (name: string, barcode?: string, matched?: string) => {
-    const bc = (barcode || '').replace(/\D/g, '');
-    if (bc) { const b = items.find((i) => i.barcode === bc); if (b) return b; }
-    const keys = (i: Item) => [i.name, i.nameEn || ''].map(norm).filter(Boolean);
-    for (const cand of [matched, name]) {
-      if (!cand) continue; const n = norm(cand);
-      const hit = items.find((i) => keys(i).includes(n)) || items.find((i) => n.length > 2 && keys(i).some((k) => k.length > 2 && (k.includes(n) || n.includes(k))));
-      if (hit) return hit;
-    }
-    return undefined;
-  };
-
   async function onPhoto(f: File) {
     setErr(''); const img = await imageToDataURL(f, 1800); setImage(img); setBusy(true);
     void saveDoc(f, 'purchase').then(setDocId); // the original photo/file, kept with the invoice
     try {
-      const out = parseJSON<{ supplier?: string; supplierPhone?: string; invoiceNo?: string; lines: { name: string; matched?: string; barcode?: string; qty: number; bonus?: number; cost: number; price?: number; expiry?: string; batchNo?: string }[] }>(await aiChat(s.ai,
-        'You read pharmaceutical warehouse purchase invoices (Syria). Return only JSON: {"supplier": the warehouse/company that issued the invoice (its name in the header or stamp, not the pharmacy it was sold to), "supplierPhone": its phone if printed, "invoiceNo": string, "lines":[{"name": trade name as printed, "matched": the EXACT first part (before " | ") of the item from my list that is the same product (same name in Arabic or Latin and same pack), or null if none, "barcode": digits if printed, "price": the public/consumer sell price per unit if printed (Syrian invoices often write it next to the name as "عم 390" or "للعموم"), "bonus": free units (الهدية/البونص column), "qty": units received incl. free bonus units, "cost": unit cost after discount, "expiry": "YYYY-MM-DD" (use last day of month if only MM/YY), "batchNo": string}]}. Numbers as plain numbers. Expiry dates are often handwritten under each line in Arabic-Indic digits (e.g. ١١/٢٩ = 2029-11-30); read them. qty = quantity column plus bonus units. cost = the unit price column (الإفرادي), not the line total.',
-        [{ role: 'user', text: 'Read this invoice. My items (name | Latin name | pack | barcode):\n' + items.map((i) => [i.name, i.nameEn, i.strength, i.barcode].filter(Boolean).join(' | ')).join('\n'), image: img }], { json: true }));
+      const out = parseJSON<{ supplier?: string; supplierPhone?: string; invoiceNo?: string; lines: Read[] }>(await aiChat(s.ai,
+        'You read pharmaceutical warehouse purchase invoices (Syria). Return only JSON: {"supplier": the warehouse/company that issued the invoice (its name in the header or stamp, not the pharmacy it was sold to), "supplierPhone": its phone if printed, "invoiceNo": string, "lines":[{"name": trade name exactly as printed, "strength": strength and pack as printed (e.g. "500 mg", "30 tab"), left out if not printed, "no": the number of the item in my list that is the same product (same name in Arabic or Latin AND same strength and pack), or null if none or if you are not sure which strength it is, "barcode": digits if printed, "price": the public/consumer sell price per unit if printed (Syrian invoices often write it next to the name as "عم 390" or "للعموم"), "bonus": free units (الهدية/البونص column), "qty": units received incl. free bonus units, "cost": unit cost after discount, "expiry": "YYYY-MM-DD" (use last day of month if only MM/YY), "batchNo": string}]}. Numbers as plain numbers. Expiry dates are often handwritten under each line in Arabic-Indic digits (e.g. ١١/٢٩ = 2029-11-30); read them. qty = quantity column plus bonus units. cost = the unit price column (الإفرادي), not the line total.',
+        [{ role: 'user', text: 'Read this invoice. My items (number. name | Latin name | strength or pack | barcode):\n' + items.map((i, n) => (n + 1) + '. ' + [i.name, i.nameEn, i.strength, i.barcode].filter(Boolean).join(' | ')).join('\n'), image: img }], { json: true }));
       if (out.invoiceNo) setInv(out.invoiceNo);
       if (out.supplier) {
         const sp = sups.find((x) => norm(x.name).includes(norm(out.supplier!)) || norm(out.supplier!).includes(norm(x.name)));
         if (sp) setSup(sp.id); else { setNewSup({ name: out.supplier.trim(), phone: out.supplierPhone?.trim() }); setSup('__new'); }
       }
-      setLines((out.lines || []).map((l) => { const it = find(l.name, l.barcode, l.matched); return { itemId: it?.id || '', name: it?.name || l.name, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, expiry: l.expiry || '', batchNo: l.batchNo, barcode: (l.barcode || '').replace(/\D/g, '') || undefined, newItem: !it, price: it ? undefined : Number(l.price) || Math.round((Number(l.cost) || 0) * 1.25) }; }));
+      setLines((out.lines || []).map((l) => { const { item: it, options } = matchLine(items, l), printed = fullName(l); return { itemId: it?.id || '', name: it?.name || l.name, strength: l.strength, printed, options: options.map((x) => x.id), qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, expiry: l.expiry || '', batchNo: l.batchNo, barcode: String(l.barcode || '').replace(/\D/g, '') || undefined, newItem: !it && !options.length, price: Number(l.price) || Math.round((Number(l.cost) || 0) * 1.25) }; }));
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   }
 
   async function save() {
     if (!lines.length) return;
+    if (lines.some((l) => (l.newItem ? !l.name.trim() : !l.itemId))) { setErr(L('في سطر لسا ما اخترتي أي دوا هو. اختاريه من القائمة، أو «صنف جديد».', 'A line has no medicine chosen yet. Pick it from the list, or "New item".')); return; }
+    if (supplierId === '__new' && !newSup.name.trim()) { setErr(L('اكتب اسم المورد الجديد', 'Type the new supplier name')); return; }
     if (lines.some((l) => !l.expiry)) { setErr(L('في سطر بدون تاريخ انتهاء', 'A line has no expiry date')); return; }
     const final: PurchaseLine[] = [];
     for (const l of lines) {
       let id = l.itemId;
-      if (!id || l.newItem) { const it: Item = { id: uid(), name: l.name, barcode: l.barcode, price: l.price || Math.round(l.cost * 1.25), minStock: 5, rx: false, createdAt: Date.now() }; await db.items.add(it); id = it.id; }
-      final.push({ itemId: id, name: l.name, qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo });
+      if (l.newItem) { const it: Item = { id: uid(), name: l.name.trim(), strength: l.strength, barcode: l.barcode, price: l.price || Math.round(l.cost * 1.25), minStock: 5, rx: false, createdAt: Date.now() }; await db.items.add(it); id = it.id; }
+      final.push({ itemId: id, name: fullName(items.find((x) => x.id === id) || l), qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo });
     }
     let supId = supplierId;
     if (supId === '__new') {
-      if (!newSup.name.trim()) { setErr(L('اكتب اسم المورد الجديد', 'Type the new supplier name')); return; }
       supId = uid();
       await db.suppliers.add({ id: supId, name: newSup.name.trim(), phone: newSup.phone || undefined, balance: 0, createdAt: Date.now() });
       await audit('supplier', `+ ${newSup.name.trim()}`);
     }
-    await commitPurchase({ supplierId: supId || undefined, invoiceNo, lines: final, total, paid: readAmount(paid) || 0, image, docId });
+    const now = readAmount(paid) || 0;
+    await commitPurchase({ supplierId: supId || undefined, invoiceNo, lines: final, total, paid: now, image, docId, method: now ? method : undefined } as Parameters<typeof commitPurchase>[0]);
     onClose();
   }
 
   return (
-    <Modal title={L('استلام بضاعة', 'Receive stock')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save} disabled={!lines.length}>{L('أضف للمخزون', 'Add to stock')}</button></>}>
+    <Modal title={L('استلام بضاعة', 'Receive stock')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={() => once(save)} disabled={!lines.length || saving || busy}>{L('أضف للمخزون', 'Add to stock')}</button></>}>
       <Help id="suppliers.receive" />
       <PhotoPick onFile={onPhoto} camLabel={L('صوّر الفاتورة', 'Photograph invoice')} pickLabel={L('من الصور', 'From gallery')} hint={L('الذكاء الاصطناعي بيقرا فاتورة المستودع وبيعبّي الأسطر.', 'The AI reads the warehouse invoice and fills in the lines.')} />
       {busy && <div className="alert g row"><span className="spin" />{L('عم نقرأ الفاتورة…', 'Reading the invoice…')}</div>}
@@ -150,12 +154,16 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
         </>}
         <Field label={L('رقم الفاتورة', 'Invoice no.')}><input className="in" value={invoiceNo} onChange={(e) => setInv(e.target.value)} /></Field>
         <Field label={L('المدفوع الآن', 'Paid now')}><input className="in" inputMode="decimal" placeholder="0" value={paid} onChange={(e) => setPaid(typeAmount(e.target.value, paid))} /></Field>
+        <Field label={L('كيف دفعتي', 'Paid with')}><select className="in" data-tour="receive-method" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}>{PAY_METHODS.filter((p) => p !== 'debt').map((p) => <option key={p} value={p}>{p === 'cash' ? L('نقدي (من درج هالجهاز)', "Cash (from this device's drawer)") : payLabel(p, L)}</option>)}</select></Field>
       </div>
       {lines.map((l, i) => (
         <div key={i} className="card form" style={{ padding: 12 }}>
-          <Field label={L('الصنف', 'Item')}><select className="in" value={l.newItem ? '__new' : l.itemId} onChange={(e) => e.target.value === '__new' ? setLine(i, { newItem: true, itemId: '' }) : setLine(i, { newItem: false, itemId: e.target.value, name: items.find((x) => x.id === e.target.value)?.name || l.name })}>
-            <option value="">—</option><option value="__new">{L('+ صنف جديد', '+ New item')}</option>{items.map((x) => <option key={x.id} value={x.id}>{x.name} {x.strength}</option>)}</select></Field>
+          <Field label={L('الصنف', 'Item')}><select className="in" style={!l.newItem && !l.itemId ? { borderColor: 'var(--red)' } : undefined} value={l.newItem ? '__new' : l.itemId} onChange={(e) => e.target.value === '__new' ? setLine(i, { newItem: true, itemId: '' }) : setLine(i, { newItem: false, itemId: e.target.value, name: items.find((x) => x.id === e.target.value)?.name || l.name })}>
+            <option value="">{L('اختاري الصنف', 'Choose the item')}</option>{!!l.options?.length && <optgroup label={L('ممكن يكون', 'It could be')}>{items.filter((x) => l.options!.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{fullName(x)}</option>)}</optgroup>}<option value="__new">{L('+ صنف جديد', '+ New item')}</option>{items.filter((x) => !l.options?.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{fullName(x)}</option>)}</select>
+            {l.printed && <span className="small muted" data-tour="receive-printed">{L('المكتوب بالفاتورة', 'As printed on the invoice')}: <b><bdi>{l.printed}</bdi></b></span>}
+            {!l.newItem && !l.itemId && !!l.options?.length && <span className="small" style={{ color: 'var(--red)' }}>{L('مش واضح أي تركيز أو عبوة: شوفي العلبة واختاري.', 'The strength or pack is not clear: check the box and choose.')}</span>}</Field>
           {l.newItem && <Field label={L('اسم الصنف الجديد', 'New item name')}><input className="in" value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} /></Field>}
+          {l.newItem && <Field label={L('التركيز أو العبوة', 'Strength or pack')}><input className="in" dir="ltr" value={l.strength || ''} onChange={(e) => setLine(i, { strength: e.target.value })} /></Field>}
           {l.newItem && <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={l.price || 0} onValue={(n) => setLine(i, { price: n })} /></Field>}
           <Field label={L('الكمية', 'Qty')}><AmountInput int value={l.qty || 0} onValue={(n) => setLine(i, { qty: n })} /></Field>
           <Field label={L('كلفة الوحدة', 'Unit cost')}><AmountInput value={l.cost || 0} onValue={(n) => setLine(i, { cost: n })} /></Field>
@@ -171,26 +179,27 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
 
 function OrderSuggest({ suppliers }: { suppliers: Supplier[] }) {
   const { L, s } = useSettings();
+  const { can } = useAuth();
   const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false); const [sup, setSup] = useState('');
   const rows = useLiveQuery(async () => {
-    const [items, sm, sales] = await Promise.all([db.items.toArray(), stockMap(), db.sales.where('at').above(startOfDay(addDays(today(), -30))).toArray()]);
+    const [items, sm, sales] = await Promise.all([db.items.toArray(), stockSplit(), db.sales.where('at').above(startOfDay(addDays(today(), -30))).toArray()]);
     const sold = new Map<string, number>();
     sales.filter((x) => !x.returned).forEach((x) => x.lines.forEach((l) => sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty)));
-    return items.map((i) => { const st = sm.get(i.id) || 0, s30 = sold.get(i.id) || 0; return { i, st, s30, need: Math.max(0, Math.ceil(s30 + i.minStock - st)) }; }).filter((r) => r.need > 0).sort((a, b) => b.s30 - a.s30);
+    return items.map((i) => { const st = sm.get(i.id)?.usable || 0, exp = sm.get(i.id)?.expired || 0, s30 = sold.get(i.id) || 0; return { i, st, exp, s30, need: Math.max(0, Math.ceil(s30 + i.minStock - st)) }; }).filter((r) => r.need > 0).sort((a, b) => b.s30 - a.s30);
   }, []) || [];
   const phone = suppliers.find((x) => x.id === sup)?.phone;
-  const text = encodeURIComponent(`${L('طلبية من', 'Order from')} ${s.pharmacyName}:\n` + rows.map((r) => `- ${r.i.name} ${r.i.strength || ''}: ${r.need}`).join('\n'));
+  const text = encodeURIComponent(`${L('طلبية من', 'Order from')} ${s.pharmacyName}:\n` + rows.map((r) => `- ${fullName(r.i)}: ${r.need}`).join('\n'));
   async function ask() {
     setBusy(true); setAi('');
-    try { setAi(await aiChat(s.ai, `You are a pharmacy purchasing assistant. Reply in ${s.lang === 'ar' ? 'Arabic' : s.lang}. Be concise and practical.`, [{ role: 'user', text: 'Using this data, adjust my reorder list: what to order more or less of, what to skip because it sells slowly or expires soon, and anything to order before a seasonal rise (winter/summer). Data: ' + JSON.stringify(await pharmacySnapshot(250)) }])); }
+    try { setAi(await aiChat(s.ai, `You are a pharmacy purchasing assistant. Reply in ${s.lang === 'ar' ? 'Arabic' : s.lang}. Be concise and practical.`, [{ role: 'user', text: 'Using this data, adjust my reorder list: what to order more or less of, what to skip because it sells slowly or expires soon, and anything to order before a seasonal rise (winter/summer). Data: ' + JSON.stringify(await pharmacySnapshot(250, can('profit'))) }])); }
     catch (e) { setAi('⚠ ' + (e as Error).message); }
     setBusy(false);
   }
   return (
     <div className="card col">
-      <div className="small muted">{L('الحساب: مبيع آخر ٣٠ يوم + حد الطلب − المخزون الحالي.', 'Formula: last 30 days sold + reorder level − current stock.')}<Help id="suppliers.order" /></div>
+      <div className="small muted">{L('الحساب: مبيع آخر ٣٠ يوم + حد الطلب − المخزون الصالح (بلا المنتهي).', 'Formula: last 30 days sold + reorder level − usable stock (expired boxes not counted).')}<Help id="suppliers.order" /></div>
       <div className="scroll"><table className="tbl"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('مبيع ٣٠ يوم', 'Sold 30d')}</th><th>{L('اطلب', 'Order')}</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.i.id}><td>{r.i.name}</td><td><span className="num">{r.st}</span></td><td><span className="num">{r.s30}</span></td><td><b className="num">{r.need}</b></td></tr>)}</tbody></table></div>
+        <tbody>{rows.map((r) => <tr key={r.i.id}><td><b>{r.i.name}</b>{r.i.strength && <> <span className="small muted"><bdi>{r.i.strength}</bdi></span></>}</td><td><span className="num">{r.st}</span>{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span></>}</td><td><span className="num">{r.s30}</span></td><td><b className="num">{r.need}</b></td></tr>)}</tbody></table></div>
       {!rows.length && <Empty>{L('المخزون كافي حالياً', 'Stock is sufficient')}</Empty>}
       <div className="row">
         <select className="in" style={{ width: 220 }} value={sup} onChange={(e) => setSup(e.target.value)} aria-label={L('المورد', 'Supplier')}><option value="">{L('اختار مورد', 'Choose supplier')}</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>

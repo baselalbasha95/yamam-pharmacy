@@ -1,3 +1,4 @@
+import { readAmount, typeAmount } from '../prices';
 import { saveDoc } from '../docs';
 import { FindSupplier } from './FindSupplier';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -6,7 +7,7 @@ import { db, uid, audit, commitPurchase, recordPayment, stockMap, type Supplier,
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput } from '../components/ui';
 import { addDays, fmtDate, imageToDataURL, norm, startOfDay, today } from '../util';
 import { aiChat, parseJSON, pharmacySnapshot } from '../ai';
 import { waNumber } from './Customers';
@@ -61,13 +62,13 @@ function SupplierModal({ x, onClose }: { x: Supplier | null; onClose: () => void
         <label className="check wide" data-tour="supplier-abroad"><input type="checkbox" checked={!!v.abroad} onChange={(e) => set({ abroad: e.target.checked })} />{L('من برّا سوريا (بيجيب أدوية مش موجودة بسوريا)', 'From abroad (brings medicines not available in Syria)')}<Help id="suppliers.find" /></label>
         {v.abroad && <>
           <Field label={L('البلد', 'Country')}><input className="in" value={v.country || ''} onChange={(e) => set({ country: e.target.value })} /></Field>
-          <Field label={L('قديش بياخد ليوصل (أيام)', 'Delivery time (days)')}><input className="in" inputMode="numeric" value={v.leadDays || ''} onChange={(e) => set({ leadDays: Number(e.target.value.replace(/\D/g, '')) || undefined })} /></Field>
+          <Field label={L('قديش بياخد ليوصل (أيام)', 'Delivery time (days)')}><AmountInput int value={v.leadDays || 0} onValue={(n) => set({ leadDays: n || undefined })} /></Field>
           <Field label={L('طريقة الدفع', 'Payment')}><input className="in" value={v.payment || ''} onChange={(e) => set({ payment: e.target.value })} placeholder={L('مثلاً: حوالة، دولار، نص سلف', 'e.g. transfer, USD, half upfront')} /></Field>
         </>}
         <Field label={L('ملاحظات', 'Notes')} wide><textarea className="in" value={v.notes || ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
       </div>
       {x && <><div className="card spread"><span>{L('الرصيد لهم علينا', 'We owe them')}</span><span className="big"><Money v={live?.balance ?? 0} /></span></div>
-        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('دفعنا لهم', 'Pay supplier')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ width: 160 }} /></Field><button className="btn pri" onClick={async () => { const a = Number(amt); if (a) { await recordPayment({ supplierId: v.id, amount: a, method: 'cash' }); setAmt(''); } }}>{L('سجّل', 'Record')}</button></div></>}
+        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('دفعنا لهم', 'Pay supplier')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field><button className="btn pri" onClick={async () => { const a = readAmount(amt); if (a) { await recordPayment({ supplierId: v.id, amount: a, method: 'cash' }); setAmt(''); } }}>{L('سجّل', 'Record')}</button></div></>}
     </Modal>
   );
 }
@@ -130,7 +131,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
       await db.suppliers.add({ id: supId, name: newSup.name.trim(), phone: newSup.phone || undefined, balance: 0, createdAt: Date.now() });
       await audit('supplier', `+ ${newSup.name.trim()}`);
     }
-    await commitPurchase({ supplierId: supId || undefined, invoiceNo, lines: final, total, paid: paid === '' ? 0 : Number(paid), image, docId });
+    await commitPurchase({ supplierId: supId || undefined, invoiceNo, lines: final, total, paid: readAmount(paid) || 0, image, docId });
     onClose();
   }
 
@@ -148,16 +149,16 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
           <div className="small" style={{ color: 'var(--green)', gridColumn: '1 / -1' }}>{L('مش موجود بقائمتك، رح ينضاف لحالو لما تحفظ.', 'Not in your list yet; it is added when you save.')}</div>
         </>}
         <Field label={L('رقم الفاتورة', 'Invoice no.')}><input className="in" value={invoiceNo} onChange={(e) => setInv(e.target.value)} /></Field>
-        <Field label={L('المدفوع الآن', 'Paid now')}><input className="in" inputMode="decimal" placeholder="0" value={paid} onChange={(e) => setPaid(e.target.value)} /></Field>
+        <Field label={L('المدفوع الآن', 'Paid now')}><input className="in" inputMode="decimal" placeholder="0" value={paid} onChange={(e) => setPaid(typeAmount(e.target.value, paid))} /></Field>
       </div>
       {lines.map((l, i) => (
         <div key={i} className="card form" style={{ padding: 12 }}>
           <Field label={L('الصنف', 'Item')}><select className="in" value={l.newItem ? '__new' : l.itemId} onChange={(e) => e.target.value === '__new' ? setLine(i, { newItem: true, itemId: '' }) : setLine(i, { newItem: false, itemId: e.target.value, name: items.find((x) => x.id === e.target.value)?.name || l.name })}>
             <option value="">—</option><option value="__new">{L('+ صنف جديد', '+ New item')}</option>{items.map((x) => <option key={x.id} value={x.id}>{x.name} {x.strength}</option>)}</select></Field>
           {l.newItem && <Field label={L('اسم الصنف الجديد', 'New item name')}><input className="in" value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} /></Field>}
-          {l.newItem && <Field label={L('سعر المبيع', 'Sell price')}><input className="in" inputMode="decimal" value={l.price || ''} onChange={(e) => setLine(i, { price: Number(e.target.value) })} /></Field>}
-          <Field label={L('الكمية', 'Qty')}><input className="in" inputMode="numeric" value={l.qty || ''} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} /></Field>
-          <Field label={L('كلفة الوحدة', 'Unit cost')}><input className="in" inputMode="decimal" value={l.cost || ''} onChange={(e) => setLine(i, { cost: Number(e.target.value) })} /></Field>
+          {l.newItem && <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={l.price || 0} onValue={(n) => setLine(i, { price: n })} /></Field>}
+          <Field label={L('الكمية', 'Qty')}><AmountInput int value={l.qty || 0} onValue={(n) => setLine(i, { qty: n })} /></Field>
+          <Field label={L('كلفة الوحدة', 'Unit cost')}><AmountInput value={l.cost || 0} onValue={(n) => setLine(i, { cost: n })} /></Field>
           <Field label={L('الانتهاء', 'Expiry')}><input className="in" type="date" value={l.expiry} onChange={(e) => setLine(i, { expiry: e.target.value })} /></Field>
           <Field label={L('رقم الدفعة', 'Batch no.')}><input className="in" dir="ltr" value={l.batchNo || ''} onChange={(e) => setLine(i, { batchNo: e.target.value })} /></Field>
           <button className="btn sm ghost danger" onClick={() => setLines(lines.filter((_, k) => k !== i))}>{L('حذف', 'Remove')}</button>

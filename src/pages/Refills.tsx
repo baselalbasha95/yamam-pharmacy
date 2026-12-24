@@ -1,6 +1,7 @@
 // Chronic-medicine refill reminders.
 // Each customer can have refills: [{itemId, name, everyDays, last}]. A sale to that customer of that item
 // updates `last` automatically (db.commitSale). A refill is due when last + everyDays − daysBefore <= today.
+import { readAmount, typeAmount } from '../prices';
 import { reorderLink } from './Store';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
@@ -140,9 +141,9 @@ export function RefillEditor({ c }: { c: Customer }) {
       {!refills.length && !add && <div className="small muted">{L('ضيف الأدوية اللي بياخدها دايماً، والتطبيق بيذكّرك قبل ما تخلص.', 'Add medicines they take regularly and the app reminds you before they run out.')}</div>}
       {add && <div className="form">
         <Field label={L('الدواء', 'Medicine')}><select className="in" value={itemId} onChange={(e) => setItemId(e.target.value)}><option value="">—</option>{items.map((it) => <option key={it.id} value={it.id}>{it.name} {it.strength}</option>)}</select></Field>
-        <Field label={L('بيخلص كل (يوم)', 'Lasts (days)')}><input className="in" inputMode="numeric" value={every} onChange={(e) => setEvery(e.target.value)} /></Field>
+        <Field label={L('بيخلص كل (يوم)', 'Lasts (days)')}><input className="in" inputMode="numeric" value={every} onChange={(e) => setEvery(typeAmount(e.target.value, every))} /></Field>
         <Field label={L('آخر مرة اشتراه', 'Last bought')}><input className="in" type="date" value={last} onChange={(e) => setLast(e.target.value)} /></Field>
-        <button className="btn pri" style={{ alignSelf: 'flex-end' }} disabled={!itemId || !Number(every)} onClick={async () => { const it = items.find((x) => x.id === itemId)!; await save([...refills, { itemId, name: it.name, everyDays: Number(every), last }]); setAdd(false); setItemId(''); }}>{L('أضف', 'Add')}</button>
+        <button className="btn pri" style={{ alignSelf: 'flex-end' }} disabled={!itemId || !(readAmount(every) > 0)} onClick={async () => { const it = items.find((x) => x.id === itemId)!; await save([...refills, { itemId, name: it.name, everyDays: readAmount(every), last }]); setAdd(false); setItemId(''); }}>{L('أضف', 'Add')}</button>
       </div>}
     </div>
   );

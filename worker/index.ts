@@ -184,7 +184,7 @@ async function orderFile(url: URL, env: Env) {
   const path = url.searchParams.get('path') || '';
   if (!/^orders\/[\w-]+\.bin$/.test(path) || !env.GITHUB_TOKEN) return json({ error: 'bad path' }, 400);
   const r = await gh(env, `/contents/${path}?ref=feedback-assets`, { headers: { accept: 'application/vnd.github.raw' } });
-  if (!r.ok) return json({ error: 'missing' }, 404);
+  if (!r.ok) return json({ error: 'missing' }, r.status === 404 ? 404 : 502); // 502 = the app asks again later
   return json({ blob: (await r.text()).trim() });
 }
 
@@ -334,6 +334,8 @@ async function setOrderState(req: Request, env: Env) {
   const list = await (await gh(env, '/issues?labels=order&state=all&per_page=100&sort=created&direction=desc')).json() as { number: number; body: string; labels: { name: string }[] }[];
   const is = list.find((i) => (i.body || '').includes(`<!-- to:${b.fp} id:${b.id}`));
   if (!is) return json({ error: 'missing' }, 404);
+  // a second device that takes the order down later must not undo the answer
+  if (b.state === 'received' && is.labels.some((l) => ['st-ready', 'st-done', 'st-unavailable'].includes(l.name))) return json({ ok: true });
   for (const l of is.labels.filter((l) => l.name.startsWith('st-') && l.name !== 'st-' + b.state)) await gh(env, `/issues/${is.number}/labels/${encodeURIComponent(l.name)}`, { method: 'DELETE' });
   await gh(env, `/issues/${is.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: ['st-' + b.state] }) });
   if (b.reason) await gh(env, `/issues/${is.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- reason:${b.reason} -->` }) }); // encrypted: only the customer's phone can read it

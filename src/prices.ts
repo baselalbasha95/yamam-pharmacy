@@ -14,5 +14,11 @@ export function newPrice(old: number, official: number | undefined, r: PriceRule
 /** What was typed as an amount: Arabic digits, 1,000 as a thousand, 2,5 as two and a half. NaN when it is not a number. */
 export function readAmount(v: string): number {
   const t = v.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[−–]/g, '-').replace(/٬/g, ',').replace(/٫/g, '.').replace(/\s/g, '');
-  return t === '' ? NaN : Number(/^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'));
+  return t === '' ? NaN : Number(/^-?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(t) || /^-?\d[\d,]*,[\d,]*,[\d,]*(\.\d*)?$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'));
+}
+/** For a box while somebody types: Arabic digits become 0-9, currency words and letters are dropped, and a key that would
+ *  make it unreadable changes nothing. So what stands in the box is always a number, or the beginning of one. */
+export function typeAmount(next: string, prev: string): string {
+  const t = next.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[−–]/g, '-').replace(/٬/g, ',').replace(/٫/g, '.').replace(/[^\d.,-]/g, '').replace(/(\d)[.,-]+$/, (m) => m.slice(0, 2));
+  return t === '' || t === '-' || Number.isFinite(readAmount(t)) || /^-?[.,]$/.test(t) ? t : prev;
 }

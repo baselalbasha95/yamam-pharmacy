@@ -1,10 +1,11 @@
+import { readAmount, typeAmount } from '../prices';
 import { MedSheet } from '../components/MedSheet';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db, uid, recordPayment, type Customer, type PayMethod, type Sale, type Payment } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput } from '../components/ui';
 import { fmtDate, matches, isTouch } from '../util';
 import { code128Svg } from '../components/barcode';
 import { useAuth } from '../auth';
@@ -72,8 +73,11 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
   const { can } = useAuth();
   const set = (p: Partial<Customer>) => setX({ ...x, ...p });
   const balance = live?.balance ?? x.balance;
-  async function save() { if (!x.name.trim()) return; await db.customers.put({ ...x, balance, points: live?.points ?? x.points, refills: live?.refills ?? x.refills, meds: live?.meds ?? x.meds }); onSaved?.(x.id); onClose(); }
-  async function pay() { const a = Number(amt); if (!a || !c) return; await recordPayment({ customerId: c.id, amount: a, method: m === 'debt' ? 'cash' : m }); setAmt(''); }
+  async function save() { if (!x.name.trim()) return; if (c && live) { // only what was changed in this window: another device may have added an allergy while it was open
+      const edited = Object.fromEntries((['name', 'phone', 'notes', 'allergies', 'chronic', 'discountPct'] as const).filter((k) => x[k] !== c[k]).map((k) => [k, x[k]]));
+      if (Object.keys(edited).length) await db.customers.update(x.id, edited as Partial<Pick<Customer, "name">>);
+    } else await db.customers.put({ ...x, balance, points: x.points }); onSaved?.(x.id); onClose(); }
+  async function pay() { const a = readAmount(amt); if (!a || !c) return; await recordPayment({ customerId: c.id, amount: a, method: m === 'debt' ? 'cash' : m }); setAmt(''); }
   const reminder = encodeURIComponent(L(`مرحباً ${x.name}، تذكير لطيف من ${s.pharmacyName}: الرصيد المتبقي ${money(balance)}. شكراً لك.`, `Hello ${x.name}, a friendly reminder from ${s.pharmacyName}: your balance is ${money(balance)}. Thank you.`));
   return (
     <Modal side title={c ? x.name : L('زبون جديد', 'New customer')} onClose={onClose} footer={<>{c && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف الزبون؟', 'Delete customer?'))) { await db.customers.delete(x.id); audit('delete-customer', x.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
@@ -82,7 +86,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
         <Field label={L('الهاتف', 'Phone')}><input className="in" dir="ltr" inputMode="tel" value={x.phone || ''} onChange={(e) => set({ phone: e.target.value })} /></Field>
         <Field label={L('أمراض مزمنة', 'Chronic conditions')}><input className="in" value={x.chronic || ''} onChange={(e) => set({ chronic: e.target.value })} /></Field>
         <Field label={L('تحسس من أدوية', 'Drug allergies')}><input className="in" value={x.allergies || ''} onChange={(e) => set({ allergies: e.target.value })} /></Field>
-        {can('discount') && <Field label={L('خصم دائم % (كبار السن، أمراض مزمنة…)', 'Permanent discount % (elderly, chronic…)')}><input className="in" inputMode="decimal" value={x.discountPct || ''} onChange={(e) => set({ discountPct: Number(e.target.value) || undefined })} /></Field>}
+        {can('discount') && <Field label={L('خصم دائم % (كبار السن، أمراض مزمنة…)', 'Permanent discount % (elderly, chronic…)')}><AmountInput value={x.discountPct || 0} onValue={(n) => set({ discountPct: n || undefined })} /></Field>}
         <Field label={L('ملاحظات', 'Notes')} wide><textarea className="in" value={x.notes || ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
       </div>
       {c && s.loyalty.enabled && <div className="card spread"><span>{L('نقاط الولاء', 'Loyalty points')}</span><span><b className="num">{live?.points || 0}</b> = <Money v={(live?.points || 0) * s.loyalty.pointValue} /></span></div>}
@@ -95,7 +99,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
         <div className="card spread"><span>{L('الرصيد عليه', 'Balance owed')}</span><span className="big"><Money v={balance} /></span></div>
         {balance > 0 && x.phone && <a className="btn" href={`https://wa.me/${waNumber(x.phone)}?text=${reminder}`} target="_blank" rel="noreferrer">{L('تذكير بالدين على واتساب', 'Send WhatsApp reminder')}</a>}
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <Field label={L('استلام دفعة', 'Receive payment')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ width: 160 }} /></Field>
+          <Field label={L('استلام دفعة', 'Receive payment')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field>
           <Field label={L('الطريقة', 'Method')}><select className="in" value={m} onChange={(e) => setM(e.target.value as PayMethod)}>{PAY_METHODS.filter((p) => p !== 'debt').map((p) => <option key={p} value={p}>{payLabel(p, L)}</option>)}</select></Field>
           <button className="btn pri" onClick={pay}>{L('سجّل', 'Record')}</button>
         </div>

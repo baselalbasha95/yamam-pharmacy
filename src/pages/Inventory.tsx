@@ -1,3 +1,4 @@
+import { readAmount, typeAmount } from '../prices';
 import { applySampleIcons } from '../seed';
 import { ItemBarcode } from '../components/ItemInfo';
 import { ShelfSpot } from '../components/ShelfPicture';
@@ -16,7 +17,7 @@ import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { SHELF_PLACES } from '../shop3d/packs';
-import { D, Empty, Field, Icon, Modal, Money, PhotoPick } from '../components/ui';
+import { D, Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput } from '../components/ui';
 import { daysUntil, downloadText, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
 import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
 import { OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
@@ -118,7 +119,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
     if (item && Number(it.price) !== item.price) audit('price', `${it.name}: ${item.price} → ${Number(it.price) || 0}`);
     await db.items.put({ ...it, price: Number(it.price) || 0, minStock: Number(it.minStock) || 0 });
     if (!it.image && !it.icon) queueIcons([it.id], s.ai);
-    if (!item && Number(qty) > 0) await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: it.id, qty: Number(qty), expiry: exp || '9999-12-31', cost: Number(cost) || 0 }, 'opening'));
+    if (!item && readAmount(qty) > 0) await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: it.id, qty: readAmount(qty), expiry: exp || '9999-12-31', cost: readAmount(cost) || 0 }, 'opening'));
     onClose();
   }
   const { can } = useAuth();
@@ -163,8 +164,8 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
           {(it.image || it.icon) && <button type="button" className="btn sm ghost" onClick={() => set({ image: undefined, icon: undefined })}>{L('شيل الصورة', 'Remove picture')}</button>}
         </div><span className="small muted">{L('إذا ما في صورة أو ما تحمّلت، بتطلع أيقونة مرسومة بالذكاء الاصطناعي وعليها علامة AI.', 'With no photo (or one that fails to load) an AI-drawn icon is shown, marked AI.')}</span></Field>
         <Field label={L('الباركود', 'Barcode')}><input className="in" dir="ltr" value={it.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} /><ItemBarcode code={it.barcode} small /></Field>
-        <Field label={L('سعر المبيع', 'Sell price')}><input className="in" inputMode="decimal" value={it.price || ''} onChange={(e) => set({ price: Number(e.target.value) })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
-        <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><input className="in" inputMode="numeric" value={it.minStock} onChange={(e) => set({ minStock: Number(e.target.value) })} /></Field>
+        <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={it.price} onValue={(n) => set({ price: n })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
+        <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><AmountInput int placeholder="0" value={it.minStock} onValue={(n) => set({ minStock: n })} /></Field>
         <Field label={L('مكانه بالرفوف', 'Shelf')}><select className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })}><option value="">{L('تلقائي (حسب التصنيف)', 'Automatic (by category)')}</option>{SHELF_PLACES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}{it.shelf && !SHELF_PLACES.some((p) => p[0] === it.shelf) ? <option value={it.shelf}>{it.shelf}</option> : null}</select></Field>
         <label className="check"><input type="checkbox" checked={it.rx} onChange={(e) => set({ rx: e.target.checked })} />{L('يحتاج وصفة', 'Needs prescription')}</label>
         <label className="check" data-tour="item-notdrug"><input type="checkbox" checked={!!it.notDrug} onChange={(e) => set({ notDrug: e.target.checked })} />{L('مش دوا (تجميل، شامبو…): بلا مادة فعالة', 'Not a medicine (cosmetic, shampoo…): no active ingredient')}</label>
@@ -176,9 +177,9 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
 
       {!item ? (
         <div className="form"><b className="wide">{L('الكمية الأولى (اختياري)', 'Opening stock (optional)')}</b>
-          <Field label={L('الكمية', 'Qty')}><input className="in" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
+          <Field label={L('الكمية', 'Qty')}><input className="in" inputMode="numeric" value={qty} onChange={(e) => setQty(typeAmount(e.target.value, qty))} /></Field>
           <Field label={L('تاريخ الانتهاء', 'Expiry')}><input className="in" type="date" value={exp} onChange={(e) => setExp(e.target.value)} /></Field>
-          <Field label={L('سعر الكلفة', 'Unit cost')}><input className="in" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>
+          <Field label={L('سعر الكلفة', 'Unit cost')}><input className="in" inputMode="decimal" value={cost} onChange={(e) => setCost(typeAmount(e.target.value, cost))} /></Field>
         </div>
       ) : (
         <div className="col">
@@ -186,8 +187,8 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
           <table className="tbl"><thead><tr><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('الكلفة', 'Cost')}</th><th>{L('رقم الدفعة', 'Batch')}</th></tr></thead>
             <tbody>{batches.filter((b) => b.qty !== 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => <tr key={b.id}><td><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : daysUntil(b.expiry) <= s.expiryWarnDays ? 'a' : '')}><D v={b.expiry === '9999-12-31' ? '—' : b.expiry} /></span></td><td><span className="num">{b.qty}</span></td><td><Money v={b.cost} /></td><td className="small muted">{b.batchNo}</td></tr>)}</tbody></table>
           <div className="row" style={{ alignItems: 'flex-end' }}>
-            <Field label={L('تعديل جرد (+ أو −)', 'Stock count adjustment (+/−)')}><input className="in" inputMode="numeric" value={adj} onChange={(e) => setAdj(e.target.value)} style={{ width: 140 }} /></Field>
-            <button className="btn" onClick={async () => { const d = Number(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } }}>{L('تطبيق', 'Apply')}</button>
+            <Field label={L('تعديل جرد (+ أو −)', 'Stock count adjustment (+/−)')}><input className="in" inputMode="numeric" value={adj} onChange={(e) => setAdj(typeAmount(e.target.value, adj))} style={{ width: 140 }} /></Field>
+            <button className="btn" onClick={async () => { const d = readAmount(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } }}>{L('تطبيق', 'Apply')}</button>
           </div>
           <div className="small muted">{L('لإضافة بضاعة جديدة مع تاريخ انتهاء استعمل "استلام بضاعة" من صفحة الموردين.', 'To add new stock with an expiry date, use "Receive stock" on the Suppliers page.')}</div>
           {(it.docId || it.priceDocId) && <div className="row" style={{ gap: 6 }}><DocLink id={it.docId} label={L('ملف الاستيراد', 'Import file')} /><DocLink id={it.priceDocId} label={L('نشرة السعر', 'Price list')} /></div>}

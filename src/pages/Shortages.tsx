@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { db, uid, getCurrentUser, type Request } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal } from '../components/ui';
+import { Empty, Field, Icon, Modal, AmountInput } from '../components/ui';
 import { fmtDate, isTouch } from '../util';
 import { waNumber } from './Customers';
 import { useNav } from '../App';
@@ -28,7 +28,7 @@ export function RequestModal({ initialName = '', onClose }: { initialName?: stri
         <Field label={L('إذا موجود بالأصناف (مخلص)', 'If it is in the catalogue (out of stock)')}><select className="in" value={r.itemId || ''} onChange={(e) => { const it = items.find((x) => x.id === e.target.value); set({ itemId: e.target.value || undefined, name: it ? it.name : r.name }); }}><option value="">—</option>{items.map((it) => <option key={it.id} value={it.id}>{it.name} {it.strength}</option>)}</select></Field>
         <Field label={L('اسم الزبون', 'Customer name')}><input className="in" value={r.customerName || ''} onChange={(e) => set({ customerName: e.target.value })} /></Field>
         <Field label={L('رقمه', 'Phone')}><input className="in" dir="ltr" inputMode="tel" value={r.phone || ''} onChange={(e) => set({ phone: e.target.value })} /></Field>
-        <Field label={L('الكمية', 'Qty')}><input className="in" inputMode="numeric" value={r.qty || 1} onChange={(e) => set({ qty: Number(e.target.value) || 1 })} /></Field>
+        <Field label={L('الكمية', 'Qty')}><AmountInput int blank={1} value={r.qty || 1} onValue={(n) => set({ qty: n || 1 })} /></Field>
       </div>
     </Modal>
   );

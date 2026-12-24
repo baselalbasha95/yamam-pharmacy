@@ -3,7 +3,8 @@
 // - any other device signs in with a user name + PIN, checked by the cloud (worker/syncdb.ts login, with lockout),
 //   and receives the same key, then downloads everything.
 import Dexie from 'dexie';
-import { db } from './db';
+import { db, exportAll } from './db';
+import { downloadText, today } from './util';
 import { cloudUrl, getConfig, saveConfig, syncNow } from './sync';
 
 export type SiteUser = { id: string; name: string; role: string };
@@ -28,6 +29,7 @@ async function useKey(key: string) {
 export async function autoCloud() {
   const c = await getConfig();
   if (!siteCapable()) return;
+  if ((await db.settings.get('unlinked'))?.value) return;    // taken off the cloud on purpose: stays alone until linked again
   const onCloud = !!c.url && c.url === cloudUrl() && c.key.length >= 16;
   if (c.url && !onCloud) return;                             // PocketBase on the pharmacy PC
   if (!(await db.users.count())) return;                     // the sign-in screen handles new devices
@@ -43,8 +45,17 @@ export async function autoCloud() {
   }
   // Basel: one pharmacy per site. A device with its own separate data (an old test) is cleared, and then signs in
   // with an account the owner made (the cloud sign-in screen). Its data never reaches the site's pharmacy.
+  // But work somebody did here is never thrown away without asking, and a copy is saved first.
+  const work = await db.sales.filter((x) => !!x.userId).count() + await db.purchases.count() + await db.payments.filter((x) => !!x.userId).count();
+  if (work && !confirm(`هالجهاز عليه بيانات لحالها (${work} فاتورة ودفعة) مش تبع صيدلية هالموقع.\nموافق: منحفظلك نسخة منها كملف، وبعدين بتنمسح وبتفوتي بحسابك.\nإلغاء: الجهاز بيضل لحالو بلا مزامنة.\n\nThis device has its own data (${work} invoices and payments), not part of this site's pharmacy.\nOK: a copy is saved as a file, then it is cleared and you sign in.\nCancel: it stays on its own, not synced.`)) {
+    await db.settings.put({ key: 'unlinked', value: { key: '' } }); return;
+  }
+  if (work) { await saveCopy('before-clear'); await new Promise((r) => setTimeout(r, 1500)); }
   await wipeThisDevice(); location.reload();
 }
+
+/** Download everything on this device as a backup file. */
+export async function saveCopy(tag: string) { downloadText(`pharmacy-${tag}-${today()}.json`, JSON.stringify(await exportAll()), 'application/json'); }
 
 /** Clear this device's pharmacy data and settings (keeps only the device code and language). */
 export async function wipeThisDevice() {
@@ -69,5 +80,12 @@ export async function siteLogin(userId: string, pin: string, wipe?: () => Promis
 export async function releaseSite() {
   const c = await getConfig();
   await fetch('./api/site/release', { method: 'POST', headers: { 'x-sync-key': c.key } });
+  await db.settings.put({ key: 'unlinked', value: { key: c.key } }); // or the next start would claim the site again
   await saveConfig({ ...c, enabled: false, url: '', key: '' });
+}
+/** Back to the cloud after releaseSite(), with the key it had. The next start claims the free site, or checks whose it is. */
+export async function relinkSite() {
+  const key = ((await db.settings.get('unlinked'))?.value as { key?: string } | undefined)?.key || '';
+  await db.settings.delete('unlinked');
+  if (key.length >= 16) await saveConfig({ enabled: true, url: cloudUrl(), key, intervalSec: 20 });
 }

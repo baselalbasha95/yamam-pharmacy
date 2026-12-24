@@ -1,7 +1,7 @@
 // The offline medicine safety rules and the group price arithmetic (no browser):  node scripts/ingredients-test.mjs   (Node 24)
 // When a wrong warning, a missed one or a wrong substitute is found in real use, add the case here first.
 import { checkInvoice, contentsOf, dosesOf, substitutesFor, wayOf } from '../src/ingredients.ts';
-import { newPrice, readAmount } from '../src/prices.ts';
+import { newPrice, readAmount, typeAmount } from '../src/prices.ts';
 let bad = 0, n = 0;
 const eq = (name, a, b) => { n++; const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) { bad++; console.log('✗', name, x, '≠', y); } };
 const read = (generic, keys, sure = true) => { const c = contentsOf({ generic }); eq('read ' + generic, [c.keys, c.sure], [keys.split('+').filter(Boolean).sort(), sure]); };
@@ -54,4 +54,6 @@ eq('+10%', newPrice(1000, undefined, R('pct', 10, 50)), 1100); eq('cap', newPric
 eq('cheap item', newPrice(30, undefined, R('pct', 10, 50)), 33); eq('never zero', newPrice(20, undefined, R('add', -20, 50)), null); eq('add', newPrice(2.5, undefined, R('add', 0.25)), 2.75);
 for (const [p, v, r] of [[510, 2, 50], [1010, 1, 50], [5100, 1, 500], [1040, -1, 50], [1080, -1, 100]]) { const x = newPrice(p, undefined, R('pct', v, r)); eq(`rounding keeps the direction ${p} ${v}% → ${x}`, Math.sign(x - p), Math.sign(v)); }
 eq('1,000', readAmount('1,000'), 1000); eq('2,5', readAmount('2,5'), 2.5); eq('-٥', readAmount('-٥'), -5); eq('empty', Number.isNaN(readAmount('')), true);
+eq('٥٠٠', readAmount('٥٠٠'), 500); eq('1,234,5', readAmount('1,234,5'), 12345); eq('٥٬٠٠٠', readAmount('٥٬٠٠٠'), 5000);
+eq('typing ٥٠٠', typeAmount('٥٠٠', ''), '500'); eq('typing letters', typeAmount('500 ل.س', '500'), '500.'); eq('second dot refused', typeAmount('1.2.', '1.2'), '1.2'); eq('typing minus', typeAmount('-', ''), '-'); eq('1,234,', typeAmount('1,234,', '1,234'), '1,234,');
 console.log(bad ? `${bad} of ${n} FAILED` : `all ${n} good`); process.exit(bad ? 1 : 0);

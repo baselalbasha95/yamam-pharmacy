@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { readAmount, typeAmount } from '../prices';
 import { useSettings } from '../settings';
 
 /** `side`: on wide screens the window slides in from the side as a detail panel (the list stays visible beside it). */
@@ -26,6 +27,19 @@ export function Modal({ title, onClose, children, footer, side }: { title: strin
 
 export function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return <label className={'field' + (wide ? ' wide' : '')}><span>{label}</span>{children}</label>;
+}
+
+/** A money or quantity box. Reads ٥٠٠ and 5,000 like 500 and 5000 (`Number()` does not: it gave NaN and lost the amount).
+ *  `blank` = the value while the box is empty; a 0 is shown as an empty box. */
+export function AmountInput({ value, onValue, blank = 0, int, ...p }: { value: number; onValue: (n: number) => void; blank?: number; int?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const show = (n: number) => (n ? String(n) : '');
+  const [text, setText] = useState(show(value));
+  const sent = useRef(value);
+  useEffect(() => { if (value !== sent.current) { sent.current = value; setText(show(value)); } }); // changed from outside, or limited by the page
+  return <input className="in" inputMode={int ? 'numeric' : 'decimal'} {...p} value={text} onChange={(e) => {
+    const t = typeAmount(e.target.value, text), n = readAmount(t), v = Number.isFinite(n) ? (int ? Math.floor(n) : n) : blank;
+    setText(t); sent.current = v; onValue(v);
+  }} />;
 }
 
 export function Money({ v, className }: { v: number; className?: string }) {

@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-24b', steps: [
+    { route: 'settings', sel: '[data-tour="settings-backup"]', t: ['الاستعادة صارت آمنة', 'Restoring is safe now'], b: ['«استعادة من نسخة» بترجّع كل شي متل ما كان بالنسخة، على كل الأجهزة، وبتحفظلك قبلها نسخة من البيانات الحالية كملف.', '"Restore backup" puts everything back as it was in the backup, on every device, and first saves a copy of your current data as a file.'] },
+    { route: 'pos', sel: '[data-tour="pos-cart"]', t: ['اكتبي المبلغ متل ما بدك', 'Type amounts your way'], b: ['المدفوع والأسعار والكميات صاروا يفهموا ٥٠٠ و 5,000 صح. وإذا عدّلتي بطاقة زبون عالكمبيوتر والتلفون بلا نت، التعديلين بيضلوا.', 'Paid amounts, prices and quantities now read ٥٠٠ and 5,000 correctly. And if a customer is edited on the PC while the phone is offline, both edits are kept.'] },
+  ] },
   { id: '2026-12-24a', steps: [
     { route: 'pos', sel: '[data-tour="pos-cart"]', t: ['فحص فوري وانتي عم تبيعي', 'An instant check while you sell'], b: ['التطبيق صار ينبّهك لحالو وبلا نت إذا بالفاتورة دواين بنفس المادة الفعالة، أو إذا الزبون عندو تحسس مسجّل. وإذا الدوا خالص وعندك متلو، بيطلع «في بديل عندك» على بطاقتو وبتضيفيه بكبسة.', 'The app now warns by itself, offline, when two medicines on the invoice share an ingredient or the customer has a recorded allergy. When a medicine is out and you have an equivalent, its card shows "Substitute in stock".'] },
     { route: 'items', sel: '.tabs button', text: 'بلا مادة فعالة', t: ['كمّلي المواد الفعالة', 'Fill in the ingredients'], b: ['مشان الفحص والبدائل يشتغلوا على كل الأدوية: هالفلتر بيفرجيكي مين ناقصو مادة فعالة، والتطبيق بيقترح وانتي بتراجعي.', 'So the check and substitutes cover every medicine: this filter shows which lack an ingredient; the app suggests and you review.'] },

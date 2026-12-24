@@ -58,16 +58,17 @@ export async function syncOrders(): Promise<number> {
     if (r.status === 404 || r.status === 405) { online = false; return 0; }
     if (!r.ok) return 0;
     const { items } = await r.json() as { items: { id: string; file: string; at: string; blob: string }[] };
-    let added = 0; let newest = since;
+    let added = 0, newest = since, hold = false; // hold: something must be asked for again, so the position stays
     for (const it of items) {
-      if (it.at > newest) newest = it.at;
       const id = 'web-' + it.id;
-      if (await db.prescriptions.get(id)) continue;
+      if (await db.prescriptions.get(id)) { if (it.at > newest) newest = it.at; continue; }
       let o: WebOrder;
-      try { o = JSON.parse(new TextDecoder().decode(await open(k.priv, it.blob))); } catch { continue; } // not for us / damaged
+      try { o = JSON.parse(new TextDecoder().decode(await open(k.priv, it.blob))); } catch { if (it.at > newest) newest = it.at; continue; } // not for us / damaged
       let image: string | undefined;
       if (it.file) {
-        try { const f = await (await fetch(`./api/orders/file?path=${encodeURIComponent(it.file)}`, { cache: 'no-store' })).json() as { blob?: string }; if (f.blob) image = new TextDecoder().decode(await open(k.priv, f.blob)); } catch { /* photo missing */ }
+        const res = await fetch(`./api/orders/file?path=${encodeURIComponent(it.file)}`, { cache: 'no-store' }).catch(() => null);
+        if ((!res || res.status >= 500) && Date.now() - Date.parse(it.at) < 864e5) { hold = true; continue; } // the photo did not come down: take this order next round, not without its photo
+        try { const f = await res!.json() as { blob?: string }; if (f.blob) image = new TextDecoder().decode(await open(k.priv, f.blob)); } catch { /* photo damaged or gone */ }
       }
       const items0 = await db.items.toArray();
       const p: Prescription = {
@@ -77,10 +78,13 @@ export async function syncOrders(): Promise<number> {
       if (o.delivery?.address) { const st = ((await db.shared.get('app'))?.value || {}) as { store?: { deliveryFee?: number } }; p.delivery = { address: String(o.delivery.address).slice(0, 300), time: o.delivery.time ? String(o.delivery.time).slice(0, 80) : undefined, fee: st.store?.deliveryFee || 0 }; }
       // a customer already on file with the same phone: link the order to them by itself
       const known = p.phone ? await customerByPhone(p.phone) : undefined; if (known) p.customerId = known.id;
-      await db.prescriptions.put({ ...p, webState: 'received' }); added++;
+      // Every device takes the order down by itself. Dated when it was sent, this copy never beats what another device already
+      // did with the order (ready, refused, sold, deleted).
+      await db.prescriptions.put({ ...p, webState: 'received', updatedAt: Date.parse(it.at) || 1, _dirty: 1, __r: 1 } as Prescription); added++;
+      if (it.at > newest) newest = it.at;
       if (p.image && !p.lines.length) void autoRead(p, items0).then((x) => x && db.prescriptions.update(p.id, x));
     }
-    if (newest && newest !== since) await db.settings.put({ key: 'ordersSince', value: newest });
+    if (!hold && newest && newest !== since) await db.settings.put({ key: 'ordersSince', value: newest });
     // tell customers how their orders are doing: dispensed → done; anything not sent yet → send
     const web = (await db.prescriptions.toArray()).filter((p) => p.source === 'online');
     for (const p of web) {

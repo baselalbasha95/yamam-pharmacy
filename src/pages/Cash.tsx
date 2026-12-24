@@ -1,3 +1,4 @@
+import { readAmount, typeAmount } from '../prices';
 import { daySummary } from '../auto';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
@@ -30,8 +31,8 @@ export default function Cash() {
           <h2>{L('الصندوق مسكّر', 'The drawer is closed')}</h2>
           <p className="muted" style={{ margin: 0 }}>{L('افتح الصندوق ببداية الوردية، واكتب كم في نقدي بالدرج هلق.', 'Open the drawer at the start of the shift and enter the cash in it now.')}</p>
           <div className="row" style={{ alignItems: 'flex-end' }}>
-            <Field label={L('النقدي بالدرج', 'Opening cash')}><input className="in" inputMode="decimal" value={open} onChange={(e) => setOpen(e.target.value)} style={{ width: 180 }} autoFocus={!isTouch} /></Field>
-            <button className="btn pri" onClick={async () => { await openShift(Number(open) || 0); setOpen(''); setTick(tick + 1); }}>{L('افتح الصندوق', 'Open drawer')}</button>
+            <Field label={L('النقدي بالدرج', 'Opening cash')}><input className="in" inputMode="decimal" value={open} onChange={(e) => setOpen(typeAmount(e.target.value, open))} style={{ width: 180 }} autoFocus={!isTouch} /></Field>
+            <button className="btn pri" onClick={async () => { await openShift(readAmount(open) || 0); setOpen(''); setTick(tick + 1); }}>{L('افتح الصندوق', 'Open drawer')}</button>
           </div>
         </div>
       ) : (
@@ -105,9 +106,9 @@ function ExpenseModal({ onClose }: { onClose: () => void }) {
   const [amount, setAmount] = useState(''); const [reason, setReason] = useState('');
   const quick = [L('كهربا/أمبير', 'Electricity'), L('مواصلات', 'Transport'), L('ضيافة', 'Hospitality'), L('تنظيف', 'Cleaning'), L('أكياس وقرطاسية', 'Bags & stationery')];
   return (
-    <Modal title={L('مصروف من الصندوق', 'Cash expense')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={!Number(amount) || !reason.trim()} onClick={async () => { await addExpense(Number(amount), reason.trim()); onClose(); }}>{L('سجّل', 'Record')}</button></>}>
+    <Modal title={L('مصروف من الصندوق', 'Cash expense')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={!(readAmount(amount) > 0) || !reason.trim()} onClick={async () => { await addExpense(readAmount(amount), reason.trim()); onClose(); }}>{L('سجّل', 'Record')}</button></>}>
       <div className="form">
-        <Field label={L('المبلغ', 'Amount')}><input className="in" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus={!isTouch} /></Field>
+        <Field label={L('المبلغ', 'Amount')}><input className="in" inputMode="decimal" value={amount} onChange={(e) => setAmount(typeAmount(e.target.value, amount))} autoFocus={!isTouch} /></Field>
         <Field label={L('السبب', 'Reason')}><input className="in" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       </div>
       <div className="chips">{quick.map((q) => <button key={q} className="chip" onClick={() => setReason(q)}>{q}</button>)}</div>
@@ -118,11 +119,11 @@ function ExpenseModal({ onClose }: { onClose: () => void }) {
 function CloseModal({ shift, sum, onClose }: { shift: Shift; sum: ShiftSummary; onClose: (done: boolean) => void }) {
   const { L } = useSettings();
   const [counted, setCounted] = useState(''); const [notes, setNotes] = useState('');
-  const diff = counted === '' ? null : Number(counted) - sum.expected;
+  const diff = Number.isNaN(readAmount(counted)) ? null : readAmount(counted) - sum.expected;
   return (
-    <Modal title={L('إغلاق الصندوق', 'Close drawer')} onClose={() => onClose(false)} footer={<><button className="btn" onClick={() => onClose(false)}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={counted === ''} onClick={async () => { await closeShift(shift, Number(counted), notes); onClose(true); }}>{L('أغلق وطبّع التقرير', 'Close & show report')}</button></>}>
+    <Modal title={L('إغلاق الصندوق', 'Close drawer')} onClose={() => onClose(false)} footer={<><button className="btn" onClick={() => onClose(false)}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={diff === null} onClick={async () => { await closeShift(shift, readAmount(counted), notes); onClose(true); }}>{L('أغلق وطبّع التقرير', 'Close & show report')}</button></>}>
       <div className="spread"><span>{L('المفروض بالصندوق', 'Expected in drawer')}</span><span className="big"><Money v={sum.expected} /></span></div>
-      <Field label={L('عدّ النقدي اللي بالدرج واكتبه', 'Count the cash in the drawer')}><input className="in" inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} autoFocus={!isTouch} style={{ fontSize: 22 }} /></Field>
+      <Field label={L('عدّ النقدي اللي بالدرج واكتبه', 'Count the cash in the drawer')}><input className="in" inputMode="decimal" value={counted} onChange={(e) => setCounted(typeAmount(e.target.value, counted))} autoFocus={!isTouch} style={{ fontSize: 22 }} /></Field>
       {diff !== null && <div className={'alert ' + (Math.abs(diff) < 0.01 ? 'g' : diff < 0 ? 'r' : '')}>{Math.abs(diff) < 0.01 ? L('مظبوط تماماً', 'Exact match') : diff < 0 ? L('ناقص', 'Short by') : L('زايد', 'Over by')} {Math.abs(diff) >= 0.01 && <Money v={Math.abs(diff)} />}</div>}
       <Field label={L('ملاحظات (سبب الفرق مثلاً)', 'Notes (e.g. reason for difference)')}><textarea className="in" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
     </Modal>

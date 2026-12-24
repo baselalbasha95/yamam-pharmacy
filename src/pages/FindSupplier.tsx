@@ -1,6 +1,7 @@
 // "مين بيجيبو؟": for one medicine, which suppliers inside Syria and which from abroad can bring it (from purchase history and
 // each supplier's uploaded price lists), and the order for the chosen one on WhatsApp. Abroad suppliers without history are listed
 // too, so a medicine that is not in Syria can still be asked for.
+import { typeAmount } from '../prices';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db, type Supplier } from '../db';
@@ -54,7 +55,7 @@ export function FindSupplier({ initial = '' }: { initial?: string }) {
       <div className="spread"><b>{L('مين بيجيب هالدوا؟', 'Who can bring this medicine?')}</b><Help id="suppliers.find" /></div>
       <div className="row" style={{ gap: 6 }}>
         <input className="in" style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L('اسم الدوا أو المادة الفعالة', 'Medicine or active ingredient')} aria-label={L('اسم الدوا', 'Medicine')} />
-        <input className="in" style={{ width: 80 }} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} aria-label={L('الكمية', 'Qty')} />
+        <input className="in" style={{ width: 80 }} inputMode="numeric" value={qty} onChange={(e) => setQty(typeAmount(e.target.value, qty).replace(/\D/g, ''))} aria-label={L('الكمية', 'Qty')} />
       </div>
       {res === null || res === undefined ? <span className="small muted">{L('اكتبي اسم الدوا، وبيطلعلك مين جابو قبل من جوّا سوريا ومن برّا، ومين من الموردين الخارجيين فيكي تسأليه.', 'Type a medicine: you see who supplied it before inside Syria and from abroad, and which abroad suppliers you can ask.')}</span> : <>
         <b className="small">{L('من جوّا سوريا', 'Inside Syria')}</b>

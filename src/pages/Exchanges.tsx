@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { db, sendExchange, receiveExchange, exchangeValues, type Exchange, type ExLine, type Purchase, type Supplier } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, AmountInput } from '../components/ui';
 import { addDays, fmtDate, norm, today } from '../util';
 import { waNumber } from './Customers';
 
@@ -100,7 +100,7 @@ function NewExchange({ suppliers, onClose }: { suppliers: Supplier[]; onClose: (
               <td data-l={L('الدوا', 'Item')}><b>{i.name}</b> <span className="small muted">{i.strength}{b.batchNo ? ` · ${b.batchNo}` : ''}</span></td>
               <td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (b.expiry < today() ? 'r' : b.expiry <= warn ? 'a' : '')}><span className="num">{b.expiry === '9999-12-31' ? '—' : b.expiry}</span></span></td>
               <td data-l={L('عندك', 'In stock')}><span className="num">{b.qty}</span></td>
-              <td data-l={L('عطيتو', 'Gave')}><input className="in" style={{ width: 80 }} inputMode="numeric" value={qty[b.id] || ''} onChange={(e) => { const n = Math.max(0, Math.min(b.qty, Math.floor(Number(e.target.value) || 0))); setQty({ ...qty, [b.id]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
+              <td data-l={L('عطيتو', 'Gave')}><AmountInput int style={{ width: 80 }} value={qty[b.id] || 0} onValue={(t) => { const n = Math.max(0, Math.min(b.qty, t)); setQty({ ...qty, [b.id]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
             </tr>))}</tbody></table>
         {!shown.length && <Empty>{L('ما في دفعات بالمخزون', 'No batches in stock')}</Empty>}
       </div>
@@ -146,9 +146,9 @@ function ReceiveExchange({ e, supName, onClose }: { e: Exchange; supName: string
             <button className="btn sm ghost danger" onClick={() => setLines(lines.filter((_, i) => i !== k))} aria-label={L('شيل السطر', 'Remove line')}>✕</button>
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <Field label={L('الكمية', 'Qty')}><input className="in" style={{ width: 80 }} inputMode="numeric" value={l.qty || ''} onChange={(ev) => set(k, { qty: Math.max(0, Math.floor(Number(ev.target.value) || 0)) })} /></Field>
+            <Field label={L('الكمية', 'Qty')}><AmountInput int style={{ width: 80 }} value={l.qty || 0} onValue={(n) => set(k, { qty: Math.max(0, n) })} /></Field>
             <Field label={L('الانتهاء الجديد', 'New expiry')}><input className="in" type="date" value={l.expiry} onChange={(ev) => set(k, { expiry: ev.target.value })} /></Field>
-            <Field label={L('الكلفة للواحدة', 'Unit cost')}><input className="in" style={{ width: 110 }} inputMode="decimal" value={l.cost || ''} onChange={(ev) => set(k, { cost: Number(ev.target.value) || 0 })} /></Field>
+            <Field label={L('الكلفة للواحدة', 'Unit cost')}><AmountInput style={{ width: 110 }} value={l.cost || 0} onValue={(n) => set(k, { cost: n })} /></Field>
             <Field label={L('رقم الدفعة', 'Batch no.')}><input className="in" style={{ width: 110 }} value={l.batchNo} onChange={(ev) => set(k, { batchNo: ev.target.value })} /></Field>
           </div>
         </div>))}
@@ -198,7 +198,7 @@ export function PurchaseDetail({ p, supName, onClose }: { p: Purchase; supName: 
             <td data-l={L('الدوا', 'Item')}><b>{l.name}</b>{l.batchNo ? <span className="small muted"> · {l.batchNo}</span> : null}</td>
             <td data-l={L('الكمية', 'Qty')}><span className="num">{l.qty}</span></td><td data-l={L('الكلفة', 'Cost')}><Money v={l.cost} /></td><td data-l={L('الانتهاء', 'Expiry')}><span className="num">{l.expiry === '9999-12-31' ? '—' : l.expiry}</span></td>
             <td data-l={L('باقي عندك', 'Still in stock')}><span className="num">{left(k)}</span></td>
-            <td data-l={L('رجّع/بدّل', 'Return/exch.')}><input className="in" style={{ width: 70 }} inputMode="numeric" disabled={!left(k)} value={pick[k] || ''} onChange={(e) => { const n = Math.max(0, Math.min(left(k), Math.floor(Number(e.target.value) || 0))); setPick({ ...pick, [k]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
+            <td data-l={L('رجّع/بدّل', 'Return/exch.')}><AmountInput int style={{ width: 70 }} disabled={!left(k)} value={pick[k] || 0} onValue={(t) => { const n = Math.max(0, Math.min(left(k), t)); setPick({ ...pick, [k]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
           </tr>))}</tbody></table></div>
       <Field label={L('ملاحظة (اختياري)', 'Note (optional)')} wide><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder={L('متلاً: قريب الانتهاء، علبة مكسورة', 'e.g. near expiry, damaged box')} /></Field>
       {err && <div className="alert r">{err}</div>}

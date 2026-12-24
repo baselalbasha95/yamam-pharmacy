@@ -7,7 +7,7 @@ import { db, uid, stockMap, type Prescription, type RxLine } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick, Skeleton } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, Skeleton, AmountInput } from '../components/ui';
 import { useAuth } from '../auth';
 import { fmtDate, imageToDataURL, norm } from '../util';
 import { aiChat, parseJSON } from '../ai';
@@ -90,7 +90,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
         {p.delivery && <div className="card col rx-deliv" data-tour="rx-delivery" style={{ gap: 4 }}>
           <span className="row" style={{ gap: 6 }}><span className="pill a">{L('توصيل للبيت', 'Home delivery')}</span>{p.delivery.done && <span className="pill g">{L('انوصل ✓', 'Delivered ✓')}</span>}</span>
           <b style={{ whiteSpace: 'pre-wrap' }}>{p.delivery.address}</b>{p.delivery.time && <span className="small">{L('الوقت: ', 'Time: ')}{p.delivery.time}</span>}
-          <label className="row small" style={{ gap: 6 }}>{L('أجرة التوصيل', 'Delivery fee')}<input className="in" inputMode="decimal" style={{ width: 110 }} value={p.delivery.fee || ''} placeholder="0" onChange={(e) => set({ delivery: { ...p.delivery!, fee: Number(e.target.value) || 0 } })} /><span className="muted">{L('(0 = ببلاش هالمرة)', '(0 = free this time)')}</span></label>
+          <label className="row small" style={{ gap: 6 }}>{L('أجرة التوصيل', 'Delivery fee')}<AmountInput style={{ width: 110 }} value={p.delivery.fee || 0} placeholder="0" onValue={(n) => set({ delivery: { ...p.delivery!, fee: n } })} /><span className="muted">{L('(0 = ببلاش هالمرة)', '(0 = free this time)')}</span></label>
           <div className="row" style={{ gap: 6 }}><a className="btn sm" href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.delivery.address)} target="_blank" rel="noreferrer">{L('على الخريطة', 'On the map')}</a>
             <button className="btn sm" onClick={() => set({ delivery: { ...p.delivery!, done: !p.delivery!.done } })}>{p.delivery.done ? L('لسا ما انوصل', 'Not delivered yet') : L('انوصل', 'Mark delivered')}</button></div>
         </div>}
@@ -122,7 +122,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
         <div key={i} className="card form" style={{ padding: 12 }}>
           <Field label={L('كما هو مكتوب', 'As written')}><input className="in" value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} /></Field>
           <Field label={L('الصنف من المخزون', 'Stock item')}><select className="in" value={l.itemId || ''} onChange={(e) => setLine(i, { itemId: e.target.value || undefined })}><option value="">{L('غير موجود عندي', 'Not stocked')}</option>{items.map((it) => <option key={it.id} value={it.id}>{it.name} {it.strength}</option>)}</select></Field>
-          <Field label={L('الكمية', 'Qty')}><input className="in" inputMode="numeric" value={l.qty || 1} onChange={(e) => setLine(i, { qty: Number(e.target.value) || 1 })} /></Field>
+          <Field label={L('الكمية', 'Qty')}><AmountInput int blank={1} value={l.qty || 1} onValue={(n) => setLine(i, { qty: n || 1 })} /></Field>
           <Field label={L('طريقة الاستعمال', 'Directions')}><input className="in" value={l.dose || ''} onChange={(e) => setLine(i, { dose: e.target.value })} /></Field>
           <button className="btn sm ghost danger" onClick={() => set({ lines: p.lines.filter((_, k) => k !== i) })}>{L('حذف السطر', 'Remove line')}</button>
         </div>))}

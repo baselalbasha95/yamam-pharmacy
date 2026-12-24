@@ -14,7 +14,7 @@ import Dexie, { type EntityTable } from 'dexie';
 export type PayMethod = 'cash' | 'shamcash' | 'syriatel' | 'mtn' | 'card' | 'debt';
 export type Role = 'owner' | 'admin' | 'pharmacist' | 'cashier'; // admin: Basel (the developer), sees everything like the owner
 
-interface Synced { updatedAt?: number; _dirty?: number }
+interface Synced { updatedAt?: number; _dirty?: number; /** this device only: what each edited field held before (sync.ts) */ _base?: Record<string, unknown> }
 
 export interface Item extends Synced {
   id: string; name: string; nameEn?: string; generic?: string; company?: string; form?: string; strength?: string;
@@ -146,6 +146,9 @@ export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto && typeof crypto.randomUUID === 'function' && isSecureContext ? crypto.randomUUID() : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 
+/** Read by the change-tracking hooks in sync.ts. */
+export const hooks = { noTombstones: false };
+
 // ---------- current user / device (set by auth.tsx and sync.ts) ----------
 let currentUserId: string | undefined;
 export const setCurrentUser = (id?: string) => { currentUserId = id; };
@@ -167,18 +170,25 @@ export async function audit(action: string, detail: string) {
   try { await db.audit.add({ id: uid(), at: Date.now(), userId: currentUserId, device: deviceId(), action, detail }); } catch { /* never block the real action */ }
 }
 
+/** Money and quantities must be real numbers: a NaN would silently lose a debt or break the drawer total. */
+function finite(...ns: number[]) { if (!ns.every(Number.isFinite)) throw new Error('not a number'); }
+
 // ---------- low-level movers (always inside a transaction that includes their tables) ----------
+// `qty`, `balance` and `points` are caches, written with the `__r` marker: they are rebuilt from moves/ledger on every device,
+// so a sale must not mark the whole customer card (allergies…) as edited here.
 async function move(batch: Batch, delta: number, ref: string) {
+  finite(delta);
   await db.moves.add({ id: uid(), at: Date.now(), batchId: batch.id, itemId: batch.itemId, delta, ref, userId: currentUserId });
-  await db.batches.update(batch.id, { qty: (batch.qty || 0) + delta });
+  await db.batches.update(batch.id, { qty: (batch.qty || 0) + delta, __r: 1 } as Partial<Batch>);
 }
 async function ledgerAdd(party: Ledger['party'], partyId: string, delta: number, ref: string) {
+  finite(delta);
   if (!delta) return;
   await db.ledger.add({ id: uid(), at: Date.now(), partyId, party, delta, ref, userId: currentUserId });
-  if (party === 'points') { const c = await db.customers.get(partyId); if (c) await db.customers.update(partyId, { points: (c.points || 0) + delta }); return; }
+  if (party === 'points') { const c = await db.customers.get(partyId); if (c) await db.customers.update(partyId, { points: (c.points || 0) + delta, __r: 1 } as Partial<Customer>); return; }
   const t = party === 'customer' ? db.customers : party === 'supplier' ? db.suppliers : db.insurers;
   const p = await (t as typeof db.customers).get(partyId);
-  if (p) await (t as typeof db.customers).update(partyId, { balance: (p.balance || 0) + delta });
+  if (p) await (t as typeof db.customers).update(partyId, { balance: (p.balance || 0) + delta, __r: 1 } as Partial<Customer>);
 }
 /** Create a batch with its opening move. */
 export async function addBatch(b: Omit<Batch, 'id' | 'createdAt' | 'qty'> & { qty: number }, ref: string) {
@@ -245,6 +255,7 @@ async function nextSaleNo() {
 }
 
 export async function commitSale(s: Omit<Sale, 'id' | 'no' | 'at' | 'userId' | 'device' | 'pointsEarned'>, loyalty?: { earnPer: number }): Promise<Sale> {
+  finite(s.total, s.paid, s.discount, s.fee || 0, s.insurerShare || 0, ...s.lines.flatMap((l) => [l.qty, l.price]));
   return db.transaction('rw', [db.sales, db.batches, db.moves, db.customers, db.insurers, db.ledger, db.prescriptions, db.settings], async () => {
     const id = uid();
     const lines: SaleLine[] = [];
@@ -290,6 +301,7 @@ export async function returnSale(id: string) {
 }
 
 export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId'>) {
+  finite(p.total, p.paid, ...p.lines.flatMap((l) => [l.qty, l.cost]));
   return db.transaction('rw', [db.purchases, db.batches, db.moves, db.suppliers, db.ledger, db.requests], async () => {
     const pur: Purchase = { ...p, id: uid(), at: Date.now(), userId: currentUserId };
     await db.purchases.add(pur);
@@ -304,6 +316,7 @@ export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId'>) 
 }
 
 export async function recordPayment(p: Omit<Payment, 'id' | 'at' | 'userId'>) {
+  finite(p.amount);
   return db.transaction('rw', [db.payments, db.customers, db.suppliers, db.insurers, db.ledger], async () => {
     const id = uid();
     await db.payments.add({ ...p, id, at: Date.now(), userId: currentUserId, device: deviceId() });
@@ -483,6 +496,7 @@ const normName = (s: string) => (s || '').toLowerCase().replace(/[أإآ]/g, 'ا
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export async function openShift(openingCash: number) {
+  finite(openingCash);
   const s: Shift = { id: uid(), device: deviceId(), userId: currentUserId, openedAt: Date.now(), openingCash };
   await db.shifts.add(s);
   return s;
@@ -491,6 +505,7 @@ export async function currentShift() {
   return (await db.shifts.where('device').equals(deviceId()).toArray()).find((s) => !s.closedAt);
 }
 export async function addExpense(amount: number, reason: string) {
+  finite(amount);
   await db.expenses.add({ id: uid(), at: Date.now(), amount, reason, userId: currentUserId, device: deviceId() });
 }
 export interface ShiftSummary { opening: number; cashSales: number; walletSales: Record<string, number>; debtSales: number; refunds: number; collections: number; supplierPaid: number; expenses: number; expected: number; count: number }
@@ -518,6 +533,7 @@ export async function shiftSummary(s: Shift): Promise<ShiftSummary> {
   return r;
 }
 export async function closeShift(s: Shift, counted: number, notes: string) {
+  finite(counted);
   const sum = await shiftSummary(s);
   if (Math.abs(counted - sum.expected) >= 0.01) audit('cash-diff', `${s.device}: ${counted - sum.expected}${notes ? ' · ' + notes : ''}`);
   await db.shifts.update(s.id, { closedAt: Date.now(), closedBy: currentUserId, counted, expected: sum.expected, notes });
@@ -525,20 +541,42 @@ export async function closeShift(s: Shift, counted: number, notes: string) {
 
 // ---------- backup ----------
 const BACKUP_TABLES = [...SYNC_TABLES, 'settings', 'chats'] as const;
+/** Belongs to this device or its link to the cloud, never to a backup file. */
+const DEVICE_SETTINGS = ['sync', 'syncSince', 'syncSeen', 'joining', 'unlinked', 'devicePrefix', 'saleCounter'];
 export async function exportAll() {
   const out: Record<string, unknown[]> = {};
   for (const t of BACKUP_TABLES) out[t] = await db.table(t).toArray();
+  out.settings = (out.settings as Setting[]).filter((x) => !['sync', 'syncSince', 'syncSeen', 'joining', 'unlinked'].includes(x.key)); // the sync key opens the whole pharmacy: not for a file
   return { app: 'pharmacy', version: 2, exportedAt: new Date().toISOString(), data: out };
 }
+/** Go back to a backup. The restored rows are new edits, so they win on every device. A row that is not in the file is
+ *  deleted everywhere; a table the (older) file does not know stays as it is. */
 export async function importAll(json: { version?: number; data: Record<string, unknown[]> }) {
-  if ((json.version || 1) < 2) throw new Error('Backup from version 1: open it in the old version first, or ask for a converter.');
-  await db.transaction('rw', BACKUP_TABLES.map((t) => db.table(t)), async () => {
-    for (const t of BACKUP_TABLES) {
-      await db.table(t).clear();
-      const rows = (json.data[t] || []).map((r) => (SYNC_TABLES.includes(t as SyncTable) ? { ...(r as object), _dirty: 1 } : r));
-      if (rows.length) await db.table(t).bulkAdd(rows);
-    }
+  if ((json?.version || 1) < 2) throw new Error('Backup from version 1: open it in the old version first, or ask for a converter.');
+  if (!Array.isArray(json.data?.items) || !Array.isArray(json.data?.users) || !json.data.users.some((u) => (u as User).active !== false && ['owner', 'admin'].includes((u as User).role))) throw new Error('not a pharmacy backup');
+  await db.transaction('rw', [...BACKUP_TABLES, 'tombstones'].map((t) => db.table(t)), async () => {
+    hooks.noTombstones = true;
+    try {
+      const at = Date.now();
+      for (const t of SYNC_TABLES) {
+        if (!Array.isArray(json.data[t])) continue;
+        const table = db.table(t), pk = table.schema.primKey.keyPath as string;
+        const rows = (json.data[t] as Record<string, unknown>[]).map((r) => { const { _base, _dirty, __r, ...x } = r; void _base; void _dirty; void __r; return x; });
+        const ids = new Set(rows.map((r) => String(r[pk])));
+        const gone = (await table.toCollection().primaryKeys()).map(String).filter((k) => !ids.has(k));
+        await table.clear();
+        if (rows.length) await table.bulkAdd(rows); // the hooks stamp them as edited now
+        for (const k of gone) await db.tombstones.put({ id: `${t}:${k}`, table: t, key: k, at });
+        for (const k of ids) await db.tombstones.delete(`${t}:${k}`);
+      }
+      if (Array.isArray(json.data.chats)) { await db.chats.clear(); await db.chats.bulkAdd(json.data.chats as ChatMsg[]); }
+      // same invoice prefix as in the file: go on after the higher number, so no invoice number comes twice
+      const fileSet = (json.data.settings || []) as Setting[], val = (k: string) => fileSet.find((x) => x.key === k)?.value;
+      if (val('devicePrefix') && val('devicePrefix') === (await db.settings.get('devicePrefix'))?.value) await db.settings.put({ key: 'saleCounter', value: Math.max(Number(val('saleCounter')) || 0, Number((await db.settings.get('saleCounter'))?.value) || 0) });
+      await db.settings.bulkPut(((json.data.settings || []) as Setting[]).filter((x) => !DEVICE_SETTINGS.includes(x.key)));
+    } finally { hooks.noTombstones = false; }
   });
+  await recomputeCaches();
 }
 export async function wipeData() {
   await db.transaction('rw', [...SYNC_TABLES.filter((t) => t !== 'users' && t !== 'shared'), 'chats', 'tombstones'].map((t) => db.table(t)), async () => {

@@ -1,3 +1,4 @@
+import { readAmount, typeAmount } from '../prices';
 import { DocLink } from '../components/DocLink';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -5,8 +6,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportAll, importAll, wipeData, audit, type Role, type User } from '../db';
 import { useAuth, createUser, setPin, roleLabel } from '../auth';
 import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, cloudUrl, type SyncConfig, type SyncState } from '../sync';
-import { siteCapable, releaseSite } from '../site';
-import { Modal , payLabel } from '../components/ui';
+import { siteCapable, releaseSite, relinkSite, saveCopy } from '../site';
+import { Modal , payLabel, AmountInput } from '../components/ui';
 import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
 import { InstallButton } from '../components/InstallButton';
@@ -49,15 +50,17 @@ export default function Settings() {
   }
   async function backup() { downloadText(`pharmacy-backup-${today()}.json`, JSON.stringify(await exportAll()), 'application/json'); }
   async function restore(f: File) {
-    if (!confirm(L('الاستعادة بتمسح البيانات الحالية وبتحط بيانات النسخة. متأكد؟', 'Restoring replaces all current data. Continue?'))) return;
-    await importAll(JSON.parse(await f.text())); await audit('restore', f.name); location.reload();
+    if (!confirm(L('الاستعادة بترجّع كل شي متل ما كان بهالنسخة، على كل الأجهزة، واللي انعمل بعدها بينشال. منحفظلك نسخة من البيانات الحالية كملف قبل. متأكدة؟', 'Restoring puts everything back as it was in this backup, on every device; what was done after it is removed. A copy of the current data is saved as a file first. Continue?'))) return;
+    try { const json = JSON.parse(await f.text()); await saveCopy('before-restore'); await importAll(json); }
+    catch (e) { alert(L('ما انعملت الاستعادة، والبيانات ضلّت متل ما هي. الملف مش نسخة احتياطية كاملة من التطبيق.', 'Not restored, your data is unchanged. This file is not a complete backup from the app.') + '\n' + (e as Error).message); return; }
+    await audit('restore', f.name); location.reload();
   }
   async function wipeSample() {
     if (!confirm(L('رح تنمسح كل البيانات (أصناف، مبيعات، زبائن…) وتبلّش من الصفر. المستخدمين والإعدادات بيضلوا. إذا المزامنة شغّالة، المسح بيوصل للأجهزة التانية كمان. متأكد؟', 'This deletes all data (items, sales, customers…) and starts fresh. Users and settings stay. If sync is on, the deletion reaches the other devices too. Continue?'))) return;
     await wipeData(); await audit('wipe', ''); await db.settings.delete('sample'); location.hash = 'home'; location.reload();
   }
   async function convert() {
-    const f = Number(factor); if (!f || f <= 0) return;
+    const f = readAmount(factor); if (!f || f <= 0) return;
     if (!confirm(L(`رح ينضرب كل سعر وكلفة بـ ${f}. متأكد؟`, `Every price and cost will be multiplied by ${f}. Continue?`))) return;
     await db.transaction('rw', [db.items, db.batches], async () => {
       await db.items.toCollection().modify((i) => { i.price = Math.round(i.price * f * 100) / 100; });
@@ -87,10 +90,10 @@ export default function Settings() {
           <Field label={L('العنوان', 'Address')}><input className="in" value={d.address} onChange={(e) => set({ address: e.target.value })} /></Field>
           <Field label={L('الهاتف', 'Phone')}><input className="in" dir="ltr" value={d.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
           <Field label={L('سطر آخر الفاتورة', 'Receipt footer')}><input className="in" value={d.receiptFooter} onChange={(e) => set({ receiptFooter: e.target.value })} /></Field>
-          <Field label={L('نبّهني قبل انتهاء الصلاحية بـ (يوم)', 'Warn before expiry (days)')}><input className="in" inputMode="numeric" value={d.expiryWarnDays} onChange={(e) => set({ expiryWarnDays: Number(e.target.value) || 0 })} /></Field>
-          <Field label={L('ذكّر قبل ما يخلص الدواء بـ (يوم)', 'Refill reminder: days before it runs out')}><input className="in" inputMode="numeric" value={d.refillDaysBefore} onChange={(e) => set({ refillDaysBefore: Number(e.target.value) || 0 })} /></Field>
+          <Field label={L('نبّهني قبل انتهاء الصلاحية بـ (يوم)', 'Warn before expiry (days)')}><AmountInput int placeholder="0" value={d.expiryWarnDays} onValue={(n) => set({ expiryWarnDays: n })} /></Field>
+          <Field label={L('ذكّر قبل ما يخلص الدواء بـ (يوم)', 'Refill reminder: days before it runs out')}><AmountInput int placeholder="0" value={d.refillDaysBefore} onValue={(n) => set({ refillDaysBefore: n })} /></Field>
           <Field label={L('رسالة تذكير الدواء (واتساب)', 'Refill reminder message (WhatsApp)')} wide><textarea className="in" value={d.refillMsg} onChange={(e) => set({ refillMsg: e.target.value })} /><span className="small muted">{L('{name} اسم الزبون · {med} الدواء · {pharmacy} اسم الصيدلية · {date} تاريخ ما بيخلص', '{name} customer · {med} medicine · {pharmacy} pharmacy · {date} run-out date')}</span></Field>
-          <Field label={L('قفل تلقائي بعد (دقيقة، 0 = أبداً)', 'Auto-lock after (min, 0 = never)')}><input className="in" inputMode="numeric" value={d.autoLockMin} onChange={(e) => set({ autoLockMin: Number(e.target.value) || 0 })} /></Field>
+          <Field label={L('قفل تلقائي بعد (دقيقة، 0 = أبداً)', 'Auto-lock after (min, 0 = never)')}><AmountInput int placeholder="0" value={d.autoLockMin} onValue={(n) => set({ autoLockMin: n })} /></Field>
           <Field label={L('المؤثرات (زجاج وحركة) على هالجهاز', 'Effects (glass & motion) on this device')}><select className="in" value={d.effects} onChange={(e) => set({ effects: e.target.value as 'auto' | 'on' | 'off' })}><option value="auto">{L('تلقائي (بتنطفي عالأجهزة الضعيفة)', 'Automatic (off on weak devices)')}</option><option value="on">{L('شغّالة', 'On')}</option><option value="off">{L('مطفية (أسرع)', 'Off (fastest)')}</option></select></Field>
         </div></section>
 
@@ -118,7 +121,7 @@ export default function Settings() {
           <Field label={L('رابط الموقع على الخريطة', 'Map link')} wide><input className="in" dir="ltr" placeholder="https://maps.app.goo.gl/…" value={d.store.mapUrl} onChange={(e) => set({ store: { ...d.store, mapUrl: e.target.value } })} /><span className="small muted">{L('من خرائط Google: شارك › انسخ الرابط. الخريطة بصفحة الزبائن بتطلع عند هالنقطة بالزبط. إذا فاضي، منفتّش عالعنوان.', 'From Google Maps: Share › Copy link. The map on the customer page shows exactly this point. If empty, the address is searched.')}</span></Field>
           <Field label={L('توصيل للبيت', 'Home delivery')} wide><div className="row" style={{ gap: 16 }} data-tour="settings-delivery">
             <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={!!d.store.deliveryOn} onChange={(e) => set({ store: { ...d.store, deliveryOn: e.target.checked } })} />{L('الزبون بيقدر يطلب توصيل من صفحة الزبائن', 'Customers can ask for delivery on the customer page')}</label>
-            {d.store.deliveryOn && <label className="row" style={{ gap: 6 }}>{L('أجرة التوصيل', 'Delivery fee')}<input className="in" inputMode="decimal" style={{ width: 120 }} value={d.store.deliveryFee ?? ''} placeholder="0" onChange={(e) => set({ store: { ...d.store, deliveryFee: Number(e.target.value) || 0 } })} /><span className="small muted">{L('0 = ببلاش', '0 = free')}</span></label>}
+            {d.store.deliveryOn && <label className="row" style={{ gap: 6 }}>{L('أجرة التوصيل', 'Delivery fee')}<AmountInput style={{ width: 120 }} placeholder="0" value={d.store.deliveryFee ?? 0} onValue={(n) => set({ store: { ...d.store, deliveryFee: n } })} /><span className="small muted">{L('0 = ببلاش', '0 = free')}</span></label>}
           </div></Field>
           <Field label={L('الخدمات (كل خدمة بسطر)', 'Services (one per line)')} wide><textarea className="in" rows={4} value={d.store.services} onChange={(e) => set({ store: { ...d.store, services: e.target.value } })} /></Field>
           <Field label={L('الأدوية بالصفحة', 'Medicines on the page')} wide><div className="row" style={{ gap: 16 }}>
@@ -178,7 +181,7 @@ export default function Settings() {
           <label className="check"><input type="checkbox" checked={d.currency.symbolAfter} onChange={(e) => set({ currency: { ...d.currency, symbolAfter: e.target.checked } })} />{L('الرمز بعد الرقم', 'Symbol after the number')}</label>
         </div>
         <div className="small muted">{L('تغيير العملة بيغيّر طريقة العرض بس. إذا بدك تحوّل الأسعار نفسها (مثلاً حذف صفرين من الليرة = ضرب بـ 0.01) استعمل هاد:', 'Changing currency only changes display. To convert stored prices (e.g. ×0.01 after removing two zeros), use this:')}</div>
-        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('اضرب كل الأسعار بـ', 'Multiply all prices by')}><input className="in" dir="ltr" inputMode="decimal" placeholder="0.01" value={factor} onChange={(e) => setFactor(e.target.value)} style={{ width: 140 }} /></Field><button className="btn" onClick={convert}>{L('حوّل', 'Convert')}</button></div>
+        <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('اضرب كل الأسعار بـ', 'Multiply all prices by')}><input className="in" dir="ltr" inputMode="decimal" placeholder="0.01" value={factor} onChange={(e) => setFactor(typeAmount(e.target.value, factor))} style={{ width: 140 }} /></Field><button className="btn" onClick={convert}>{L('حوّل', 'Convert')}</button></div>
       </section>
 
       {/* Basel: AI keys and the computer/server (sync) settings are for the admin only, not the pharmacy's owner */}
@@ -226,9 +229,9 @@ export default function Settings() {
         <div className="small muted">{L('الزبون المسجّل بالفاتورة بيكسب نقاط على المبلغ المدفوع، وبيصرفها خصم بفاتورة جاية.', 'Customers on the invoice earn points on what they pay and spend them as a discount later.')}</div>
         <div className="form">
           <label className="check"><input type="checkbox" checked={d.loyalty.enabled} onChange={(e) => set({ loyalty: { ...d.loyalty, enabled: e.target.checked } })} />{L('شغّل نقاط الولاء', 'Enable loyalty points')}</label>
-          <Field label={L('نقطة وحدة عن كل (مبلغ مدفوع)', '1 point for every (amount paid)')}><input className="in" inputMode="decimal" value={d.loyalty.earnPer} onChange={(e) => set({ loyalty: { ...d.loyalty, earnPer: Number(e.target.value) || 1 } })} /></Field>
-          <Field label={L('قيمة النقطة', 'Value of 1 point')}><input className="in" inputMode="decimal" value={d.loyalty.pointValue} onChange={(e) => set({ loyalty: { ...d.loyalty, pointValue: Number(e.target.value) || 0 } })} /></Field>
-          <Field label={L('أقل عدد نقاط للصرف', 'Minimum points to redeem')}><input className="in" inputMode="numeric" value={d.loyalty.minRedeem} onChange={(e) => set({ loyalty: { ...d.loyalty, minRedeem: Number(e.target.value) || 0 } })} /></Field>
+          <Field label={L('نقطة وحدة عن كل (مبلغ مدفوع)', '1 point for every (amount paid)')}><AmountInput blank={1} placeholder="0" value={d.loyalty.earnPer} onValue={(n) => set({ loyalty: { ...d.loyalty, earnPer: n || 1 } })} /></Field>
+          <Field label={L('قيمة النقطة', 'Value of 1 point')}><AmountInput placeholder="0" value={d.loyalty.pointValue} onValue={(n) => set({ loyalty: { ...d.loyalty, pointValue: n } })} /></Field>
+          <Field label={L('أقل عدد نقاط للصرف', 'Minimum points to redeem')}><AmountInput int placeholder="0" value={d.loyalty.minRedeem} onValue={(n) => set({ loyalty: { ...d.loyalty, minRedeem: n } })} /></Field>
         </div>
         <div className="small muted">{L('مثال: نقطة عن كل ١٠٠، وقيمة النقطة ١ = يعني الزبون بيرجعلو ١٪ من مشترياته.', 'Example: 1 point per 100 and a point worth 1 = customers get 1% back.')}</div>
       </section>
@@ -340,6 +343,7 @@ function UserModal({ u, onClose }: { u: User | null; onClose: () => void }) {
 
 function SyncSection() {
   const { L } = useSettings();
+  const unlinked = useLiveQuery(async () => !!(await db.settings.get('unlinked'))?.value, []);
   const [c, setC] = useState<SyncConfig | null>(null);
   const [st, setSt] = useState<SyncState>({ status: 'off' });
   const [msg, setMsg] = useState(''); const [prefix, setPrefix] = useState('');
@@ -348,16 +352,17 @@ function SyncSection() {
   const set = (p: Partial<SyncConfig>) => setC({ ...c, ...p });
   async function test() { setMsg('…'); try { await testConnection(c!); setMsg('✓ ' + L('الاتصال شغّال والمفتاح صحيح', 'Connected and the key works')); } catch (e) { setMsg('⚠ ' + (e as Error).message); } }
   async function saveIt() { await db.settings.put({ key: 'devicePrefix', value: prefix.trim().toUpperCase().slice(0, 4) }); await saveConfig(c!); setMsg(L('انحفظ', 'Saved')); }
-  const isCloud = !!c.url && c.url === cloudUrl() && c.key.length >= 16;
+  const isCloud = !unlinked && !!c.url && c.url === cloudUrl() && c.key.length >= 16;
   const canCloud = siteCapable();
   return (
     <section className="card col"><h2>{L('المزامنة بين الأجهزة', 'Sync between devices')}<Help id="settings.sync" /></h2>
       {canCloud && <div className="alert col g" style={{ gap: 8 }} data-tour="sync-cloud">
         <b>{isCloud ? L('المزامنة السحابية شغّالة لحالها ✓', 'Cloud sync is on by itself ✓') : L('المزامنة السحابية', 'Cloud sync')}</b>
-        <span className="small">{isCloud ? L('كل جهاز بيفتح الموقع وبيدخل باسمو ورمزو بيشوف نفس البيانات. كل جهاز بيضل يشتغل بدون نت، وبيزامن لما يرجع.', 'Every device that opens the site and signs in sees the same data, and keeps working offline.') : L('بتشتغل لحالها أول ما يكون في نت.', 'Starts by itself when online.')}</span>
+        <span className="small">{isCloud ? L('كل جهاز بيفتح الموقع وبيدخل باسمو ورمزو بيشوف نفس البيانات. كل جهاز بيضل يشتغل بدون نت، وبيزامن لما يرجع.', 'Every device that opens the site and signs in sees the same data, and keeps working offline.') : unlinked ? L('هالجهاز مفكوك عن السحابة: بياناتو عليه لحالو وما بتوصل لباقي الأجهزة.', 'This device is unlinked: its data stays on it and does not reach the other devices.') : L('بتشتغل لحالها أول ما يكون في نت.', 'Starts by itself when online.')}</span>
         <div className="row" style={{ gap: 8 }}>
+          {unlinked && <button className="btn" onClick={async () => { await relinkSite(); location.reload(); }}>{L('اربطي هالجهاز بالسحابة من جديد', 'Link this device to the cloud again')}</button>}
           {isCloud && <button className="btn" onClick={() => syncNow()}>{L('زامن هلق', 'Sync now')}</button>}
-          {isCloud && <button className="btn ghost sm" onClick={async () => { if (confirm(L('هالجهاز بيوقف مزامنة، والموقع بيصير فاضي لأول جهاز بيعمل مالك. البيانات اللي بالسحابة بتضل محفوظة. بس استعمليها إذا الجهاز الغلط صار هو الصيدلية. متأكدة؟', 'This device stops syncing and the site becomes free for the next owner device. Cloud data stays stored. Only for when the wrong device became the pharmacy. Continue?'))) { await releaseSite(); location.reload(); } }}>{L('فكّي هالجهاز عن السحابة', 'Unlink this device from the cloud')}</button>}
+          {isCloud && <button className="btn ghost sm" onClick={async () => { if (confirm(L('هالجهاز بيوقف مزامنة وبيضل بياناتو عليه لحالو، والموقع بيصير لأول جهاز تاني فيه بيانات بينفتح عليه. استعمليها بس إذا الجهاز الغلط صار هو الصيدلية. بترجعي تربطيه من نفس المكان. متأكدة؟', 'This device stops syncing and keeps its own data; the site goes to the next device with data that opens it. Only for when the wrong device became the pharmacy. You can link it again from the same place. Continue?'))) { await releaseSite(); location.reload(); } }}>{L('فكّي هالجهاز عن السحابة', 'Unlink this device from the cloud')}</button>}
         </div>
       </div>}
       <details open={!canCloud || (!!c.url && !isCloud)}><summary className="small">{L('أو سيرفر على كمبيوتر الصيدلية (PocketBase)', 'Or a server on the pharmacy PC (PocketBase)')}</summary>
@@ -365,7 +370,7 @@ function SyncSection() {
       <div className="form">
         <Field label={L('عنوان السيرفر', 'Server address')}><input className="in" dir="ltr" placeholder="http://192.168.1.10:8090" value={c.url} onChange={(e) => set({ url: e.target.value.trim() })} />{location.port === '8090' && !c.url && <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => set({ url: location.origin })}>{L('استعمل هالسيرفر', 'Use this server')}</button>}</Field>
         <Field label={L('مفتاح المزامنة', 'Sync key')}><input className="in" dir="ltr" type="password" autoComplete="off" value={c.key} onChange={(e) => set({ key: e.target.value })} /></Field>
-        <Field label={L('كل كم ثانية', 'Every (seconds)')}><input className="in" inputMode="numeric" value={c.intervalSec} onChange={(e) => set({ intervalSec: Number(e.target.value) || 20 })} /></Field>
+        <Field label={L('كل كم ثانية', 'Every (seconds)')}><AmountInput int blank={20} placeholder="0" value={c.intervalSec} onValue={(n) => set({ intervalSec: n })} /></Field>
         <Field label={L('رمز هالجهاز بالفواتير', 'Invoice prefix for this device')}><input className="in" dir="ltr" placeholder="A" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></Field>
         <label className="check"><input type="checkbox" checked={c.enabled} onChange={(e) => set({ enabled: e.target.checked })} />{L('المزامنة شغّالة', 'Sync on')}</label>
       </div>

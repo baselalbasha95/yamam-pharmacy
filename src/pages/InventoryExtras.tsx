@@ -1,3 +1,4 @@
+import { readAmount, typeAmount } from '../prices';
 import { saveDoc } from '../docs';
 import { DocLink } from '../components/DocLink';
 // Offers, official price list import, full stock count and label printing (Medicines page tabs/tools).
@@ -6,7 +7,7 @@ import { useRef, useState } from 'react';
 import { db, uid, audit, saveDrugRefs, applyPriceList, applyCount, stockMap, getCurrentUser, type Offer, type Item } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, AmountInput } from '../components/ui';
 import { code128Svg, makeInternalBarcode } from '../components/barcode';
 import { BarcodeScanner } from '../components/Scanner';
 import { fmtDate, norm, today, isTouch, imageToDataURL } from '../util';
@@ -47,9 +48,9 @@ function OfferModal({ o, items, onClose }: { o: Offer | null; items: Item[]; onC
         <Field label={L('اسم العرض', 'Offer name')}><input className="in" value={v.name} onChange={(e) => set({ name: e.target.value })} placeholder={L('مثلاً: عرض الشتاء على فيتامين C', 'e.g. Winter vitamin C deal')} /></Field>
         <Field label={L('النوع', 'Type')}><select className="in" value={v.type} onChange={(e) => set({ type: e.target.value as Offer['type'] })}><option value="bxgy">{L('اشتري وخود مجاناً', 'Buy X get Y free')}</option><option value="pct">{L('خصم نسبة', 'Percent off')}</option></select></Field>
         {v.type === 'bxgy' ? <>
-          <Field label={L('اشتري', 'Buy')}><input className="in" inputMode="numeric" value={v.buy || ''} onChange={(e) => set({ buy: Number(e.target.value) })} /></Field>
-          <Field label={L('مجاناً', 'Free')}><input className="in" inputMode="numeric" value={v.free || ''} onChange={(e) => set({ free: Number(e.target.value) })} /></Field>
-        </> : <Field label={L('النسبة %', 'Percent %')}><input className="in" inputMode="decimal" value={v.pct || ''} onChange={(e) => set({ pct: Number(e.target.value) })} /></Field>}
+          <Field label={L('اشتري', 'Buy')}><AmountInput int value={v.buy || 0} onValue={(n) => set({ buy: n })} /></Field>
+          <Field label={L('مجاناً', 'Free')}><AmountInput int value={v.free || 0} onValue={(n) => set({ free: n })} /></Field>
+        </> : <Field label={L('النسبة %', 'Percent %')}><AmountInput value={v.pct || 0} onValue={(n) => set({ pct: n })} /></Field>}
         <Field label={L('من تاريخ', 'From')}><input className="in" type="date" value={v.from || ''} onChange={(e) => set({ from: e.target.value || undefined })} /></Field>
         <Field label={L('لتاريخ', 'To')}><input className="in" type="date" value={v.to || ''} onChange={(e) => set({ to: e.target.value || undefined })} /></Field>
         <Field label={L('على تصنيف كامل (اختياري)', 'Whole category (optional)')}><select className="in" value={v.category || ''} onChange={(e) => set({ category: e.target.value || undefined })}><option value="">—</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></Field>
@@ -263,8 +264,8 @@ export function CountTab() {
     setTally({ name: it.name, n }); setMiss('');
   }
   async function saveQty() {
-    if (!open || !cur || qty === '') return;
-    await db.counts.update(open.id, { lines: open.lines.map((l) => (l.itemId === cur ? { ...l, counted: Number(qty) } : l)) });
+    if (!open || !cur || Number.isNaN(readAmount(qty))) return;
+    await db.counts.update(open.id, { lines: open.lines.map((l) => (l.itemId === cur ? { ...l, counted: readAmount(qty) } : l)) });
     setCur(null); setQ(''); setQty('');
   }
   if (open === undefined) return null;
@@ -291,7 +292,7 @@ export function CountTab() {
       <button className="btn" data-tour="count-boxscan" style={{ alignSelf: 'flex-start' }} onClick={() => { setTally(null); setMiss(''); setBoxScan(true); }}><Icon n="barcode" />{L('عدّ بالكاميرا: كل مسحة = علبة', 'Count by camera: one scan = one box')}</button>
       {curLine && <div className="alert g row" style={{ alignItems: 'flex-end' }}>
         <b style={{ flex: 1 }}>{curLine.name}</b>
-        <Field label={L('الموجود فعلاً', 'Actually there')}><input ref={qtyRef} className="in" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveQty()} style={{ width: 120 }} /></Field>
+        <Field label={L('الموجود فعلاً', 'Actually there')}><input ref={qtyRef} className="in" inputMode="numeric" value={qty} onChange={(e) => setQty(typeAmount(e.target.value, qty))} onKeyDown={(e) => e.key === 'Enter' && saveQty()} style={{ width: 120 }} /></Field>
         <button className="btn pri" onClick={saveQty}>{L('سجّل', 'Save')}</button>
       </div>}
       <label className="check small"><input type="checkbox" checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)} />{L('الفروقات بس', 'Differences only')} (<span className="num">{diffs.length}</span>)</label>
@@ -329,7 +330,7 @@ export function LabelsModal({ onClose, preset = [] }: { onClose: () => void; pre
       <input className="in" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
       <div className="tabs" data-tour="labels-filter"><button className={'tab' + (!noBc ? ' on' : '')} onClick={() => setNoBc(false)}>{L('الكل', 'All')}</button><button className={'tab' + (noBc ? ' on' : '')} onClick={() => setNoBc(true)}>{L('بلا باركود بس', 'No barcode only')}</button></div>
       <div className="scroll" style={{ maxHeight: 260 }}><table className="tbl"><tbody>{items.filter((i) => (!q || norm(i.name).includes(norm(q))) && (!noBc || !i.barcode)).map((i) => (
-        <tr key={i.id}><td>{i.name} <span className="small muted">{i.barcode ? '' : L('(بدون باركود)', '(no barcode)')}</span></td><td><input className="in" inputMode="numeric" style={{ width: 70, minHeight: 36 }} value={sel[i.id] || ''} placeholder="0" onChange={(e) => setSel({ ...sel, [i.id]: Number(e.target.value) || 0 })} aria-label={L('العدد', 'Count')} /></td></tr>))}</tbody></table></div>
+        <tr key={i.id}><td>{i.name} <span className="small muted">{i.barcode ? '' : L('(بدون باركود)', '(no barcode)')}</span></td><td><AmountInput int style={{ width: 70, minHeight: 36 }} value={sel[i.id] || 0} placeholder="0" onValue={(n) => setSel({ ...sel, [i.id]: n })} aria-label={L('العدد', 'Count')} /></td></tr>))}</tbody></table></div>
       <div className="print-area wide" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {chosen.flatMap((it) => Array.from({ length: sel[it.id] }, (_, k) => (
           <div key={it.id + k} style={{ width: '48mm', border: '1px dashed #bbb', padding: 4, textAlign: 'center', fontSize: 10, color: '#000', background: '#fff' }}>

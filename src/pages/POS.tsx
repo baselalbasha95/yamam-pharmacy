@@ -1,3 +1,4 @@
+import { readAmount, typeAmount } from '../prices';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { flyToCart } from '../fx';
@@ -9,7 +10,7 @@ import { db, uid, commitSale, returnSale, currentShift, offerDiscounts, type Ite
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput } from '../components/ui';
 import { daysUntil, fmtDate, fmtTime, matches, startOfDay, today, addDays, isTouch } from '../util';
 import { aiChat, SAFETY_NOTE_AR } from '../ai';
 import { BarcodeScanner } from '../components/Scanner';
@@ -158,7 +159,7 @@ export default function POS() {
   const due = total - insurerShare;
   // idea 13: the customer display shows this invoice as it is prepared
   useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: l.item.name, qty: l.qty, price: l.price })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) + (fee > 0 ? fee : 0) - total), fee: fee > 0 ? fee : undefined, total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  const paid = method === 'debt' ? 0 : paidStr === '' ? due : Number(paidStr);
+  const paid = method === 'debt' ? 0 : paidStr === '' ? due : readAmount(paidStr);
   const change = paid - due;
 
   function add(it: Item) {
@@ -209,6 +210,7 @@ export default function POS() {
     // idea 12: a controlled drug is sold only with a recorded prescription (doctor, patient, photo)
     const rxNow = rxOverride || rxId;
     if (!rxNow && cart.some((l) => l.item.controlled)) { setCtl(true); return; }
+    if (!Number.isFinite(paid) || !Number.isFinite(total)) { alert(L('المبلغ المدفوع مش واضح، اكتبيه من جديد.', 'The paid amount is not clear, type it again.')); return; }
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
     const note = [...offerHits.map((d) => d.offer.name), custDisc ? `${L('خصم زبون', 'Customer discount')} ${cust?.discountPct}%` : '', pointsUsed ? `${L('نقاط', 'Points')} ${pointsUsed}` : ''].filter(Boolean).join(' · ') || undefined;
     const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: l.item.name, qty: l.qty, price: l.price, cost: 0 })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, fee: fee > 0 ? fee : undefined, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: rxNow, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
@@ -292,7 +294,7 @@ export default function POS() {
                   {l.item.rx && !rxId && <span className="pill a">{L('يحتاج وصفة', 'Prescription item')}</span>}
                 </div>
                 <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <div className="qty"><button onClick={() => setQty(l.item.id, l.qty - 1)} aria-label="-">−</button><input inputMode="numeric" value={l.qty} onChange={(e) => setQty(l.item.id, Number(e.target.value) || 1)} aria-label={L('الكمية', 'Quantity')} /><button onClick={() => setQty(l.item.id, l.qty + 1)} aria-label="+">+</button></div>
+                  <div className="qty"><button onClick={() => setQty(l.item.id, l.qty - 1)} aria-label="-">−</button><AmountInput int blank={1} className="" value={l.qty} onValue={(n) => setQty(l.item.id, n)} aria-label={L('الكمية', 'Quantity')} /><button onClick={() => setQty(l.item.id, l.qty + 1)} aria-label="+">+</button></div>
                   <button className="btn sm ghost danger" onClick={() => setCart((c) => c.filter((x) => x.item.id !== l.item.id))}>{L('حذف', 'Remove')}</button>
                 </div>
               </div>); })}
@@ -303,9 +305,9 @@ export default function POS() {
               {check && <div className={'alert small ' + (check === '…' ? 'g' : '')} style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{check === '…' ? <span className="spin" /> : check}</div>}
               <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
                 <Field label={L('الزبون', 'Customer')} wide><div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}><select className="in" value={customerId} onChange={(e) => setCustomerId(e.target.value)}><option value="">{L('زبون عابر', 'Walk-in')}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button type="button" className="btn sm" data-tour="pos-new-customer" onClick={() => setNewCust(true)} aria-label={L('زبون جديد', 'New customer')} title={L('زبون جديد', 'New customer')}><Icon n="plus" />{L('جديد', 'New')}</button></div></Field>
-                {can('discount') && <Field label={L('الخصم', 'Discount')}><input className="in" inputMode="decimal" value={discount || ''} onChange={(e) => setDiscount(Number(e.target.value) || 0)} /></Field>}
+                {can('discount') && <Field label={L('الخصم', 'Discount')}><AmountInput value={discount} onValue={setDiscount} /></Field>}
                 <Field label={L('طريقة الدفع', 'Payment')}><select className="in" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}>{PAY_METHODS.map((m) => <option key={m} value={m}>{payLabel(m, L)}</option>)}</select></Field>
-                {method !== 'debt' && <Field label={L('المدفوع', 'Paid')}><input className="in" inputMode="decimal" placeholder={String(due)} value={paidStr} onChange={(e) => setPaidStr(e.target.value)} /></Field>}
+                {method !== 'debt' && <Field label={L('المدفوع', 'Paid')}><input className="in" inputMode="decimal" placeholder={String(due)} value={paidStr} onChange={(e) => setPaidStr(typeAmount(e.target.value, paidStr))} /></Field>}
                 {insurers.length > 0 && <Field label={L('تأمين صحي', 'Insurance')}><select className="in" value={insurerId} onChange={(e) => setInsurerId(e.target.value)}><option value="">—</option>{insurers.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.coverPct}%)</option>)}</select></Field>}
                 {(method === 'shamcash' || method === 'syriatel' || method === 'mtn') && s.walletQR?.[method] && <WalletQR src={s.walletQR[method]!} label={payLabel(method, L)} amount={due} />}
                 {['shamcash', 'syriatel', 'mtn', 'card'].includes(method) && <Field label={L('رقم العملية', 'Transaction no.')} wide><input className="in" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>}
@@ -315,7 +317,7 @@ export default function POS() {
               {custDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('خصم الزبون', 'Customer discount')} <span className="num">{cust?.discountPct}%</span></span><span>−<Money v={custDisc} /></span></div>}
               {canRedeem && <label className="check small"><input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />{L('استعمل نقاط الولاء', 'Use loyalty points')} (<span className="num">{cust!.points}</span> = <Money v={(cust!.points || 0) * lo.pointValue} />)</label>}
               {pointsDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('نقاط', 'Points')} <span className="num">{pointsUsed}</span></span><span>−<Money v={pointsDisc} /></span></div>}
-              {(fee > 0 || rxId) && <div className="spread small" data-tour="pos-fee"><span className="muted">{L('أجرة التوصيل', 'Delivery fee')}</span><span className="row" style={{ gap: 6 }}><input className="in" inputMode="decimal" dir="ltr" style={{ width: 100 }} placeholder="0" value={fee || ''} onChange={(e) => setFee(Math.max(0, Number(e.target.value.replace(/[^\d.]/g, '')) || 0))} />{fee > 0 && <button className="btn ghost sm" onClick={() => setFee(0)} aria-label={L('بلا أجرة', 'No fee')}>×</button>}</span></div>}
+              {(fee > 0 || rxId) && <div className="spread small" data-tour="pos-fee"><span className="muted">{L('أجرة التوصيل', 'Delivery fee')}</span><span className="row" style={{ gap: 6 }}><AmountInput dir="ltr" style={{ width: 100 }} placeholder="0" value={fee} onValue={(n) => setFee(Math.max(0, n))} />{fee > 0 && <button className="btn ghost sm" onClick={() => setFee(0)} aria-label={L('بلا أجرة', 'No fee')}>×</button>}</span></div>}
               <div className="spread"><span className="muted">{L('المجموع', 'Total')}</span><span className="total tick" key={total}><Money v={total} /></span></div>
               {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
               {lo.enabled && cust && <div className="small muted">{L('رح يكسب', 'Will earn')} <span className="num">{Math.floor(Math.min(paid, due) / lo.earnPer)}</span> {L('نقطة', 'points')} · {L('رصيده', 'balance')} <span className="num">{cust.points || 0}</span></div>}

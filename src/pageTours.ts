@@ -240,7 +240,7 @@ export const PAGE_TOURS: Record<string, S[]> = {
     { sel: 'h2', text: 'نقاط الولاء', t: ['نقاط الولاء', 'Loyalty points'], b: ['الزبون بيكسب نقاط على المدفوع وبيصرفها بالبيع.', 'Customers earn and spend points.'] },
     { sel: 'h2', text: 'الموظفين', t: ['الموظفين والصلاحيات', 'Staff & roles'], b: ['ضيفي موظف بدور: صيدلي أو كاشير، ولكل واحد رمز.', 'Add staff as pharmacist or cashier, each with a PIN.'] },
     { sel: 'h2', text: 'المزامنة', t: ['المزامنة', 'Sync'], b: ['الأجهزة كلها بتشوف نفس البيانات.', 'All devices share the same data.'] },
-    s('[data-tour="sync-cloud"]', ['المزامنة السحابية', 'شغّالة لحالها: أي جهاز بيفتح الموقع وبيدخل باسمو ورمزو بيشوف نفس البيانات.'], ['Cloud sync', 'On by itself: any device that opens the site and signs in sees the same data.']),
+    s('[data-tour="sync-cloud"]', ['المزامنة السحابية', 'شغّالة لحالها: أي جهاز بيفتح الموقع وبيدخل باسمو ورمزو بيشوف نفس البيانات. وإذا انفك جهاز عن السحابة، بيطلع هون زر يرجّع يربطو.'], ['Cloud sync', 'On by itself: any device that opens the site and signs in sees the same data. If a device was unlinked, a button here links it again.']),
     s('[data-tour="settings-backup"]', ['نسخة على الجهاز', 'نزّلي نسخة من كل البيانات كملف إذا بدك نسخة زيادة عندك.'], ['Download a copy', 'Download all data as a file if you want an extra copy.']),
     s('[data-tour="staff-stats"]', ['شغل كل موظف', 'جنب كل موظف: عدد فواتيرو ومبيعو هالشهر.'], ['Each employee\'s work', 'Next to each employee: invoices and sales this month.']),
     s('[data-tour="settings-delivery"]', ['التوصيل', 'شغّلي التوصيل لصفحة الزبائن وحطي الأجرة (0 = ببلاش). فيكي تغيّري الأجرة لكل طلب.'], ['Delivery', 'Turn delivery on for the customer page and set the fee (0 = free).']),

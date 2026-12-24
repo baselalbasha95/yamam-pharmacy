@@ -21,6 +21,13 @@ export class SyncDB extends DurableObject {
       CREATE INDEX IF NOT EXISTS idx_updated ON records(updated, id);
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);`);
   }
+  /** A device that was offline must not replace a newer version with its older one: keep ours and stamp it, so that device pulls it. */
+  private newer(id: string, updatedAt: number) {
+    const r = this.sql.exec('SELECT * FROM records WHERE id = ?', id).toArray()[0] as unknown as Row | undefined;
+    if (!r || !(r.updatedAt > updatedAt)) return null;
+    this.sql.exec('UPDATE records SET updated = ? WHERE id = ?', this.now(), id);
+    return this.sql.exec('SELECT * FROM records WHERE id = ?', id).toArray()[0] as unknown as Row;
+  }
   private now() { const t = Math.max(Date.now(), this.last); this.last = t; return stamp(t); }
 
   async fetch(req: Request): Promise<Response> {
@@ -43,20 +50,23 @@ export class SyncDB extends DurableObject {
     const text = await req.text();
     if (text.length > 1_900_000) return json({ message: 'Record too big' }, 413);
     const b = JSON.parse(text || '{}') as { id?: string; table?: string; key?: string; data?: unknown; updatedAt?: number; deleted?: boolean; device?: string };
+    const at = Math.min(Number(b.updatedAt) || 0, Date.now() + 5 * 60_000); // a clock set ahead must not win forever
     const data = b.data === undefined || b.data === null ? null : JSON.stringify(b.data);
     if (req.method === 'PATCH' && id) {
       const has = this.sql.exec('SELECT id FROM records WHERE id = ?', id).toArray().length > 0;
       if (!has) return json({ message: 'Not found' }, 404);
+      const kept = this.newer(id, at); if (kept) return json(out(kept));
       const t = this.now();
-      this.sql.exec('UPDATE records SET data = ?, updatedAt = ?, deleted = ?, device = ?, updated = ? WHERE id = ?', data, Number(b.updatedAt) || 0, b.deleted ? 1 : 0, String(b.device || ''), t, id);
+      this.sql.exec('UPDATE records SET data = ?, updatedAt = ?, deleted = ?, device = ?, updated = ? WHERE id = ?', data, at, b.deleted ? 1 : 0, String(b.device || ''), t, id);
       return json(out(this.sql.exec('SELECT * FROM records WHERE id = ?', id).toArray()[0] as unknown as Row));
     }
     if (req.method === 'POST' && !id) {
       if (!b.id || !/^[\w-]{1,40}$/.test(b.id) || !b.table || b.key === undefined) return json({ message: 'Bad record' }, 400);
+      const kept = this.newer(b.id, at); if (kept) return json(out(kept));
       const t = this.now();
       this.sql.exec(`INSERT INTO records (id, tbl, key, data, updatedAt, deleted, device, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET data = excluded.data, updatedAt = excluded.updatedAt, deleted = excluded.deleted, device = excluded.device, updated = excluded.updated`,
-        b.id, String(b.table).slice(0, 40), String(b.key).slice(0, 100), data, Number(b.updatedAt) || 0, b.deleted ? 1 : 0, String(b.device || '').slice(0, 60), t, t);
+        b.id, String(b.table).slice(0, 40), String(b.key).slice(0, 100), data, at, b.deleted ? 1 : 0, String(b.device || '').slice(0, 60), t, t);
       return json(out(this.sql.exec('SELECT * FROM records WHERE id = ?', b.id).toArray()[0] as unknown as Row));
     }
     return json({ message: 'Method not allowed' }, 405);
@@ -116,19 +126,22 @@ export class SyncDB extends DurableObject {
   async allow(name: string, max: number, ms: number) { const now = Date.now(); const t = (JSON.parse(this.meta('rate:' + name) || '[]') as number[]).filter((x) => now - x < ms); if (t.length >= max) return false; this.setMeta('rate:' + name, JSON.stringify([...t, now])); return true; }
   async release(key: string) { if (this.meta('siteKey') === key) { this.setMeta('siteKey', null); return true; } return false; }
   /** A new device signs in with a user and PIN; the sync key is given only if the PIN is right. 5 wrong tries lock that user
-   *  for 15 minutes, 30 wrong tries in an hour lock everyone (the site is public, PINs are short). */
+   *  for 15 minutes, 30 wrong tries in an hour or 60 in a day lock everyone (the site is public, PINs are short). Only new
+   *  devices are affected: a signed-in device never comes here. A try is counted before the PIN is checked. */
   async login(userId: string, pin: string): Promise<{ key?: string; error?: string; wait?: number }> {
     const key = this.meta('siteKey'); if (!key) return { error: 'none' };
-    const now = Date.now();
-    const all = JSON.parse(this.meta('fails') || '[]') as number[]; const recent = all.filter((t) => now - t < 3600_000);
-    const mine = JSON.parse(this.meta('fails:' + userId) || '[]') as number[]; const mineRecent = mine.filter((t) => now - t < 900_000);
-    if (recent.length >= 30) return { error: 'locked', wait: Math.ceil((recent[0] + 3600_000 - now) / 60000) };
-    if (mineRecent.length >= 5) return { error: 'locked', wait: Math.ceil((mineRecent[0] + 900_000 - now) / 60000) };
-    if (!/^\d{4,8}$/.test(pin) || !(await (await this.dataDb(key)).pinOk(userId, pin))) {
-      this.setMeta('fails', JSON.stringify([...recent, now])); this.setMeta('fails:' + userId, JSON.stringify([...mineRecent, now]));
-      return { error: 'wrong' };
-    }
-    this.setMeta('fails:' + userId, null);
+    const now = Date.now(), DAY = 24 * 3600_000, mk = 'fails:' + userId.slice(0, 60);
+    const read = (k: string, ms: number) => (JSON.parse(this.meta(k) || '[]') as number[]).filter((t) => now - t < ms);
+    const day = read('fails', DAY), hour = day.filter((t) => now - t < 3600_000), mine = read(mk, 900_000);
+    const left = (from: number, ms: number) => ({ error: 'locked', wait: Math.max(1, Math.ceil((from + ms - now) / 60000)) });
+    if (day.length >= 60) return left(day[day.length - 60], DAY);
+    if (hour.length >= 30) return left(hour[hour.length - 30], 3600_000);
+    if (mine.length >= 5) return left(mine[mine.length - 5], 900_000);
+    this.setMeta('fails', JSON.stringify([...day, now])); this.setMeta(mk, JSON.stringify([...mine, now]));
+    if (!/^\d{4,8}$/.test(pin) || !(await (await this.dataDb(key)).pinOk(userId, pin))) return { error: 'wrong' };
+    // right: take this try back out (the list may have grown meanwhile)
+    const all = JSON.parse(this.meta('fails') || '[]') as number[], i = all.indexOf(now); if (i >= 0) all.splice(i, 1);
+    this.setMeta('fails', JSON.stringify(all)); this.setMeta(mk, null);
     return { key };
   }
 

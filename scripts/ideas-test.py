@@ -133,7 +133,7 @@ with sync_playwright() as p:
     # --- 4 count by camera (button only: no camera headless)
     def t_count():
         nav(a, 'items'); a.locator('button:has-text("الجرد")').first.click(); a.wait_for_timeout(600)
-        b = a.locator('button:has-text("جرد جديد"), button:has-text("ابدأ")')
+        b = a.locator('button:has-text("جرد جديد"), button:has-text("ابدأ جرد")')
         if b.count(): b.first.click(); a.wait_for_timeout(800)
         check('count: camera counting button', a.locator('[data-tour="count-boxscan"]').count() == 1)
     section('count', t_count)

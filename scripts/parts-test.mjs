@@ -36,6 +36,10 @@ eq('closes after midnight anyway', [o({ ...H, closes: '01:00' }, '2026-12-25', '
 eq('24 hours', o({ ...H, opens: '09:00', closes: '09:00' }, '2026-12-24', '03:00'), 'true::false'); eq('until before midnight', o({ ...H, duty: [{ d: '2026-12-24', until: '23:45' }] }, '2026-12-24', '23:40'), 'true:23:45:true');
 const two = { ...H, duty: [{ d: '2026-12-30', until: '01:00' }, { d: '2026-12-24', until: '02:00' }, { d: '2026-12-01', until: '02:00' }] };
 eq('coming nights', comingNights(two, at('2026-12-25', '01:00')).map((x) => x.d + x.tonight), ['2026-12-24true', '2026-12-30false']); eq('gone in the morning', comingNights(two, at('2026-12-25', '10:00')).map((x) => x.d), ['2026-12-30']);
+const F = { opens: '09:00', closes: '21:00', closedDay: 5, duty: [{ d: '2026-12-25', until: '21:00' }] }; // duty on the day off
+eq('day off, open all day', [o(F, '2026-12-25', '08:00'), o(F, '2026-12-25', '15:00'), o(F, '2026-12-25', '21:30'), o(F, '2026-12-26', '03:00')], ['false:21:00:false', 'true:21:00:true', 'false:21:00:false', 'false:21:00:false']);
+eq('day off, only the evening', [o({ ...F, duty: [{ d: '2026-12-25', from: '20:00', until: '02:00' }] }, '2026-12-25', '15:00'), o({ ...F, duty: [{ d: '2026-12-25', from: '20:00', until: '02:00' }] }, '2026-12-26', '01:00')], ['false:21:00:false', 'true:02:00:true']);
+eq('not later than closing adds nothing', o({ ...F, duty: [{ d: '2026-12-24', until: '20:00' }] }, '2026-12-25', '03:00'), 'false:21:00:false'); eq('until the morning', o({ ...F, duty: [{ d: '2026-12-24', until: '09:00' }] }, '2026-12-25', '08:59'), 'true:09:00:true');
 // --- the dollar: answers in the shapes such sites use
 const R = (j) => findRates(j).map((x) => `${x.kind}:${x.rate}`);
 eq('list', R({ data: [{ type: 'market', buy: '143.5', sell: '144.2' }, { type: 'official', buy: 134, sell: 135 }] }), ['market:144.2', 'official:135']);

@@ -1,7 +1,7 @@
 // Prices that follow the dollar (v0.39). A linked medicine remembers its price in dollars (`item.usd`); when the rate moves, the app
 // proposes the new lira prices and the pharmacist decides. Nothing changes a price by itself.
 // The rate: db.shared 'usd', in the same lira the app's prices are in (`old` = the lira before the two zeros were removed on 2026-01-01).
-import { audit, db, getCurrentUser, type Item, type UsdRate } from './db';
+import { audit, db, getCurrentUser, type Item, type PriceUndo, type UsdRate } from './db';
 import { priceStep } from './auto';
 
 /** One answer of the Worker (/api/rate), always in new liras. `market` = what people pay; `approx` = an average that is neither the market nor the official rate. */
@@ -24,9 +24,11 @@ export async function setRate(rate: number, p: Pick<UsdRate, 'source' | 'auto'> 
 /** The app's prices are in the other lira: the rate moves, and the dollar prices with it, so no price is proposed because of this. */
 export async function setOld(old: boolean) {
   await db.transaction('rw', [db.shared, db.items], async () => {
+    const u = (await db.shared.get('priceUndo'))?.value as PriceUndo | null | undefined;
     const r = await getRate(); if (!r || r.old === old) return;
     const f = old ? 100 : 0.01;
     await db.shared.put({ key: 'usd', value: { ...r, old, rate: Math.round(r.rate * f * 1e4) / 1e4 } });
+    if (u) await db.shared.put({ key: 'priceUndo', value: { ...u, rows: u.rows.map((x) => (x.usd ? { ...x, usd: x.usd / f } : x)) } });
     for (const i of await db.items.filter((x) => !!x.usd).toArray()) await db.items.update(i.id, { usd: i.usd! / f });
   });
 }

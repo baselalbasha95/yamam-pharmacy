@@ -36,9 +36,11 @@ export function AmountInput({ value, onValue, blank = 0, int, ...p }: { value: n
   const show = (n: number) => (n ? String(n) : '');
   const [text, setText] = useState(show(value));
   const sent = useRef(value);
-  useEffect(() => { if (value !== sent.current) { sent.current = value; setText(show(value)); } }); // changed from outside, or limited by the page
-  return <input className="in" inputMode={int ? 'numeric' : 'decimal'} {...p} value={text} onChange={(e) => {
-    const t = typeAmount(e.target.value, text), n = readAmount(t), v = Number.isFinite(n) ? (int ? Math.floor(n) : n) : blank;
+  const typing = useRef(false);
+  // Changed from outside, or limited by the page. A limit waits until she leaves the box: "10" passes through "1", which may not be allowed.
+  useEffect(() => { if (value !== sent.current && !(typing.current && value)) { sent.current = value; setText(show(value)); } });
+  return <input className="in" inputMode={int ? 'numeric' : 'decimal'} {...p} value={text} onBlur={(e) => { typing.current = false; if (value !== sent.current) { sent.current = value; setText(show(value)); } p.onBlur?.(e); }} onChange={(e) => {
+    typing.current = true; const t = typeAmount(e.target.value, text), n = readAmount(t), v = Number.isFinite(n) ? (int ? Math.floor(n) : n) : blank;
     setText(t); sent.current = v; onValue(v);
   }} />;
 }

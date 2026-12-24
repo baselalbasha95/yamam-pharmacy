@@ -4,7 +4,9 @@ import { db, type Purchase, type PurchaseLine } from './db';
 
 export interface SupplierCost { supplierId: string; name: string; cost: number; at: number; bonus?: string /* "10+2" */ }
 /** What one box really costs when `bonus` of the `qty` received were free. */
-export const realCost = (l: { qty: number; cost: number; bonus?: number }) => { const b = Math.min(Math.max(0, l.bonus || 0), Math.max(0, l.qty - 1)); return b ? Math.round(((l.qty - b) * l.cost / l.qty) * 1e4) / 1e4 : l.cost; };
+type Got = { qty: number; cost: number; bonus?: number };
+export const paidBoxes = (l: Got) => l.qty - Math.min(Math.max(0, l.bonus || 0), Math.max(0, l.qty - 1));
+export const realCost = (l: Got) => { const n = paidBoxes(l); return n < l.qty ? Math.round((n * l.cost / l.qty) * 1e4) / 1e4 : l.cost; };
 
 /** Medicine → its suppliers, cheapest first (each with the last cost it sold at). */
 export function costsBySupplier(purchases: Purchase[], names: Map<string, string>): Map<string, SupplierCost[]> {

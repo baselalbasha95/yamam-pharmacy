@@ -34,8 +34,9 @@ export async function countOne(id: string, itemId: string, counted: number) {
 /** Yes, the shelf is right: change the stock to what was counted. */
 export async function correctOne(id: string, itemId: string) {
   const l = (await db.counts.get(id))?.lines.find((x) => x.itemId === itemId); if (!l || l.ok || l.counted < 0) return;
-  await setLine(id, itemId, { ok: true, fixed: true }); // first, so a second tap or device does not correct it twice
-  await adjustStock(itemId, l.counted - l.expected, 'count');
+  // The id names this very correction, so a second tap, a crash in between or another device cannot make it twice.
+  await adjustStock(itemId, l.counted - l.expected, 'count', `${id}-${itemId}-${l.at}`);
+  await setLine(id, itemId, { ok: true, fixed: true });
 }
 export const againOne = (id: string, itemId: string) => setLine(id, itemId, { counted: -1, ok: false });
 async function setLine(id: string, itemId: string, p: Partial<StockCount['lines'][number]>) {

@@ -123,7 +123,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   async function save() {
     if (!it.name.trim()) return;
     if (item && Number(it.price) !== item.price) audit('price', `${it.name}: ${item.price} → ${Number(it.price) || 0}`);
-    await db.items.put({ ...it, price: Number(it.price) || 0, minStock: Number(it.minStock) || 0 });
+    await db.items.put({ ...it, usd: it.usd && it.price > 0 ? it.usd : it.usd != null && usd && it.price > 0 ? it.price / usd.rate : undefined, price: Number(it.price) || 0, minStock: Number(it.minStock) || 0 });
     if (!it.image && !it.icon) queueIcons([it.id], s.ai);
     if (!item && readAmount(qty) > 0) await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: it.id, qty: readAmount(qty), expiry: exp || '9999-12-31', cost: readAmount(cost) || 0 }, 'opening'));
     onClose();
@@ -170,12 +170,12 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
           {(it.image || it.icon) && <button type="button" className="btn sm ghost" onClick={() => set({ image: undefined, icon: undefined })}>{L('شيل الصورة', 'Remove picture')}</button>}
         </div><span className="small muted">{L('إذا ما في صورة أو ما تحمّلت، بتطلع أيقونة مرسومة بالذكاء الاصطناعي وعليها علامة AI.', 'With no photo (or one that fails to load) an AI-drawn icon is shown, marked AI.')}</span></Field>
         <Field label={L('الباركود', 'Barcode')}><input className="in" dir="ltr" value={it.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} /><ItemBarcode code={it.barcode} small /></Field>
-        <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={it.price} onValue={(n) => set({ price: n, ...(it.usd && usd ? { usd: n / usd.rate } : {}) })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
+        <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={it.price} onValue={(n) => set({ price: n, ...(it.usd != null && usd ? { usd: n / usd.rate } : {}) })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
         <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><AmountInput int placeholder="0" value={it.minStock} onValue={(n) => set({ minStock: n })} /></Field>
         <Field label={L('مكانه بالرفوف', 'Shelf')}><select className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })}><option value="">{L('تلقائي (حسب التصنيف)', 'Automatic (by category)')}</option>{SHELF_PLACES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}{it.shelf && !SHELF_PLACES.some((p) => p[0] === it.shelf) ? <option value={it.shelf}>{it.shelf}</option> : null}</select></Field>
         {usd && <div className="wide row" data-tour="item-usd" style={{ gap: 10, alignItems: 'center' }}>
-          <label className="check"><input type="checkbox" checked={!!it.usd} disabled={!(it.price > 0)} onChange={(e) => set({ usd: e.target.checked ? it.price / usd.rate : undefined })} />{L('السعر مربوط بالدولار', 'Price follows the dollar')}</label>
-          {!!it.usd && <span className="row small" style={{ gap: 6 }}><AmountInput style={{ width: 90 }} value={Math.round(it.usd * 100) / 100} onValue={(n) => n > 0 && set({ usd: n, price: liraOf(n, usd.rate, s.currency.decimals) })} aria-label={L('السعر بالدولار', 'Price in dollars')} /> $ <span className="muted">{L('على سعر', 'at')} <span className="num">{usd.rate.toLocaleString('en-US')}</span></span></span>}
+          <label className="check"><input type="checkbox" checked={it.usd != null} disabled={it.usd == null && !(it.price > 0)} onChange={(e) => set({ usd: e.target.checked ? it.price / usd.rate : undefined })} />{L('السعر مربوط بالدولار', 'Price follows the dollar')}</label>
+          {it.usd != null && <span className="row small" style={{ gap: 6 }}><AmountInput style={{ width: 90 }} value={Math.round(it.usd * 100) / 100} onValue={(n) => set({ usd: n, ...(n > 0 ? { price: liraOf(n, usd.rate, s.currency.decimals) } : {}) })} aria-label={L('السعر بالدولار', 'Price in dollars')} /> $ <span className="muted">{L('على سعر', 'at')} <span className="num">{usd.rate.toLocaleString('en-US')}</span></span></span>}
           <Help id="items.dollar" /></div>}
         <div className="wide card col" data-tour="item-parts" style={{ gap: 10, padding: 12 }}>
           <label className="check"><input type="checkbox" checked={splits(it) > 0} onChange={(e) => set(e.target.checked ? { parts: 2, partName: it.partName || 'strip' } : { parts: undefined, partRatio: undefined })} />{L('بينباع بالظرف كمان (مش بس علبة كاملة)', 'Also sold by the strip (not only full boxes)')}<Help id="items.parts" /></label>

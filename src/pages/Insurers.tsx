@@ -1,4 +1,5 @@
 // Health insurance companies: coverage %, what they owe, payments received, monthly claim list.
+import { lineQty } from '../parts';
 import { readAmount, typeAmount } from '../prices';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
@@ -45,7 +46,7 @@ function InsurerModal({ x, onClose }: { x: Insurer | null; onClose: () => void }
         <div className="row" style={{ alignItems: 'flex-end' }}><Field label={L('استلمنا دفعة', 'Payment received')}><input className="in" inputMode="decimal" value={amt} onChange={(e) => setAmt(typeAmount(e.target.value, amt))} style={{ width: 160 }} /></Field><button className="btn pri" disabled={paying} onClick={() => once(async () => { const a = readAmount(amt); if (a) { await recordPayment({ insurerId: v.id, amount: a, method: 'card' }); setAmt(''); } })}>{L('سجّل', 'Record')}</button></div>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <Field label={L('مطالبة شهر', 'Claim for month')}><input className="in" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field>
-          <button className="btn" disabled={!claims.length} onClick={() => downloadText(`claims-${v.name}-${month}.csv`, toCSV([['invoice', 'date', 'patient', 'items', 'total', 'insurer_share', 'patient_share'], ...claims.map((s) => [s.no, fmtDate(s.at), customers.find((c) => c.id === s.customerId)?.name || '', s.lines.map((l) => `${l.name} x${l.qty}`).join(' | '), s.total, s.insurerShare || 0, s.total - (s.insurerShare || 0)])]), 'text/csv')}><Icon n="download" />{L('صدّر المطالبة', 'Export claim')}</button>
+          <button className="btn" disabled={!claims.length} onClick={() => downloadText(`claims-${v.name}-${month}.csv`, toCSV([['invoice', 'date', 'patient', 'items', 'total', 'insurer_share', 'patient_share'], ...claims.map((s) => [s.no, fmtDate(s.at), customers.find((c) => c.id === s.customerId)?.name || '', s.lines.map((l) => `${l.name} x${lineQty(l, L)}`).join(' | '), s.total, s.insurerShare || 0, s.total - (s.insurerShare || 0)])]), 'text/csv')}><Icon n="download" />{L('صدّر المطالبة', 'Export claim')}</button>
         </div>
         <div className="small"><span className="num">{claims.length}</span> {L('فاتورة', 'invoices')} · {L('المجموع على الشركة', 'Company total')} <Money v={sum} /></div>
       </>}

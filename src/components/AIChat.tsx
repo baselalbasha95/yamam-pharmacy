@@ -110,7 +110,7 @@ export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void 
     <div className="card col action-card" style={{ alignSelf: 'flex-start', maxWidth: '94%', gap: 6, padding: 10 }}>
       <b className="small">{L('الفاتورة', 'Invoice')}</b>
       {msg.actions.map((a, i) => { if (a.type !== 'add_to_cart') return null; const opts = a.status === 'notfound' ? matchMedicine(items, a.name).options : [];
-        return <div key={i} className="col small" style={{ gap: 4 }}><div className="spread"><span>{a.name}</span><span>× <span className="num">{a.qty}</span> {a.unit === 'strip' && L('ظرف', 'strip')} {a.status === 'done' ? '✓' : opts.length ? L('أي واحد منهن؟', 'Which one?') : L('مش موجود بالأصناف', 'not in your items')}</span></div>
+        return <div key={i} className="col small" style={{ gap: 4 }}><div className="spread"><span>{a.name}</span><span>× <span className="num">{a.qty}</span> {a.unit === 'strip' && L('ظرف', 'strip')} {a.status === 'done' ? '✓' : opts.length ? L('أي واحد منهن؟', 'Which one?') : a.noStrip ? L('مش معرّف إنو بينباع بالظرف', 'not set up to be sold by the strip') : L('مش موجود بالأصناف', 'not in your items')}</span></div>
           {opts.length > 0 && <div className="chips" data-tour="ai-pick-item">{opts.map((o) => <button key={o.id} className="chip" disabled={busy} onClick={() => once(async () => { await db.chats.update(msg.id, { actions: msg.actions!.map((x, j) => (j === i ? { ...x, status: 'done' as const, itemId: o.id, name: fullName(o) } : x)) }); queueCart([{ itemId: o.id, qty: a.qty || 1, strip: a.unit === 'strip' }]); go('pos'); })}>{fullName(o)}</button>)}</div>}</div>; })}
       {cartLines.some((a) => a.status === 'done') && <button className="btn sm pri" onClick={() => go('pos')}>{L('روح عالفاتورة', 'Go to the invoice')}</button>}
     </div>
@@ -180,7 +180,7 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   if (actions?.some((a) => a.type === 'add_to_cart')) {
     const items = await db.items.toArray();
     const add: CartAdd[] = [];
-    for (const a of actions) if (a.type === 'add_to_cart') { const it = matchMedicine(items, a.name, { barcode: a.name }).item; if (it) { a.itemId = it.id; a.name = fullName(it); a.status = 'done'; add.push({ itemId: it.id, qty: a.qty || 1, strip: a.unit === 'strip' }); } else a.status = 'notfound'; }
+    for (const a of actions) if (a.type === 'add_to_cart') { const it = matchMedicine(items, a.name, { barcode: a.name }).item; if (it && a.unit === 'strip' && !splits(it)) { a.name = fullName(it); a.status = 'notfound'; a.noStrip = true; } else if (it) { a.itemId = it.id; a.name = fullName(it); a.status = 'done'; add.push({ itemId: it.id, qty: a.qty || 1, strip: a.unit === 'strip' }); } else a.status = 'notfound'; }
     if (add.length) queueCart(add);
   }
   const msg: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: out, actions };

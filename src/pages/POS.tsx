@@ -230,7 +230,9 @@ export default function POS() {
     const drain = async () => {
       const q = takeCart(); if (!q.length) return;
       const got = await db.items.bulkGet(q.map((x) => x.itemId));
-      setCart((c) => addLines(c, q.flatMap((x, k) => { const it = got[k]; const n = it && x.strip ? splits(it) : 0; return it ? [n ? partLine(it, x.qty / n, true) : partLine(it, x.qty)] : []; })));
+      const whole = q.flatMap((x, k) => (x.strip && got[k] && !splits(got[k]!) ? [fullName(got[k]!)] : [])); // asked for a strip of something sold only by the box: nothing is added
+      if (whole.length) alert(L('ما انضاف للفاتورة، لأنو مش معرّف إنو بينباع بالظرف: ', 'Not added, because it is not set up to be sold by the strip: ') + whole.join(L('، ', ', ')));
+      setCart((c) => addLines(c, q.flatMap((x, k) => { const it = got[k]; const n = it && x.strip ? splits(it) : 0; return it && (n || !x.strip) ? [n ? partLine(it, x.qty / n, true) : partLine(it, x.qty)] : []; })));
       setTimeout(() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end' }), 120);
     };
     drain();
@@ -258,6 +260,7 @@ export default function POS() {
     resetInvoice();
   }
 
+  const overRef = useRef('');
   const checkout = (ctlRx?: string) => once(() => sell(ctlRx)); // a second tap while the sale is being saved does nothing
   /** `ctlRx` = the prescription just recorded for the controlled drugs on this invoice. */
   async function sell(ctlRx?: string) {
@@ -267,14 +270,15 @@ export default function POS() {
     if (!Number.isFinite(paid) || !Number.isFinite(total)) { alert(L('المبلغ المدفوع مش واضح، اكتبيه من جديد.', 'The paid amount is not clear, type it again.')); return; }
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
     // over the customer's debt limit: asked, never blocked. The balance is read now: another device may have sold to them.
-    let over = '';
+    let over = ctlRx ? overRef.current : ''; // asked before the controlled-drug window opened
     if (!ctlRx && paid < due && customerId) {
-      const c = await db.customers.get(customerId), after = Math.max(0, c?.balance || 0) + due - paid;
+      const c = await db.customers.get(customerId), after = (c?.balance || 0) + due - paid;
       if (c?.debtLimit && after > c.debtLimit + 0.005) {
         over = `${c.name}: ${money(after)} > ${money(c.debtLimit)}`;
         if (!confirm(`${c.name}: ${L('هالبيعة بتخلّي الدين فوق الحد.', 'this sale takes the debt over the limit.')}\n${L('الدين بعدها', 'Debt after it')}: ${money(after)}\n${L('الحد', 'Limit')}: ${money(c.debtLimit)}\n${L('بدك تكمّلي؟', 'Continue anyway?')}`)) return;
       }
     }
+    overRef.current = over;
     if (!ctlRx) {
       const st = await stockSplit();
       const old = cart.map((l) => ({ l, usable: Math.max(0, st.get(l.item.id)?.usable || 0), expired: st.get(l.item.id)?.expired || 0 })).filter((x) => x.expired > 0 && x.l.qty > x.usable && differ(x.l.qty, x.usable));

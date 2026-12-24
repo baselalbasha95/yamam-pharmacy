@@ -1,4 +1,4 @@
-import { readAmount, typeAmount, firstPrice } from '../prices';
+import { readAmount, typeAmount, firstPrice, roundMoney } from '../prices';
 import { saveDoc } from '../docs';
 import { FindSupplier } from './FindSupplier';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -11,7 +11,7 @@ import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, PAY_METHODS, 
 import { addDays, fmtDate, fullName, imageToDataURL, norm, startOfDay, today } from '../util';
 import { matchMedicine } from '../match';
 import { wholeUp } from '../parts';
-import { cheaperThan, loadCosts, realCost } from '../suppliers';
+import { cheaperThan, loadCosts, realCost, paidBoxes } from '../suppliers';
 import { aiChat, parseJSON, pharmacySnapshot } from '../ai';
 import { waNumber } from './Customers';
 import { useAuth } from '../auth';
@@ -101,7 +101,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
   const [lines, setLines] = useState<PLine[]>([]); const [image, setImage] = useState<string>(); const [docId, setDocId] = useState<string>();
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const costs = useLiveQuery(loadCosts, []);
-  const total = lines.reduce((a, l) => a + l.qty * realCost(l), 0);
+  const total = roundMoney(lines.reduce((a, l) => a + paidBoxes(l) * l.cost, 0), s.currency.decimals); // the free boxes are not paid for
   const setLine = (i: number, x: Partial<PLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...x } : l)));
   async function onPhoto(f: File) {
     setErr(''); const img = await imageToDataURL(f, 1800); setImage(img); setBusy(true);
@@ -209,7 +209,7 @@ function OrderSuggest({ suppliers }: { suppliers: Supplier[] }) {
     <div className="card col">
       <div className="small muted">{L('الحساب: مبيع آخر ٣٠ يوم + حد الطلب − المخزون الصالح (بلا المنتهي).', 'Formula: last 30 days sold + reorder level − usable stock (expired boxes not counted).')}<Help id="suppliers.order" /></div>
       <div className="scroll"><table className="tbl"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('مبيع ٣٠ يوم', 'Sold 30d')}</th><th>{L('اطلب', 'Order')}</th><th data-tour="order-cheapest">{L('الأرخص', 'Cheapest')}</th></tr></thead>
-        <tbody>{list.map((r) => <tr key={r.i.id}><td><b>{r.i.name}</b>{r.i.strength && <> <span className="small muted"><bdi>{r.i.strength}</bdi></span></>}</td><td><Qty v={r.st} i={r.i} />{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <Qty v={r.exp} i={r.i} /></span></>}</td><td><Qty v={r.s30} i={r.i} /></td><td><b className="num">{r.need}</b></td><td className="small">{best(r.i.id) ? <><b>{best(r.i.id)!.name}</b> <Money v={best(r.i.id)!.cost} />{best(r.i.id)!.bonus && <> (<span className="num">{best(r.i.id)!.bonus}</span>)</>}<div className="muted"><span className="num">{fmtDate(best(r.i.id)!.at)}</span>{costs!.get(r.i.id)!.length > 1 && <> · {L('التاني', 'next')}: {costs!.get(r.i.id)![1].name} <Money v={costs!.get(r.i.id)![1].cost} /></>}</div></> : '—'}</td></tr>)}</tbody></table></div>
+        <tbody>{list.map((r) => <tr key={r.i.id}><td><b>{r.i.name}</b>{r.i.strength && <> <span className="small muted"><bdi>{r.i.strength}</bdi></span></>}</td><td><Qty v={r.st} i={r.i} />{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <Qty v={r.exp} i={r.i} /></span></>}</td><td><Qty v={r.s30} i={r.i} /></td><td><b className="num">{r.need}</b></td><td className="small">{best(r.i.id) ? <><b>{best(r.i.id)!.name}</b> {can('profit') && <Money v={best(r.i.id)!.cost} />}{best(r.i.id)!.bonus && <> (<span className="num">{best(r.i.id)!.bonus}</span>)</>}<div className="muted"><span className="num">{fmtDate(best(r.i.id)!.at)}</span>{costs!.get(r.i.id)!.length > 1 && <> · {L('التاني', 'next')}: {costs!.get(r.i.id)![1].name} {can('profit') && <Money v={costs!.get(r.i.id)![1].cost} />}</>}</div></> : '—'}</td></tr>)}</tbody></table></div>
       {!rows.length && <Empty>{L('المخزون كافي حالياً', 'Stock is sufficient')}</Empty>}
       <div className="row">
         <select className="in" style={{ width: 220 }} value={sup} onChange={(e) => setSup(e.target.value)} aria-label={L('المورد', 'Supplier')}><option value="">{L('اختار مورد', 'Choose supplier')}</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>

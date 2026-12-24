@@ -69,7 +69,7 @@ export interface TempLog extends Synced { id: string; at: number; temp: number; 
 /** A shelf photo and where each medicine stands on it: box = [top, left, bottom, right], 0–1000 of the picture (v0.37). */
 export interface ShelfPic extends Synced { id: string; at: number; unit: string; image: string; boxes: { itemId: string; box: [number, number, number, number] }[]; userId?: string; }
 export interface DocFile { id: string; data: Blob; }
-export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; unit?: 'strip'; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
+export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; unit?: 'strip'; noStrip?: boolean /* asked for a strip of something sold only by the box */; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
 export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
 export interface Tombstone { id: string; table: string; key: string; at: number; }
 
@@ -181,7 +181,8 @@ function finite(...ns: number[]) { if (!ns.every(Number.isFinite)) throw new Err
 // so a sale must not mark the whole customer card (allergies…) as edited here.
 async function move(batch: Batch, delta: number, ref: string) {
   finite(delta);
-  await db.moves.add({ id: uid(), at: Date.now(), batchId: batch.id, itemId: batch.itemId, delta, ref, userId: currentUserId });
+  // a correction of the daily count has a fixed id: two devices that make the same one write the same row, not two
+  await db.moves.add({ id: ref.startsWith('adjust:daily-') ? `${ref}:${batch.id}` : uid(), at: Date.now(), batchId: batch.id, itemId: batch.itemId, delta, ref, userId: currentUserId });
   await db.batches.update(batch.id, { qty: snap((batch.qty || 0) + delta), __r: 1 } as Partial<Batch>);
 }
 async function ledgerAdd(party: Ledger['party'], partyId: string, delta: number, ref: string) {
@@ -349,10 +350,12 @@ export async function recordPayment(p: Omit<Payment, 'id' | 'at' | 'userId'>) {
   });
 }
 
-export async function adjustStock(itemId: string, delta: number, reason: string) {
+/** `id` given = this very correction is made once, however often it is asked for. */
+export async function adjustStock(itemId: string, delta: number, reason: string, id: string = uid()) {
+  if (await db.adjusts.get(id)) return;
   audit('adjust', `${(await db.items.get(itemId))?.name || itemId}: ${delta > 0 ? '+' : ''}${plainQty(delta)} (${reason})`);
   return db.transaction('rw', [db.batches, db.moves, db.adjusts], async () => {
-    const id = uid();
+    if (await db.adjusts.get(id)) return;
     if (delta > 0) {
       const bs = (await db.batches.where('itemId').equals(itemId).toArray()).sort((a, b) => b.expiry.localeCompare(a.expiry));
       if (bs[0]) await move(bs[0], delta, 'adjust:' + id);
@@ -459,7 +462,7 @@ export function offerDiscounts(lines: { itemId: string; qty: number; price: numb
 /** Apply an official price list: rows already matched to items. */
 export async function applyPriceList(rows: { itemId: string; official: number; setPrice: boolean }[], docId?: string) {
   await db.transaction('rw', [db.items, db.shared], async () => {
-    for (const r of rows) await db.items.update(r.itemId, { ...(r.setPrice ? { officialPrice: r.official, ...(await repriced((await db.items.get(r.itemId))!, r.official)) } : { officialPrice: r.official }), ...(docId ? { priceDocId: docId } : {}) });
+    for (const r of rows) if (await db.items.get(r.itemId)) await db.items.update(r.itemId, { ...(r.setPrice ? { officialPrice: r.official, ...(await repriced((await db.items.get(r.itemId))!, r.official)) } : { officialPrice: r.official }), ...(docId ? { priceDocId: docId } : {}) });
   });
   await audit('price-import', `${rows.length} items, ${rows.filter((r) => r.setPrice).length} prices changed`);
 }

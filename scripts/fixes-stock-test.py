@@ -82,7 +82,7 @@ with sync_playwright() as p:
 
     def order():
         nav(a, 'suppliers'); a.locator('.tab', has_text='اقتراح طلبية').click(); a.wait_for_timeout(500)
-        r = a.locator('table.tbl tr', has_text='بائتول'); t = r.inner_text() if r.count() else ''; check('expired boxes do not stop a reorder; strength shown', '20 mg' in t and t.split()[-1] == '2', t); shot(a, 'order-pc')
+        r = a.locator('table.tbl tr', has_text='بائتول'); t = r.inner_text() if r.count() else ''; check('expired boxes do not stop a reorder; strength shown', '20 mg' in t and r.locator('td b.num').inner_text() == '2', t); shot(a, 'order-pc')
     section('order', order)
 
     def payment():

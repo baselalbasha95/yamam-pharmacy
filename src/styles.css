@@ -853,7 +853,7 @@ a.si-item:hover{background:var(--green-2)}
 .sa-k{display:inline-flex;flex-direction:column;gap:8px;font-size:13px;font-weight:900;letter-spacing:.5px;color:var(--green);text-transform:uppercase}
 .sa-k::after{content:"";width:44px;height:3px;border-radius:3px;background:color-mix(in srgb,var(--green) 50%,#ffb36b)}
 /* services: a band in the identity colour */
-.ss{position:relative;padding:34px 28px 38px;border-radius:28px;color:#fff;background:linear-gradient(135deg,var(--green),color-mix(in srgb,var(--green) 72%,#000));display:flex;flex-direction:column;gap:20px;overflow:hidden}
+.ss{position:relative;padding:34px 28px 38px;border-radius:28px;color:#fff;background:linear-gradient(135deg,var(--green-bg,var(--green)),color-mix(in srgb,var(--green-bg,var(--green)) 72%,#000));display:flex;flex-direction:column;gap:20px;overflow:hidden}
 .ss::after{content:"";position:absolute;width:320px;aspect-ratio:1;border-radius:50%;inset-inline-end:-90px;top:-140px;background:rgba(255,255,255,.07)}
 .ss h2{margin:0;text-align:center;font-size:26px}
 .ss-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0}
@@ -868,7 +868,7 @@ a.si-item:hover{background:var(--green-2)}
 .sc-row b{font-size:15px}
 .sc .store-actions{grid-template-columns:repeat(2,1fr);margin-top:4px}
 .sc-map{width:100%;min-height:340px;height:100%;border:0;border-radius:24px;background:var(--green-2);filter:saturate(.85)}
-.sf{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:18px 26px;border-radius:22px 22px 0 0;margin-bottom:-8px;background:var(--green);color:#fff;font-size:13px}
+.sf{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:18px 26px;border-radius:22px 22px 0 0;margin-bottom:-8px;background:var(--green-bg,var(--green));color:#fff;font-size:13px}
 .sf b{font-size:16px}
 .sf span{opacity:.85}
 @media (max-width:860px){
@@ -1415,7 +1415,7 @@ html[data-motion=on] .bars .b{animation:bar-up .5s var(--ease,ease) backwards;tr
 .so-badge{align-self:flex-start;background:var(--green);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:3px 10px}
 .store-deliv{border:1px dashed var(--line);border-radius:12px;padding:10px}
 /* customer display (idea 13): full screen on a tablet facing the customer */
-.cdisp{position:fixed;inset:0;z-index:200;background:linear-gradient(160deg,var(--green) 0%,color-mix(in srgb,var(--green) 70%,#000) 100%);color:#fff;display:flex;flex-direction:column;padding:clamp(14px,3vw,36px);gap:18px;overflow:auto}
+.cdisp{position:fixed;inset:0;z-index:200;background:linear-gradient(160deg,var(--green-bg,var(--green)) 0%,color-mix(in srgb,var(--green-bg,var(--green)) 70%,#000) 100%);color:#fff;display:flex;flex-direction:column;padding:clamp(14px,3vw,36px);gap:18px;overflow:auto}
 .cdisp-exit{position:absolute;top:10px;inset-inline-end:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:24px;cursor:pointer}
 .cdisp-head{display:flex;align-items:center;gap:14px;font-size:clamp(18px,2.6vw,28px)}
 .cdisp-head .dove-mark rect{fill:rgba(255,255,255,.16)}
@@ -1500,3 +1500,25 @@ html[data-scheme=dark]{--on-green:color-mix(in srgb,var(--green) 16%,#000)}
 /* the name has its own line: next to the "i" and "3D" buttons a long word went under them */
 .prod:not(.arr)>b{grid-column:1/-1;padding-inline-end:0}
 @media (pointer:coarse){.prod-info{width:34px;height:32px;inset-inline-end:48px;top:5px}.prod-3d{min-width:36px;height:32px;top:5px}}
+/* big surfaces with white writing (customer screen, services strip, footer): in dark mode the brand colour is darkened under them */
+html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
+@media (prefers-color-scheme:dark){html:not([data-scheme=light]){--green-bg:color-mix(in srgb,var(--green) 42%,#000)}}
+/* customer page: "show more" at the end of the medicines */
+.shop-more{grid-column:1/-1;justify-self:center;margin:6px 0 26px;min-height:44px}
+/* a row of tabs that scrolls sideways: an arrow on the edge where more tabs are hidden (follows the scroll, no script).
+   With every tab in view there is nothing to scroll, the timeline is inactive and both arrows stay invisible. */
+.tabs::before,.tabs::after{flex:none;position:sticky;z-index:2;width:34px;min-height:36px;display:grid;place-items:center;box-sizing:border-box;padding-bottom:6px;font-size:30px;font-weight:800;line-height:1;color:var(--green);pointer-events:none;opacity:0}
+.tabs::before{content:"‹" / "";inset-inline-start:-4px;margin-inline-end:-36px;--to:right}
+.tabs::after{content:"›" / "";inset-inline-end:-4px;margin-inline-start:-36px;--to:left}
+.tabs::before,.tabs::after{background:linear-gradient(to var(--to),var(--seg) 62%,transparent)}
+[dir=rtl] .tabs::before{--to:left}[dir=rtl] .tabs::after{--to:right}
+@supports (animation-timeline:scroll()){
+  .tabs::before{animation:tabs-edge linear both!important;animation-timeline:scroll(nearest inline)!important;animation-range:2px 26px!important}
+  .tabs::after{animation:tabs-edge linear reverse both!important;animation-timeline:scroll(nearest inline)!important;animation-range:calc(100% - 26px) calc(100% - 2px)!important}
+}
+@keyframes tabs-edge{from{opacity:0}to{opacity:1}}
+/* older browsers: a shadow on that edge, covered by the row's own colour when it is scrolled to the end */
+@supports not (animation-timeline:scroll()){
+  .tabs{background:linear-gradient(90deg,var(--seg) 40%,transparent) 0 0/44px 100% no-repeat local,linear-gradient(-90deg,var(--seg) 40%,transparent) 100% 0/44px 100% no-repeat local,linear-gradient(90deg,color-mix(in srgb,var(--green) 55%,transparent),transparent) 0 0/22px 100% no-repeat scroll,linear-gradient(-90deg,color-mix(in srgb,var(--green) 55%,transparent),transparent) 100% 0/22px 100% no-repeat scroll,var(--seg)}
+}
+@media print{.tabs::before,.tabs::after{display:none}}

@@ -1,6 +1,7 @@
 // AI monthly report: the numbers are computed here; the AI only writes the summary and advice.
 import { useState } from 'react';
 import { db, usableMap } from '../db';
+import { plainQty } from '../parts';
 import { useSettings } from '../settings';
 import { useAuth } from '../auth';
 import { Field, Icon } from '../components/ui';
@@ -28,14 +29,14 @@ export default function MonthlyReport() {
       const by = new Map<string, { name: string; qty: number; rev: number }>();
       live.forEach((x) => x.lines.forEach((l) => { const o = by.get(l.itemId) || { name: l.name, qty: 0, rev: 0 }; o.qty += l.qty; o.rev += l.qty * l.price; by.set(l.itemId, o); }));
       const sold = new Set(by.keys());
-      const slow = items.filter((i) => (sm.get(i.id) || 0) > 0 && !sold.has(i.id)).map((i) => ({ name: fullName(i), stock: sm.get(i.id) }));
-      const exp90 = batches.filter((b) => b.qty > 0 && b.expiry <= addDays(today(), 90)).map((b) => ({ name: fullName(items.find((i) => i.id === b.itemId) || { name: '?' }), qty: b.qty, expiry: b.expiry }));
+      const slow = items.filter((i) => (sm.get(i.id) || 0) > 0 && !sold.has(i.id)).map((i) => ({ name: fullName(i), stock: plainQty(sm.get(i.id) || 0) }));
+      const exp90 = batches.filter((b) => b.qty > 0 && b.expiry <= addDays(today(), 90)).map((b) => ({ name: fullName(items.find((i) => i.id === b.itemId) || { name: '?' }), qty: plainQty(b.qty), expiry: b.expiry }));
       const data = {
         month, currency: s.currency.code,
         revenue: rev, previousMonthRevenue: prevLive.reduce((a, x) => a + x.total, 0), invoices: live.length, returns: sales.length - live.length,
         ...(can('profit') ? { grossProfit: rev - cost, marginPct: rev ? Math.round(((rev - cost) / rev) * 100) : 0 } : {}),
         discountsGiven: live.reduce((a, x) => a + x.discount, 0), expenses: exps.reduce((a, e) => a + e.amount, 0),
-        topItems: [...by.values()].sort((a, b) => b.rev - a.rev).slice(0, 10), notSoldThisMonth: slow.slice(0, 20), expiringWithin90Days: exp90.slice(0, 20),
+        topItems: [...by.values()].sort((a, b) => b.rev - a.rev).slice(0, 10).map((x) => ({ ...x, qty: plainQty(x.qty) })), notSoldThisMonth: slow.slice(0, 20), expiringWithin90Days: exp90.slice(0, 20),
         customerDebtsTotal: customers.reduce((a, c) => a + Math.max(0, c.balance), 0), missingMedicinesRequested: reqs.map((r) => r.name),
       };
       setOut(await aiChat(s.ai, `You write a short monthly business report for the owner of the pharmacy "${s.pharmacyName}". Language: ${s.lang === 'ar' ? 'Arabic, simple Syrian-friendly wording' : 'code ' + s.lang}. Use ONLY the numbers given; do not invent any. Structure: 1) the month in 3 lines (with change vs previous month), 2) what sold best, 3) stock that is not moving and expiring stock with a concrete action for each, 4) what to order more of (incl. requested missing medicines), 5) three concrete actions for next month. Plain text, short bullets, suitable for WhatsApp.`, [{ role: 'user', text: JSON.stringify(data) }]));

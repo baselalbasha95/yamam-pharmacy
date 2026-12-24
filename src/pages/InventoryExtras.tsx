@@ -1,4 +1,4 @@
-import { readAmount, typeAmount } from '../prices';
+import { differ } from '../parts';
 import { saveDoc } from '../docs';
 import { DocLink } from '../components/DocLink';
 // Offers, official price list import, full stock count and label printing (Medicines page tabs/tools).
@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { db, uid, audit, saveDrugRefs, applyPriceList, applyCount, stockMap, getCurrentUser, type Offer, type Item } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, AmountInput, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, AmountInput, Qty, QtyInput, useOnce } from '../components/ui';
 import { code128Svg, makeInternalBarcode } from '../components/barcode';
 import { BarcodeScanner } from '../components/Scanner';
 import { fmtDate, fullName, norm, today, isTouch, imageToDataURL } from '../util';
@@ -246,14 +246,14 @@ export function CountTab() {
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [onlyDiff, setOnlyDiff] = useState(false); const [busy, once] = useOnce();
   const qtyRef = useRef<HTMLInputElement>(null);
-  const [cur, setCur] = useState<string | null>(null); const [qty, setQty] = useState('');
+  const [cur, setCur] = useState<string | null>(null); const [qty, setQty] = useState(NaN); const byId = new Map(items.map((i) => [i.id, i]));
   async function start() {
     const sm = await stockMap(); // everything on the shelf is counted, expired boxes too
     await db.counts.add({ id: uid(), at: Date.now(), userId: getCurrentUser(), status: 'open', lines: items.map((i) => ({ itemId: i.id, name: fullName(i), expected: sm.get(i.id) || 0, counted: -1 })) });
   }
   function choose(code: string) {
     const it = items.find((i) => i.barcode === code) || items.find((i) => norm(i.name).includes(norm(code)));
-    if (it) { setCur(it.id); setQty(''); setTimeout(() => qtyRef.current?.focus(), 50); }
+    if (it) { setCur(it.id); setQty(NaN); setTimeout(() => qtyRef.current?.focus(), 50); }
   }
   // idea 4: quick count by camera, one box per scan (the camera stays open; each scan adds 1 to that medicine)
   const [boxScan, setBoxScan] = useState(false); const [tally, setTally] = useState<{ name: string; n: number } | null>(null); const [miss, setMiss] = useState('');
@@ -264,9 +264,9 @@ export function CountTab() {
     setTally({ name: it.name, n }); setMiss('');
   }
   async function saveQty() {
-    if (!open || !cur || Number.isNaN(readAmount(qty))) return;
-    await db.counts.update(open.id, { lines: open.lines.map((l) => (l.itemId === cur ? { ...l, counted: readAmount(qty) } : l)) });
-    setCur(null); setQ(''); setQty('');
+    if (!open || !cur || !(qty >= 0)) return;
+    await db.counts.update(open.id, { lines: open.lines.map((l) => (l.itemId === cur ? { ...l, counted: qty } : l)) });
+    setCur(null); setQ(''); setQty(NaN);
   }
   if (open === undefined) return null;
   if (!open) return (
@@ -274,11 +274,11 @@ export function CountTab() {
       <h2>{L('جرد كامل', 'Full stock count')}<Help id="items.count" /></h2>
       <p className="muted" style={{ margin: 0 }}>{L('بتمشي على الرفوف، بتمسح الباركود أو بتكتب الاسم، وبتكتب الكمية الموجودة فعلاً. بالآخر التطبيق بيورجيك الفروقات، وبتطبّقها بكبسة. خلّي البيع خفيف وقت الجرد.', 'Walk the shelves, scan or type each item and enter what is really there. At the end you see the differences and apply them in one go. Keep selling light during the count.')}</p>
       <button className="btn pri" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => once(start)}>{L('ابدأ جرد', 'Start a count')}</button>
-      {past.length > 0 && <><h3>{L('جرود سابقة', 'Past counts')}</h3>{past.slice(0, 10).map((c) => <div key={c.id} className="small"><span className="num">{fmtDate(c.at)}</span> · <span className="num">{c.lines.filter((l) => l.counted >= 0).length}</span> {L('صنف', 'items')} · <span className="num">{c.lines.filter((l) => l.counted >= 0 && l.counted !== l.expected).length}</span> {L('فرق', 'differences')}</div>)}</>}
+      {past.length > 0 && <><h3>{L('جرود سابقة', 'Past counts')}</h3>{past.slice(0, 10).map((c) => <div key={c.id} className="small"><span className="num">{fmtDate(c.at)}</span> · <span className="num">{c.lines.filter((l) => l.counted >= 0).length}</span> {L('صنف', 'items')} · <span className="num">{c.lines.filter((l) => l.counted >= 0 && differ(l.counted, l.expected)).length}</span> {L('فرق', 'differences')}</div>)}</>}
     </div>
   );
   const done = open.lines.filter((l) => l.counted >= 0);
-  const diffs = done.filter((l) => l.counted !== l.expected);
+  const diffs = done.filter((l) => differ(l.counted, l.expected));
   const show = (onlyDiff ? diffs : open.lines).filter((l) => !q || norm(l.name).includes(norm(q)));
   const curLine = open.lines.find((l) => l.itemId === cur);
   return (
@@ -292,12 +292,12 @@ export function CountTab() {
       <button className="btn" data-tour="count-boxscan" style={{ alignSelf: 'flex-start' }} onClick={() => { setTally(null); setMiss(''); setBoxScan(true); }}><Icon n="barcode" />{L('عدّ بالكاميرا: كل مسحة = علبة', 'Count by camera: one scan = one box')}</button>
       {curLine && <div className="alert g row" style={{ alignItems: 'flex-end' }}>
         <b style={{ flex: 1 }}>{curLine.name}</b>
-        <Field label={L('الموجود فعلاً', 'Actually there')}><input ref={qtyRef} className="in" inputMode="numeric" value={qty} onChange={(e) => setQty(typeAmount(e.target.value, qty))} onKeyDown={(e) => e.key === 'Enter' && saveQty()} style={{ width: 120 }} /></Field>
+        <Field label={L('الموجود فعلاً', 'Actually there')}><QtyInput key={cur} inputRef={qtyRef} value={qty} onValue={setQty} i={byId.get(cur!)} width={100} onEnter={saveQty} /></Field>
         <button className="btn pri" onClick={saveQty}>{L('سجّل', 'Save')}</button>
       </div>}
       <label className="check small"><input type="checkbox" checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)} />{L('الفروقات بس', 'Differences only')} (<span className="num">{diffs.length}</span>)</label>
       <div className="scroll" style={{ maxHeight: 420 }}><table className="tbl"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('بالنظام', 'System')}</th><th>{L('المعدود', 'Counted')}</th><th>{L('الفرق', 'Diff')}</th></tr></thead>
-        <tbody>{show.slice(0, 300).map((l) => <tr key={l.itemId} className="click" onClick={() => { setCur(l.itemId); setQty(l.counted >= 0 ? String(l.counted) : ''); setTimeout(() => qtyRef.current?.focus(), 50); }}><td>{l.name}</td><td><span className="num">{l.expected}</span></td><td>{l.counted >= 0 ? <span className="num">{l.counted}</span> : '—'}</td><td>{l.counted >= 0 && l.counted !== l.expected && <span className={'pill ' + (l.counted < l.expected ? 'r' : 'a')}><span className="num">{l.counted - l.expected > 0 ? '+' : ''}{l.counted - l.expected}</span></span>}</td></tr>)}</tbody></table></div>
+        <tbody>{show.slice(0, 300).map((l) => <tr key={l.itemId} className="click" onClick={() => { setCur(l.itemId); setQty(l.counted >= 0 ? l.counted : NaN); setTimeout(() => qtyRef.current?.focus(), 50); }}><td>{l.name}</td><td><Qty v={l.expected} i={byId.get(l.itemId)} /></td><td>{l.counted >= 0 ? <Qty v={l.counted} i={byId.get(l.itemId)} /> : '—'}</td><td>{l.counted >= 0 && differ(l.counted, l.expected) && <span className={'pill ' + (l.counted < l.expected ? 'r' : 'a')}><Qty plus v={l.counted - l.expected} i={byId.get(l.itemId)} /></span>}</td></tr>)}</tbody></table></div>
       <div className="row">
         <button className="btn pri" disabled={busy || !done.length} onClick={() => once(async () => { if (confirm(L(`تطبيق ${diffs.length} فرق على المخزون؟ الأصناف اللي ما انعدّت ما بتتغيّر.`, `Apply ${diffs.length} differences to stock? Items not counted stay as they are.`))) await applyCount(open); })}>{L('طبّق الفروقات', 'Apply differences')}</button>
         <button className="btn ghost danger" onClick={async () => { if (confirm(L('إلغاء الجرد؟', 'Cancel this count?'))) await db.counts.delete(open.id); }}>{L('إلغاء الجرد', 'Cancel count')}</button>

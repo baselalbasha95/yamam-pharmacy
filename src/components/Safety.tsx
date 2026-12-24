@@ -3,7 +3,7 @@
 import type { Item } from '../db';
 import { useSettings } from '../settings';
 import { checkInvoice, ingredientName, ingredientsOf, needsIngredient, substitutesFor, type Safety, type SafetyHit } from '../ingredients';
-import { Empty, Modal, Money } from './ui';
+import { Empty, Modal, Money, Qty } from './ui';
 import { ItemPic } from './ItemPic';
 import { Help } from './Help';
 
@@ -45,7 +45,7 @@ export function SubstitutesModal({ item, items, usable, swap, allergies, onPick,
         <div key={x.id} className="cart-line" data-sub={x.id} style={{ gridTemplateColumns: 'auto 1fr auto', alignItems: 'center' }}>
           <ItemPic item={x} size={36} />
           <div className="col" style={{ gap: 2 }}><b>{label(x)}</b><span className="small muted">{[x.form, x.company].filter(Boolean).join(' · ')}</span>
-            <span className="row small" style={{ gap: 6 }}><Money v={x.price} /><span className="pill g">{L('متوفر', 'Stock')} <span className="num">{stock}</span></span></span>
+            <span className="row small" style={{ gap: 6 }}><Money v={x.price} /><span className="pill g">{L('متوفر', 'Stock')} <Qty v={stock} i={x} /></span></span>
             {check.length > 0 && <span className="pill a" data-check={check.join(',')} style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{L('قارني على العلبتين: ', 'Compare on both boxes: ')}{check.map((k) => ({ strength: L('التركيز', 'strength'), form: L('الشكل وطريقة الاستعمال', 'form and route'), salt: L('الملح (sodium، potassium…)', 'the salt'), ingredient: L('المواد الفعالة', 'active ingredients') })[k]).join(L('، ', ', '))}</span>}
             {al && <span className="pill r" style={{ alignSelf: 'flex-start' }}>{L('تحسس مسجّل للزبون', 'Customer has an allergy')}</span>}</div>
           <button className="btn sm pri" onClick={() => onPick(x)}>{swap ? L('بدّلي فيه', 'Swap') : L('أضف للفاتورة', 'Add')}</button>

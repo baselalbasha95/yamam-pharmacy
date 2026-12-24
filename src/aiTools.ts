@@ -5,6 +5,7 @@
 import { matchMedicine } from './match';
 import { db, stockSplit, usableMap } from './db';
 import type { Perm } from './auth';
+import { lineQty, partPrice, plainQty, splits } from './parts';
 import { addDays, daysUntil, fullName, norm, startOfDay, today } from './util';
 
 export const MAX_ROUNDS = 4;
@@ -21,13 +22,16 @@ const range = (a: Args) => {
   return { from, to, a: startOfDay(from), b: startOfDay(addDays(to, 1)) };
 };
 
+/** Quantities are boxes; a medicine sold by the strip can have a fraction of a box. */
+const partsInfo = (i: Parameters<typeof partPrice>[0]) => (splits(i) ? { stripsPerBox: splits(i), stripPrice: partPrice(i) } : {});
+
 const TOOLS: Record<string, Tool> = {
   searchItems: { desc: 'searchItems {q, limit?}: items whose trade name, generic (active ingredient), barcode or category contains q. Returns price, stock (usable), expired boxes, nearest expiry, rx.', run: async (a) => {
     const [items, sm, batches] = await Promise.all([db.items.toArray(), stockSplit(), db.batches.toArray()]);
     const q = str(a.q), m = matchMedicine(items, q), found = m.item ? [m.item] : m.options;
     return items.filter((i) => match(q, fullName(i), i.name, i.nameEn, i.generic, i.barcode, i.category, i.company) || found.includes(i)).slice(0, num(a.limit, 25)).map((i) => {
       const near = batches.filter((b) => b.itemId === i.id && b.qty > 0 && daysUntil(b.expiry) >= 0).sort((x, y) => (x.expiry < y.expiry ? -1 : 1))[0];
-      return { name: i.name, strength: i.strength, form: i.form, generic: i.generic, barcode: i.barcode, price: i.price, stock: sm.get(i.id)?.usable || 0, expired: sm.get(i.id)?.expired || undefined, min: i.minStock, nearestExpiry: near?.expiry, rx: i.rx };
+      return { name: i.name, strength: i.strength, form: i.form, generic: i.generic, barcode: i.barcode, price: i.price, stock: plainQty(sm.get(i.id)?.usable || 0), expired: plainQty(sm.get(i.id)?.expired || 0) || undefined, ...partsInfo(i), min: i.minStock, nearestExpiry: near?.expiry, rx: i.rx };
     });
   } },
   itemDetail: { desc: 'itemDetail {name}: one item with every batch (qty, expiry, cost if allowed) and its sales in the last 90 days.', run: async (a) => {
@@ -38,8 +42,8 @@ const TOOLS: Record<string, Tool> = {
     const sales = await db.sales.where('at').above(startOfDay(addDays(today(), -90))).toArray();
     let sold30 = 0, sold90 = 0; const s30 = startOfDay(addDays(today(), -30));
     for (const s of sales) if (!s.returned) for (const l of s.lines) if (l.itemId === it.id) { sold90 += l.qty; if (s.at >= s30) sold30 += l.qty; }
-    return { name: it.name, strength: it.strength, generic: it.generic, barcode: it.barcode, price: it.price, officialPrice: it.officialPrice, min: it.minStock, rx: it.rx, sold30, sold90,
-      batches: batches.filter((b) => b.qty !== 0).map((b) => ({ qty: b.qty, expiry: b.expiry, daysLeft: daysUntil(b.expiry), cost: b.cost, batchNo: b.batchNo })) };
+    return { name: it.name, strength: it.strength, generic: it.generic, barcode: it.barcode, price: it.price, officialPrice: it.officialPrice, min: it.minStock, rx: it.rx, sold30: plainQty(sold30), sold90: plainQty(sold90), ...partsInfo(it),
+      batches: batches.filter((b) => b.qty !== 0).map((b) => ({ qty: plainQty(b.qty), expiry: b.expiry, daysLeft: daysUntil(b.expiry), cost: b.cost, batchNo: b.batchNo })) };
   } },
   salesBetween: { desc: 'salesBetween {from?: YYYY-MM-DD, to?: YYYY-MM-DD, days?}: totals for a period (revenue, count, by payment method, by day; gross profit only if allowed).', perm: 'reports', run: async (a) => {
     const r = range(a);
@@ -54,17 +58,17 @@ const TOOLS: Record<string, Tool> = {
     for (const s of await db.sales.where('at').between(r.a, r.b).toArray()) if (!s.returned) for (const l of s.lines) {
       const x = m.get(l.itemId) || { name: l.name, qty: 0, revenue: 0 }; x.qty += l.qty; x.revenue += l.qty * l.price; m.set(l.itemId, x);
     }
-    return { from: r.from, to: r.to, top: [...m.values()].sort((x, y) => y.qty - x.qty).slice(0, num(a.limit, 15)) };
+    return { from: r.from, to: r.to, top: [...m.values()].sort((x, y) => y.qty - x.qty).slice(0, num(a.limit, 15)).map((x) => ({ ...x, qty: plainQty(x.qty) })) };
   } },
   lowStock: { desc: 'lowStock {}: items at or under their reorder level, plus items that will run out within 7 days at the last 30 days\' pace.', run: async () => {
     const [items, sm, sales] = await Promise.all([db.items.toArray(), usableMap(), db.sales.where('at').above(startOfDay(addDays(today(), -30))).toArray()]);
     const sold = new Map<string, number>(); for (const s of sales) if (!s.returned) for (const l of s.lines) sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty);
-    return items.map((i) => { const st = sm.get(i.id) || 0; const pace = (sold.get(i.id) || 0) / 30; return { name: i.name, strength: i.strength, stock: st, min: i.minStock, sold30: sold.get(i.id) || 0, daysLeft: pace ? Math.floor(st / pace) : null }; })
+    return items.map((i) => { const st = sm.get(i.id) || 0; const pace = (sold.get(i.id) || 0) / 30; return { name: i.name, strength: i.strength, stock: plainQty(st), min: i.minStock, sold30: plainQty(sold.get(i.id) || 0), daysLeft: pace ? Math.floor(st / pace) : null }; })
       .filter((x) => x.stock <= x.min || (x.daysLeft !== null && x.daysLeft <= 7)).slice(0, 60);
   } },
   expiring: { desc: 'expiring {days?}: batches in stock that expire within N days (default 90), and expired ones.', run: async (a) => {
     const [items, batches] = await Promise.all([db.items.toArray(), db.batches.toArray()]); const nm = new Map(items.map((i) => [i.id, fullName(i)]));
-    return batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= num(a.days, 90)).sort((x, y) => (x.expiry < y.expiry ? -1 : 1)).slice(0, 80).map((b) => ({ item: nm.get(b.itemId), qty: b.qty, expiry: b.expiry, daysLeft: daysUntil(b.expiry) }));
+    return batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= num(a.days, 90)).sort((x, y) => (x.expiry < y.expiry ? -1 : 1)).slice(0, 80).map((b) => ({ item: nm.get(b.itemId), qty: plainQty(b.qty), expiry: b.expiry, daysLeft: daysUntil(b.expiry) }));
   } },
   customer: { desc: 'customer {q}: customers matching a name or phone: debt, loyalty points, allergies, chronic conditions, refills, last 10 purchases, last payments.', run: async (a) => {
     const cs = (await db.customers.toArray()).filter((c) => match(str(a.q), c.name, c.phone)).slice(0, 5);
@@ -72,7 +76,7 @@ const TOOLS: Record<string, Tool> = {
       const sales = (await db.sales.where('customerId').equals(c.id).toArray()).sort((x, y) => y.at - x.at).slice(0, 10);
       const pays = (await db.payments.where('customerId').equals(c.id).toArray()).sort((x, y) => y.at - x.at).slice(0, 5);
       return { name: c.name, phone: c.phone, owes: c.balance, points: c.points, allergies: c.allergies, chronic: c.chronic, refills: c.refills?.map((r) => ({ name: r.name, everyDays: r.everyDays, last: r.last })),
-        purchases: sales.map((s) => ({ on: day(s.at), no: s.no, total: s.total, paid: s.paid, items: s.lines.map((l) => `${l.qty}× ${l.name}`).join(', ') })), payments: pays.map((p) => ({ on: day(p.at), amount: p.amount, method: p.method })) };
+        purchases: sales.map((s) => ({ on: day(s.at), no: s.no, total: s.total, paid: s.paid, items: s.lines.map((l) => `${lineQty(l, (_, e) => e)}× ${l.name}`).join(', ') })), payments: pays.map((p) => ({ on: day(p.at), amount: p.amount, method: p.method })) };
     }));
   } },
   debts: { desc: 'debts {}: every customer who owes money, with the amount and days since their last payment.', perm: 'reports', run: async () => {

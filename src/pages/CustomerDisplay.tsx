@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useSettings } from '../settings';
 import { DoveMark } from '../components/DoveMark';
-import { Money, payLabel } from '../components/ui';
+import { LineQty, Money, payLabel } from '../components/ui';
 import { readCart, type LiveCart } from '../liveCart';
 
 export default function CustomerDisplay() {
@@ -27,7 +27,7 @@ export default function CustomerDisplay() {
           {!ok && <p className="small" style={{ opacity: .7 }}>{L('شاشة الزبون بدها المزامنة السحابية ونت.', 'The customer display needs cloud sync and internet.')}</p>}</div>
       ) : (
         <div className="cdisp-body">
-          <div className="cdisp-lines">{cart.lines.map((l, i) => <div key={i} className="cdisp-line"><span><span className="num">{l.qty}</span>× {l.name}</span><Money v={l.qty * l.price} /></div>)}</div>
+          <div className="cdisp-lines">{cart.lines.map((l, i) => <div key={i} className="cdisp-line"><span><LineQty l={l} /> × {l.name}</span><Money v={l.qty * l.price} /></div>)}</div>
           <div className="cdisp-sum">
             {cart.customer && <div className="cdisp-row"><span>{L('الزبون', 'Customer')}</span><b>{cart.customer}</b></div>}
             {cart.discount > 0 && <div className="cdisp-row"><span>{L('الخصم', 'Discount')}</span><Money v={-cart.discount} /></div>}

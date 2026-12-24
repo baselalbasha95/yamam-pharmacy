@@ -1,7 +1,8 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { readAmount, typeAmount } from '../prices';
 import { useSettings } from '../settings';
+import { boxesAnd, partWord, splits, type PartOf, type Split } from '../parts';
 
 /** `side`: on wide screens the window slides in from the side as a detail panel (the list stays visible beside it). */
 export function Modal({ title, onClose, children, footer, side }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; side?: boolean }) {
@@ -57,6 +58,33 @@ export function Money({ v, className }: { v: number; className?: string }) {
 export function Num({ v }: { v: number }) {
   const { num } = useSettings();
   return <span className="num">{num(v)}</span>;
+}
+/** A quantity of boxes the way it stands on the shelf: "2 و 1 ظرف". `i` = the medicine (how its box is split). */
+export function Qty({ v, i, plus }: { v: number; i?: Split; /** show + in front (differences) */ plus?: boolean }) {
+  const { L } = useSettings();
+  const x = boxesAnd(v, i ? splits(i) : 0), m = x.neg ? '-' : plus && v > 0 ? '+' : '';
+  if (x.loose !== undefined) return <span className="num">{m}{x.loose}</span>;
+  return <>{(x.boxes > 0 || !x.k) && <span className="num">{m}{x.boxes}</span>}{x.k ? <>{x.boxes > 0 && L(' و ', ' + ')}<span className="num">{x.boxes ? '' : m}{x.k}</span> {L(...partWord(i?.partName))}</> : null}</>;
+}
+/** The quantity of a sold line: boxes, or strips when it was sold by the strip. */
+export function LineQty({ l }: { l: { qty: number; part?: PartOf } }) {
+  const { L } = useSettings();
+  return l.part ? <><span className="num">{l.part.k}</span> {L(...partWord(l.part.name))}</> : <Qty v={l.qty} />;
+}
+/** Boxes and strips typed side by side (count, correction). The value is in boxes; NaN = nothing typed. */
+export function QtyInput({ value, onValue, i, width = 90, onEnter, inputRef }: { value: number; onValue: (n: number) => void; i?: Split; width?: number; onEnter?: () => void; inputRef?: Ref<HTMLInputElement> }) {
+  const { L } = useSettings();
+  const n = i ? splits(i) : 0, show = (q: number): [string, string] => { if (!Number.isFinite(q)) return ['', '']; const x = boxesAnd(q, n), m = x.neg ? '-' : ''; return [x.loose !== undefined ? m + x.loose : x.boxes || !x.k ? m + x.boxes : '', x.k ? (x.boxes ? '' : m) + x.k : '']; };
+  const [t, setT] = useState(() => show(value)); const sent = useRef(value);
+  useEffect(() => { if (!Object.is(value, sent.current)) { sent.current = value; setT(show(value)); } });
+  const put = (k: 0 | 1, x: string) => {
+    const next: [string, string] = [...t]; next[k] = typeAmount(x, t[k]); setT(next);
+    const [a, b] = next.map(readAmount), v = !Number.isFinite(a) && !Number.isFinite(b) ? NaN : (Number.isFinite(a) ? a : 0) + (Number.isFinite(b) && n ? ((a < 0 || next[0] === '-' ? -Math.abs(b) : b) / n) : 0);
+    sent.current = v; onValue(v);
+  };
+  const box = <input ref={inputRef} className="in" inputMode="numeric" value={t[0]} onChange={(e) => put(0, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter?.()} style={{ width }} aria-label={L('الكمية بالعلب', 'Quantity in boxes')} />;
+  if (!n) return box;
+  return <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{box}<span className="small muted">{L('علبة', 'boxes')}</span><input className="in" inputMode="numeric" value={t[1]} onChange={(e) => put(1, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter?.()} style={{ width: 64 }} aria-label={L(...partWord(i?.partName))} /><span className="small muted">{L(...partWord(i?.partName))}</span></span>;
 }
 export function D({ v }: { v: string }) { return <span className="num">{v}</span>; }
 

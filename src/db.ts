@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { matchMedicine } from './match';
+import { differ, plainQty, snap, type PartName, type PartOf } from './parts';
 
 // =====================================================================================
 // Data model
@@ -20,12 +21,13 @@ interface Synced { updatedAt?: number; _dirty?: number; /** this device only: wh
 export interface Item extends Synced {
   id: string; name: string; nameEn?: string; generic?: string; company?: string; form?: string; strength?: string;
   barcode?: string; category?: string; price: number; officialPrice?: number; minStock: number; rx: boolean; notDrug?: boolean /* cosmetics, shampoo…: no active ingredient to check */; controlled?: boolean /* narcotic / controlled: sold only with a recorded prescription (doctor, patient, photo) */; shelf?: string; createdAt: number; docId?: string /* the file it was imported from */; priceDocId?: string /* the price list its official price came from */;
+  parts?: number /* strips in a box: it is also sold by the strip (parts.ts) */; partName?: PartName; partRatio?: number;
   image?: string;   // photo: small data URL (camera/file) or a web address from an imported list
   icon?: string;    // AI-made SVG icon (data URL), shown with an "AI" mark when there is no photo or it fails to load
 }
-export interface Batch extends Synced { id: string; itemId: string; qty: number /* cache */; expiry: string; cost: number; batchNo?: string; supplierId?: string; purchaseId?: string; createdAt: number; }
+export interface Batch extends Synced { id: string; itemId: string; qty: number /* cache */; expiry: string; cost: number; list?: number /* price on the invoice when some boxes were free: cost is then lower */; batchNo?: string; supplierId?: string; purchaseId?: string; createdAt: number; }
 export interface Move extends Synced { id: string; at: number; batchId: string; itemId: string; delta: number; ref: string; userId?: string; }
-export interface SaleLine { itemId: string; name: string; qty: number; price: number; cost: number; }
+export interface SaleLine { itemId: string; name: string; qty: number /* boxes */; price: number /* one box */; cost: number; part?: PartOf /* sold by the strip */; }
 export interface Sale extends Synced { id: string; no: string; at: number; lines: SaleLine[]; discount: number; total: number; /** delivery fee included in total (not stock) */ fee?: number; paid: number; method: PayMethod; ref?: string; customerId?: string; prescriptionId?: string; returned?: boolean; returnedAt?: number; returnDevice?: string; note?: string; pointsUsed?: number; pointsEarned?: number; insurerId?: string; insurerShare?: number; userId?: string; device?: string; }
 /** One line of the patient's medicine sheet: what is taken when (v0.37). The amounts are typed by the pharmacist. */
 export interface MedPlan { itemId?: string; name: string; morning?: string; noon?: string; evening?: string; night?: string; food?: 'before' | 'after' | 'with'; note?: string; }
@@ -48,7 +50,7 @@ export interface Request extends Synced { id: string; at: number; name: string; 
 export interface Shift extends Synced { id: string; device: string; userId?: string; openedAt: number; openingCash: number; closedAt?: number; closedBy?: string; counted?: number; expected?: number; notes?: string; }
 export interface RxLine { name: string; dose?: string; qty?: number; itemId?: string; refused?: boolean; reason?: string; }
 export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; phone?: string; source?: 'online'; webState?: 'received' | 'ready' | 'done' | 'unavailable'; webStateSent?: string; webReason?: string /* the pharmacy's answer, sent to the customer encrypted */; webKey?: string /* the customer's per-order secret, to encrypt that answer */; delivery?: { address: string; fee: number; area?: string; time?: string; done?: boolean } /* home delivery asked from the customer page (idea 8) */; }
-export interface PurchaseLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchNo?: string; }
+export interface PurchaseLine { itemId: string; name: string; qty: number /* with the free ones */; cost: number /* of one box, the free ones counted in */; bonus?: number /* free boxes in qty */; list?: number /* the price written on the invoice, when there was a bonus */; expiry: string; batchNo?: string; }
 export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; /** how `paid` was paid, and on which device: cash comes off that drawer. Older purchases have neither. */ method?: PayMethod; device?: string; image?: string; userId?: string; docId?: string /* the original invoice file (photo/PDF) */; }
 /** Exchange with a supplier: what we gave (usually near expiry) and what came back (same item with a later date, or another item). */
 export interface ExLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchId?: string; batchNo?: string; at?: number }
@@ -67,7 +69,7 @@ export interface TempLog extends Synced { id: string; at: number; temp: number; 
 /** A shelf photo and where each medicine stands on it: box = [top, left, bottom, right], 0–1000 of the picture (v0.37). */
 export interface ShelfPic extends Synced { id: string; at: number; unit: string; image: string; boxes: { itemId: string; box: [number, number, number, number] }[]; userId?: string; }
 export interface DocFile { id: string; data: Blob; }
-export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
+export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; unit?: 'strip'; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
 export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
 export interface Tombstone { id: string; table: string; key: string; at: number; }
 
@@ -180,7 +182,7 @@ function finite(...ns: number[]) { if (!ns.every(Number.isFinite)) throw new Err
 async function move(batch: Batch, delta: number, ref: string) {
   finite(delta);
   await db.moves.add({ id: uid(), at: Date.now(), batchId: batch.id, itemId: batch.itemId, delta, ref, userId: currentUserId });
-  await db.batches.update(batch.id, { qty: (batch.qty || 0) + delta, __r: 1 } as Partial<Batch>);
+  await db.batches.update(batch.id, { qty: snap((batch.qty || 0) + delta), __r: 1 } as Partial<Batch>);
 }
 async function ledgerAdd(party: Ledger['party'], partyId: string, delta: number, ref: string) {
   finite(delta);
@@ -202,7 +204,7 @@ export async function addBatch(b: Omit<Batch, 'id' | 'createdAt' | 'qty'> & { qt
 // ---------- reads ----------
 export async function stockMap(): Promise<Map<string, number>> {
   const m = new Map<string, number>();
-  for (const b of await db.batches.toArray()) m.set(b.itemId, (m.get(b.itemId) || 0) + b.qty);
+  for (const b of await db.batches.toArray()) m.set(b.itemId, snap((m.get(b.itemId) || 0) + b.qty));
   return m;
 }
 
@@ -210,7 +212,7 @@ export interface Stock { /** can be handed out: not expired */ usable: number; /
 /** Stock split into what can be sold and what has expired. Anything that says "available" to a person uses `usable`. */
 export async function stockSplit(): Promise<Map<string, Stock>> {
   const day = localDay(), m = new Map<string, Stock>();
-  for (const b of await db.batches.toArray()) { const s = m.get(b.itemId) || { usable: 0, expired: 0 }; if (b.expiry >= day || b.qty < 0) s.usable += b.qty; else s.expired += b.qty; m.set(b.itemId, s); }
+  for (const b of await db.batches.toArray()) { const s = m.get(b.itemId) || { usable: 0, expired: 0 }; if (b.expiry >= day || b.qty < 0) s.usable = snap(s.usable + b.qty); else s.expired = snap(s.expired + b.qty); m.set(b.itemId, s); }
   return m;
 }
 export async function usableMap(): Promise<Map<string, number>> { return new Map([...await stockSplit()].map(([id, s]) => [id, s.usable])); }
@@ -225,7 +227,7 @@ export async function recomputeCaches() {
     for (const c of await db.customers.toArray()) { const v = pts.get(c.id) || 0; if (v !== (c.points || 0)) await db.customers.update(c.id, { points: v, __r: 1 } as Partial<Customer>); }
     for (const i of await db.insurers.toArray()) { const v = bal.get(i.id) || 0; if (v !== i.balance) await db.insurers.update(i.id, { balance: v, __r: 1 } as Partial<Insurer>); }
     // caches are written with the "remote" marker so they don't count as local edits to push
-    for (const b of await db.batches.toArray()) { const v = q.get(b.id) || 0; if (v !== b.qty) await db.batches.update(b.id, { qty: v, __r: 1 } as Partial<Batch>); }
+    for (const b of await db.batches.toArray()) { const v = snap(q.get(b.id) || 0); if (v !== b.qty) await db.batches.update(b.id, { qty: v, __r: 1 } as Partial<Batch>); }
     for (const c of await db.customers.toArray()) { const v = bal.get(c.id) || 0; if (v !== c.balance) await db.customers.update(c.id, { balance: v, __r: 1 } as Partial<Customer>); }
     for (const s of await db.suppliers.toArray()) { const v = bal.get(s.id) || 0; if (v !== s.balance) await db.suppliers.update(s.id, { balance: v, __r: 1 } as Partial<Supplier>); }
   });
@@ -240,12 +242,12 @@ async function takeFEFO(itemId: string, qty: number, ref: string): Promise<numbe
   const order = [...pos.filter((b) => b.expiry >= today), ...pos.filter((b) => b.expiry < today)];
   let left = qty, costSum = 0;
   for (const b of order) {
-    if (left <= 0) break;
-    const take = Math.min(b.qty, left);
+    if (left <= 1e-4) break;
+    const take = differ(b.qty, left) ? Math.min(b.qty, left) : b.qty; // the last strip empties the box, whatever thirds add up to
     await move(b, -take, ref);
     costSum += take * b.cost; left -= take;
   }
-  if (left > 0) {
+  if (left > 1e-4) {
     // Sold more than recorded: take it from the latest batch (goes negative) so the gap shows in the count.
     const b = all[all.length - 1] || (await addBatch({ itemId, qty: 0, expiry: '9999-12-31', cost: 0, batchNo: 'NEG' }, ref));
     const fresh = (await db.batches.get(b.id))!;
@@ -308,7 +310,7 @@ export async function returnSale(id: string) {
         const b = await db.batches.get(m.batchId);
         if (b) { await move(b, -m.delta, 'return:' + id); rest += m.delta; }
       }
-      if (rest <= 0) continue;
+      if (rest <= 1e-4) continue;
       // no record of the batch (or it was deleted): the batch with the latest expiry of that item, or a new batch
       const bs = (await db.batches.where('itemId').equals(l.itemId).toArray()).sort((a, b) => b.expiry.localeCompare(a.expiry));
       if (bs[0]) await move(bs[0], rest, 'return:' + id);
@@ -316,7 +318,7 @@ export async function returnSale(id: string) {
     }
     if (s.customerId) await ledgerAdd('customer', s.customerId, -(s.total - s.paid - (s.insurerShare || 0)), 'return:' + id);
     await db.sales.update(id, { returned: true, returnedAt: Date.now(), returnDevice: deviceId() });
-  }).then(async () => { const s = await db.sales.get(id); if (s) await audit('return', `#${s.no} · ${s.total} · ${s.lines.map((l) => l.qty + '× ' + l.name).join('، ')}`.slice(0, 300)); });
+  }).then(async () => { const s = await db.sales.get(id); if (s) await audit('return', `#${s.no} · ${s.total} · ${s.lines.map((l) => (l.part ? `${l.part.k}/${l.part.n}` : l.qty) + '× ' + l.name).join('، ')}`.slice(0, 300)); });
 }
 
 export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId' | 'device'>) {
@@ -324,7 +326,7 @@ export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId' | 
   return db.transaction('rw', [db.purchases, db.batches, db.moves, db.suppliers, db.ledger, db.requests, db.items], async () => {
     const pur: Purchase = { ...p, id: uid(), at: Date.now(), userId: currentUserId, device: deviceId() };
     await db.purchases.add(pur);
-    for (const l of p.lines) await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo, supplierId: p.supplierId, purchaseId: pur.id }, 'purchase:' + pur.id);
+    for (const l of p.lines) await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, ...(l.list ? { list: l.list } : {}), expiry: l.expiry, batchNo: l.batchNo, supplierId: p.supplierId, purchaseId: pur.id }, 'purchase:' + pur.id);
     if (p.supplierId) await ledgerAdd('supplier', p.supplierId, p.total - p.paid, 'purchase:' + pur.id);
     // shortages book: customer requests for these items have arrived
     const ids = new Set(p.lines.map((l) => l.itemId));
@@ -348,7 +350,7 @@ export async function recordPayment(p: Omit<Payment, 'id' | 'at' | 'userId'>) {
 }
 
 export async function adjustStock(itemId: string, delta: number, reason: string) {
-  audit('adjust', `${(await db.items.get(itemId))?.name || itemId}: ${delta > 0 ? '+' : ''}${delta} (${reason})`);
+  audit('adjust', `${(await db.items.get(itemId))?.name || itemId}: ${delta > 0 ? '+' : ''}${plainQty(delta)} (${reason})`);
   return db.transaction('rw', [db.batches, db.moves, db.adjusts], async () => {
     const id = uid();
     if (delta > 0) {
@@ -435,7 +437,7 @@ export async function deleteItem(id: string) {
 
 // ---------- offers ----------
 /** Discount from active offers for a cart. bxgy: every (buy+free) units, `free` are free. pct: percentage off listed items or a category. */
-export function offerDiscounts(lines: { itemId: string; qty: number; price: number; category?: string }[], offers: Offer[], day: string) {
+export function offerDiscounts(lines: { itemId: string; qty: number; price: number; /** one full box, when the line's own price is an average with strips */ box?: number; category?: string }[], offers: Offer[], day: string) {
   const out: { offer: Offer; itemId: string; amount: number }[] = [];
   for (const o of offers) {
     if (!o.active || (o.from && day < o.from) || (o.to && day > o.to)) continue;
@@ -443,7 +445,7 @@ export function offerDiscounts(lines: { itemId: string; qty: number; price: numb
       const hit = o.itemIds.includes(l.itemId) || (!!o.category && o.category === l.category);
       if (!hit) continue;
       let amount = 0;
-      if (o.type === 'bxgy' && o.buy && o.free) amount = Math.floor(l.qty / (o.buy + o.free)) * o.free * l.price;
+      if (o.type === 'bxgy' && o.buy && o.free) amount = Math.floor(l.qty / (o.buy + o.free) + 1e-6) * o.free * (l.box ?? l.price);
       if (o.type === 'pct' && o.pct) amount = (l.qty * l.price * o.pct) / 100;
       if (amount > 0) out.push({ offer: o, itemId: l.itemId, amount: Math.round(amount * 100) / 100 });
     }
@@ -506,7 +508,7 @@ export async function saveDrugRefs(rows: { name: string; nameAr?: string; streng
 export async function applyCount(c: StockCount) {
   // counted = -1 means "not counted": those items are left alone
   const counted = c.lines.filter((l) => l.counted >= 0);
-  const diffs = counted.filter((l) => l.counted !== l.expected);
+  const diffs = counted.filter((l) => differ(l.counted, l.expected));
   for (const l of diffs) await adjustStock(l.itemId, l.counted - l.expected, 'count');
   await db.counts.update(c.id, { status: 'applied', appliedAt: Date.now() });
   await audit('count', `${counted.length} items counted, ${diffs.length} differences`);

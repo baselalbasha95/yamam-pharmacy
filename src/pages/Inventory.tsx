@@ -17,7 +17,8 @@ import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { SHELF_PLACES } from '../shop3d/packs';
-import { D, Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, useOnce } from '../components/ui';
+import { D, Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, Qty, QtyInput, useOnce } from '../components/ui';
+import { PART_NAMES, partPrice, partWord, plainQty, qtyText, ratioFor, splits, type PartName } from '../parts';
 import { daysUntil, downloadText, fullName, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
 import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
 import { OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
@@ -54,7 +55,7 @@ export default function Inventory() {
     f === 'low' ? r.stock <= r.i.minStock : f === 'expired' ? r.exp > 0 : f === 'expiring' ? !!r.next && daysUntil(r.next) <= s.expiryWarnDays : f === 'new' ? r.i.createdAt >= Date.now() - 7 * 864e5 : f === 'nobarcode' ? !r.i.barcode : f === 'nogeneric' ? needsIngredient(r.i) : true);
 
   function exportCSV() {
-    downloadText(`stock-${today()}.csv`, toCSV([['name', 'generic', 'barcode', 'category', 'price', 'stock', 'next_expiry', 'expired_qty', ...(can('profit') ? ['cost_value'] : [])], ...rows.map((r) => [r.i.name, r.i.generic || '', r.i.barcode || '', r.i.category || '', r.i.price, r.stock, r.next || '', r.exp, ...(can('profit') ? [Math.round(r.value * 100) / 100] : [])])]), 'text/csv');
+    downloadText(`stock-${today()}.csv`, toCSV([['name', 'generic', 'barcode', 'category', 'price', 'stock', 'next_expiry', 'expired_qty', ...(can('profit') ? ['cost_value'] : [])], ...rows.map((r) => [r.i.name, r.i.generic || '', r.i.barcode || '', r.i.category || '', r.i.price, plainQty(r.stock), r.next || '', plainQty(r.exp), ...(can('profit') ? [Math.round(r.value * 100) / 100] : [])])]), 'text/csv');
   }
 
   return (
@@ -76,8 +77,8 @@ export default function Inventory() {
             <tr key={r.i.id} className={canEdit ? 'click' : ''} onClick={() => canEdit && setEdit(r.i)}>
               <td data-l={L('الصنف', 'Item')}><span className="row ir-item" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}><ItemPic item={r.i} size={38} /><span className="ir-text"><div style={{ whiteSpace: 'normal' }}><b>{r.i.name}</b> <span className="small muted"><bdi>{r.i.strength}</bdi></span></div>{r.i.barcode ? <div className="small muted"><span className="num">{r.i.barcode}</span></div> : <div className="small row" style={{ color: 'var(--amber, #b7791f)', gap: 6 }}>{L('بلا باركود', 'No barcode')}<button className="btn sm ghost" data-tour="item-print-bc" title={L('اعملّو باركود واطبعي ملصق', 'Make a barcode and print a label')} onClick={(e) => { e.stopPropagation(); setLabels([r.i.id]); }}><Icon n="barcode" />{L('اطبع باركود', 'Print barcode')}</button></div>}</span></span></td>
               <td data-l={L('المادة الفعالة', 'Ingredient')} className="muted">{r.i.generic}</td>
-              <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><span className="num">{r.stock}</span></span>{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span></>}</td>
-              <td data-l={L('السعر', 'Price')}><Money v={r.i.price} />{r.i.officialPrice != null && r.i.price > r.i.officialPrice && <span className="pill r" title={L('أعلى من السعر الرسمي', 'Above official price')}>{L('فوق الرسمي', 'Above official')}</span>}</td>
+              <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><Qty v={r.stock} i={r.i} /></span>{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <Qty v={r.exp} i={r.i} /></span></>}</td>
+              <td data-l={L('السعر', 'Price')}><Money v={r.i.price} />{splits(r.i) > 0 && <div className="small muted">{L(...partWord(r.i.partName))} <Money v={partPrice(r.i)} /></div>}{r.i.officialPrice != null && r.i.price > r.i.officialPrice && <span className="pill r" title={L('أعلى من السعر الرسمي', 'Above official price')}>{L('فوق الرسمي', 'Above official')}</span>}</td>
               <td data-l={L('أقرب انتهاء', 'Next expiry')}>{r.next ? <span className={'pill ' + (daysUntil(r.next) <= s.expiryWarnDays ? 'a' : '')}><D v={r.next} /></span> : '—'}</td>
               <td><button className="btn sm ghost go3d" data-tour="item-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + r.i.id); }}>3D</button></td>
             </tr>))}</tbody></table>
@@ -108,7 +109,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   const { L, s } = useSettings();
   const [it, setIt] = useState<Item>(item || { id: uid(), name: '', price: 0, minStock: 5, rx: false, createdAt: Date.now() });
   const [qty, setQty] = useState(''); const [exp, setExp] = useState(''); const [cost, setCost] = useState('');
-  const [adj, setAdj] = useState(''); const [recall, setRecall] = useState(false); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false); const [saving, once] = useOnce();
+  const [adj, setAdj] = useState(NaN); const [recall, setRecall] = useState(false); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false); const [saving, once] = useOnce();
   const batches = useLiveQuery(() => (item ? db.batches.where('itemId').equals(item.id).toArray() : Promise.resolve([] as Batch[])), [item?.id]) || [];
   const refs = useLiveQuery(() => (item ? Promise.resolve([] as DrugRef[]) : db.drugref.toArray()), [item?.id]) || [];
   const set = (p: Partial<Item>) => setIt({ ...it, ...p });
@@ -166,6 +167,15 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
         <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={it.price} onValue={(n) => set({ price: n })} />{it.officialPrice != null && <span className={'small ' + (it.price > it.officialPrice ? 'pill r' : 'muted')}>{L('الرسمي', 'Official')}: <Money v={it.officialPrice} /></span>}</Field>
         <Field label={L('حد الطلب (أقل كمية)', 'Reorder level')}><AmountInput int placeholder="0" value={it.minStock} onValue={(n) => set({ minStock: n })} /></Field>
         <Field label={L('مكانه بالرفوف', 'Shelf')}><select className="in" value={it.shelf || ''} onChange={(e) => set({ shelf: e.target.value })}><option value="">{L('تلقائي (حسب التصنيف)', 'Automatic (by category)')}</option>{SHELF_PLACES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}{it.shelf && !SHELF_PLACES.some((p) => p[0] === it.shelf) ? <option value={it.shelf}>{it.shelf}</option> : null}</select></Field>
+        <div className="wide card col" data-tour="item-parts" style={{ gap: 10, padding: 12 }}>
+          <label className="check"><input type="checkbox" checked={splits(it) > 0} onChange={(e) => set(e.target.checked ? { parts: 2, partName: it.partName || 'strip' } : { parts: undefined, partRatio: undefined })} />{L('بينباع بالظرف كمان (مش بس علبة كاملة)', 'Also sold by the strip (not only full boxes)')}<Help id="items.parts" /></label>
+          {splits(it) > 0 && <div className="form">
+            <Field label={L('شو بتبيعي', 'What you sell')}><select className="in" value={it.partName || 'strip'} onChange={(e) => set({ partName: e.target.value as PartName })}>{PART_NAMES.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}</select></Field>
+            <Field label={L('كم وحدة بالعلبة', 'How many in a box')}><AmountInput int blank={2} value={it.parts || 2} onValue={(n) => set({ parts: Math.min(1000, Math.max(2, n)) })} /></Field>
+            <Field label={L('سعر الوحدة', 'Price of one')}><AmountInput value={partPrice(it)} onValue={(n) => set({ partRatio: ratioFor(it.price, splits(it), n) })} /></Field>
+            <span className="small muted wide">{L('السعر بينحسب لحالو من سعر العلبة، وفيكي تغيّريه. إذا تغيّر سعر العلبة بعدين، سعر الوحدة بيمشي معو.', 'Worked out from the box price; you can change it. When the box price changes later, this one follows.')}</span>
+          </div>}
+        </div>
         <label className="check"><input type="checkbox" checked={it.rx} onChange={(e) => set({ rx: e.target.checked })} />{L('يحتاج وصفة', 'Needs prescription')}</label>
         <label className="check" data-tour="item-notdrug"><input type="checkbox" checked={!!it.notDrug} onChange={(e) => set({ notDrug: e.target.checked })} />{L('مش دوا (تجميل، شامبو…): بلا مادة فعالة', 'Not a medicine (cosmetic, shampoo…): no active ingredient')}</label>
         <label className="check" data-tour="item-controlled"><input type="checkbox" checked={!!it.controlled} onChange={(e) => set({ controlled: e.target.checked, rx: e.target.checked || it.rx })} />{L('دوا مخدّر (ما بينباع إلا بوصفة مسجّلة)', 'Controlled drug (sold only with a recorded prescription)')}</label>
@@ -184,10 +194,10 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
         <div className="col">
           <div className="spread"><h3>{L('الدفعات', 'Batches')}<Help id="items.batches" /></h3>{batches.some((b) => b.qty > 0 && daysUntil(b.expiry) < 0) && <button className="btn sm danger" disabled={saving} onClick={() => once(() => disposeExpired(it.id))}>{L('إتلاف المنتهي', 'Dispose expired')}</button>}</div>
           <table className="tbl"><thead><tr><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th>{can('profit') && <th>{L('الكلفة', 'Cost')}</th>}<th>{L('رقم الدفعة', 'Batch')}</th></tr></thead>
-            <tbody>{batches.filter((b) => b.qty !== 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => <tr key={b.id}><td><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : daysUntil(b.expiry) <= s.expiryWarnDays ? 'a' : '')}><D v={b.expiry === '9999-12-31' ? '—' : b.expiry} /></span></td><td><span className="num">{b.qty}</span></td>{can('profit') && <td><Money v={b.cost} /></td>}<td className="small muted">{b.batchNo}</td></tr>)}</tbody></table>
+            <tbody>{batches.filter((b) => b.qty !== 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => <tr key={b.id}><td><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : daysUntil(b.expiry) <= s.expiryWarnDays ? 'a' : '')}><D v={b.expiry === '9999-12-31' ? '—' : b.expiry} /></span></td><td><Qty v={b.qty} i={it} /></td>{can('profit') && <td><Money v={b.cost} /></td>}<td className="small muted">{b.batchNo}</td></tr>)}</tbody></table>
           <div className="row" style={{ alignItems: 'flex-end' }}>
-            <Field label={L('تعديل جرد (+ أو −)', 'Stock count adjustment (+/−)')}><input className="in" inputMode="numeric" value={adj} onChange={(e) => setAdj(typeAmount(e.target.value, adj))} style={{ width: 140 }} /></Field>
-            <button className="btn" disabled={saving} onClick={() => once(async () => { const d = readAmount(adj); if (d) { await adjustStock(it.id, d, 'count'); setAdj(''); } })}>{L('تطبيق', 'Apply')}</button>
+            <Field label={L('تعديل جرد (+ أو −)', 'Stock count adjustment (+/−)')}><QtyInput value={adj} onValue={setAdj} i={it} width={110} /></Field>
+            <button className="btn" disabled={saving} onClick={() => once(async () => { if (adj) { await adjustStock(it.id, adj, 'count'); setAdj(NaN); } })}>{L('تطبيق', 'Apply')}</button>
           </div>
           <div className="small muted">{L('لإضافة بضاعة جديدة مع تاريخ انتهاء استعمل "استلام بضاعة" من صفحة الموردين.', 'To add new stock with an expiry date, use "Receive stock" on the Suppliers page.')}</div>
           {(it.docId || it.priceDocId) && <div className="row" style={{ gap: 6 }}><DocLink id={it.docId} label={L('ملف الاستيراد', 'Import file')} /><DocLink id={it.priceDocId} label={L('نشرة السعر', 'Price list')} /></div>}
@@ -344,15 +354,15 @@ function RecallModal({ item, onClose }: { item: Item; onClose: () => void }) {
   const msg = (name: string) => L(`مرحبا ${name}، معك ${s.pharmacyName}. الدوا ${fullName(item)} اللي اشتريتو من عنا (دفعة ${b?.batchNo || b?.expiry || ''}) انسحب من السوق. لا تستعملو، ورجّعو عالصيدلية ومنبدّلك ياه.`, `Hello ${name}, this is ${s.pharmacyName}. The ${fullName(item)} you bought from us (batch ${b?.batchNo || b?.expiry || ''}) has been recalled. Please do not use it and bring it back for a replacement.`);
   return (
     <Modal title={L('سحب دفعة', 'Batch recall') + ' · ' + fullName(item)} onClose={onClose}>
-      <Field label={L('الدفعة', 'Batch')}><select className="in" value={bid} onChange={(e) => setBid(e.target.value)}><option value="">—</option>{batches.sort((a, x) => a.expiry.localeCompare(x.expiry)).map((x) => <option key={x.id} value={x.id}>{(x.batchNo || L('بلا رقم', 'no number'))} · {x.expiry} · {L('باقي', 'left')} {x.qty}</option>)}</select></Field>
+      <Field label={L('الدفعة', 'Batch')}><select className="in" value={bid} onChange={(e) => setBid(e.target.value)}><option value="">—</option>{batches.sort((a, x) => a.expiry.localeCompare(x.expiry)).map((x) => <option key={x.id} value={x.id}>{(x.batchNo || L('بلا رقم', 'no number'))} · {x.expiry} · {L('باقي', 'left')} {qtyText(x.qty, item, L)}</option>)}</select></Field>
       {res && <div className="col" style={{ gap: 8 }}>
-        <div className="small">{L('باقي من هالدفعة بالصيدلية:', 'Still in the pharmacy:')} <b className="num">{res.left}</b>{res.left > 0 && <> · {L('وقّفي بيعها ورجّعيها للمستودع من "تبديلات ومرتجعات".', 'Stop selling it and return it from "Exchanges & returns".')}</>}</div>
+        <div className="small">{L('باقي من هالدفعة بالصيدلية:', 'Still in the pharmacy:')} <b><Qty v={res.left} i={item} /></b>{res.left > 0 && <> · {L('وقّفي بيعها ورجّعيها للمستودع من "تبديلات ومرتجعات".', 'Stop selling it and return it from "Exchanges & returns".')}</>}</div>
         {res.people.map((p, i) => <div key={i} className="spread small" style={{ gap: 8 }}>
-          <span>{p.name} · <span className="num">{p.qty}</span> {L('علبة', 'packs')} · <span className="num">{new Date(p.last).toLocaleDateString('en-GB')}</span></span>
+          <span>{p.name} · <Qty v={p.qty} i={item} />{splits(item) ? '' : ' ' + L('علبة', 'packs')} · <span className="num">{new Date(p.last).toLocaleDateString('en-GB')}</span></span>
           {p.phone ? <a className="btn sm pri" target="_blank" rel="noreferrer" href={`https://wa.me/${p.phone.replace(/[^\d]/g, '').replace(/^0/, '963')}?text=${encodeURIComponent(msg(p.name))}`}>{L('بلّغيه واتساب', 'Tell on WhatsApp')}</a> : <span className="muted">{L('ما في رقم', 'No phone')}</span>}
         </div>)}
         {!res.people.length && <Empty>{L('ما في زبائن مسجّلين اشتروا من هالدفعة.', 'No registered customers bought from this batch.')}</Empty>}
-        {res.anon > 0 && <div className="small muted">{L('وكمان انباع منها لزباين بدون اسم:', 'Also sold to unnamed customers:')} <span className="num">{res.anon}</span></div>}
+        {res.anon > 0 && <div className="small muted">{L('وكمان انباع منها لزباين بدون اسم:', 'Also sold to unnamed customers:')} <Qty v={res.anon} i={item} /></div>}
       </div>}
     </Modal>
   );

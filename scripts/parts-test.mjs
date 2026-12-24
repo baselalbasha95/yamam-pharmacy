@@ -1,0 +1,28 @@
+// Selling by the strip: the arithmetic (no browser):  node scripts/parts-test.mjs   (Node 24)
+import { boxesAnd, differ, lineQty, partLine, partPrice, plainQty, qtyText, ratioFor, shownQty, snap, wholeUp } from '../src/parts.ts';
+let bad = 0, n = 0;
+const eq = (name, a, b) => { n++; const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) { bad++; console.log('✗', name, x, '≠', y); } };
+const L = (ar, en) => en, I = (price, parts, o = {}) => ({ id: 'a', price, parts, ...o }), money = (l) => Math.round(l.qty * l.price * 100) / 100;
+
+eq('plain share', partPrice(I(9000, 3)), 3000); eq('rounded', partPrice(I(10000, 3)), 3333); eq('small money', partPrice(I(1, 3)), 0.33); eq('not split', partPrice(I(9000)), 0); eq('split of 1 is no split', partPrice(I(9000, 1)), 0);
+eq('typed price kept', partPrice(I(10000, 3, { partRatio: ratioFor(10000, 3, 3500) })), 3500);
+eq('typed plain share = no ratio', ratioFor(9000, 3, 3000), undefined); eq('typed nothing', ratioFor(9000, 3, 0), undefined);
+eq('box +10% → strip +10%', partPrice(I(11000, 3, { partRatio: ratioFor(10000, 3, 3500) })), 3850);
+eq('two zeros removed', partPrice(I(100, 3, { partRatio: ratioFor(10000, 3, 3500) })), 35);
+
+const it = I(10000, 3, { partRatio: 1.05 });
+eq('1 strip', money(partLine(it, 1 / 3, true)), 3500); eq('2 strips', money(partLine(it, 2 / 3, true)), 7000); eq('3 strips = a box', money(partLine(it, 1, true)), 10000);
+eq('7 strips = 2 boxes + 1', money(partLine(it, 7 / 3, true)), 23500); eq('2 boxes', money(partLine(it, 2)), 20000);
+eq('never dearer than the box', money(partLine(I(10000, 3, { partRatio: 1.8 }), 2 / 3, true)), 10000);
+eq('strips shown', shownQty(partLine(it, 7 / 3, true)), 7); eq('boxes shown', shownQty(partLine(it, 2)), 2);
+eq('strip asked, not split any more', [partLine(I(10000), 1 / 3, 3).qty, partLine(I(10000), 1 / 3, 3).per], [1, undefined]);
+eq('at least one', partLine(it, 0, true).qty, 1 / 3);
+
+for (const p of [2, 3, 6, 7, 9, 10, 30, 100]) { let q = 1; for (let k = 0; k < p; k++) q = snap(q - 1 / p); eq(`box of ${p} sold strip by strip leaves nothing`, q, 0); eq(`…and as the plain sum of moves`, snap(1 - Array(p).fill(1 / p).reduce((a, b) => a + b, 0)), 0); }
+eq('-0 is 0', Object.is(snap(-1e-9), 0), true);
+eq('text', [qtyText(7 / 3, it, L), qtyText(1 / 3, it, L), qtyText(2, it, L), qtyText(0, it, L), qtyText(-1 / 3, it, L), qtyText(-4 / 3, it, L)], ['2 + 1 strip', '1 strip', '2', '0', '-1 strip', '-1 + 1 strip']);
+eq('arabic', qtyText(7 / 3, { ...it, partName: 'ampoule' }, (a) => a), '2 و 1 أمبولة');
+eq('split changed later', qtyText(7 / 3, I(1, 2), L), '2.33'); eq('split removed later', qtyText(7 / 3, I(1), L), '2.33'); eq('0.999999 is one box', boxesAnd(0.999999, 3), { neg: false, boxes: 1 });
+eq('line', [lineQty({ qty: 2 }, L), lineQty({ qty: 7 / 3, part: { k: 7, n: 3 } }, L)], ['2', '7 strip']);
+eq('order need', [wholeUp(3.00000001), wholeUp(3.34), wholeUp(-1)], [3, 4, -1]); eq('differ', [differ(1, 0.9999999), differ(1, 1 - 1 / 100)], [false, true]); eq('plain', plainQty(7 / 3), 2.33);
+console.log(`${n - bad}/${n} ok`); process.exit(bad ? 1 : 0);

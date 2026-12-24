@@ -1,5 +1,6 @@
 // Provider-agnostic AI client. Calls go straight from the device to the provider (no server of ours).
 // Supported: Google Gemini, OpenAI (or any OpenAI-compatible endpoint), Anthropic Claude, Ollama running on a PC in the pharmacy (offline, free).
+import { partPrice, plainQty, splits } from './parts';
 import type { AppSettings } from './settings';
 import { db, stockSplit } from './db';
 import { addDays, today, startOfDay, daysUntil } from './util';
@@ -118,7 +119,7 @@ export async function pharmacySnapshot(maxItems = 400, profit = false) {
   const nearest = new Map<string, string>();
   for (const b of batches) if (b.qty > 0 && daysUntil(b.expiry) >= 0 && (!nearest.has(b.itemId) || b.expiry < nearest.get(b.itemId)!)) nearest.set(b.itemId, b.expiry);
   const rows = items
-    .map((i) => ({ name: i.name, generic: i.generic || '', form: [i.form, i.strength].filter(Boolean).join(' '), company: i.company || '', barcode: i.barcode || '', price: i.price, officialPrice: i.officialPrice ?? null, addedOn: day(i.createdAt), stock: sm.get(i.id)?.usable || 0, expired: sm.get(i.id)?.expired || undefined, min: i.minStock, sold30: sold30.get(i.id) || 0, sold90: sold90.get(i.id) || 0, nearestExpiry: nearest.get(i.id) || '', daysToExpiry: nearest.has(i.id) ? daysUntil(nearest.get(i.id)!) : null, rx: i.rx }))
+    .map((i) => ({ name: i.name, generic: i.generic || '', form: [i.form, i.strength].filter(Boolean).join(' '), company: i.company || '', barcode: i.barcode || '', price: i.price, officialPrice: i.officialPrice ?? null, addedOn: day(i.createdAt), stock: plainQty(sm.get(i.id)?.usable || 0), expired: plainQty(sm.get(i.id)?.expired || 0) || undefined, min: i.minStock, sold30: plainQty(sold30.get(i.id) || 0), sold90: plainQty(sold90.get(i.id) || 0), ...(splits(i) ? { stripsPerBox: splits(i), stripPrice: partPrice(i) } : {}), nearestExpiry: nearest.get(i.id) || '', daysToExpiry: nearest.has(i.id) ? daysUntil(nearest.get(i.id)!) : null, rx: i.rx }))
     .sort((a, b) => b.sold90 - a.sold90)
     .slice(0, maxItems);
   return {
@@ -128,7 +129,7 @@ export async function pharmacySnapshot(maxItems = 400, profit = false) {
     customersWithDebt: customers.filter((c) => c.balance > 0).map((c) => ({ name: c.name, owes: c.balance, phone: c.phone })),
     suppliersWeOwe: suppliers.filter((s) => s.balance > 0).map((s) => ({ name: s.name, weOwe: s.balance })),
     itemsAddedLast7Days: items.filter((i) => i.createdAt >= since7).sort((a, b) => b.createdAt - a.createdAt).slice(0, 200)
-      .map((i) => ({ name: i.name, strength: i.strength || '', barcode: i.barcode || 'NONE', price: i.price, addedOn: day(i.createdAt), stock: sm.get(i.id)?.usable || 0 })),
+      .map((i) => ({ name: i.name, strength: i.strength || '', barcode: i.barcode || 'NONE', price: i.price, addedOn: day(i.createdAt), stock: plainQty(sm.get(i.id)?.usable || 0) })),
     drugReference: {
       note: 'Price lists uploaded by the pharmacy (not necessarily in stock).',
       total: refs.length,

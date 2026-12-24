@@ -11,7 +11,7 @@ import { db, uid, commitSale, returnSale, currentShift, offerDiscounts, stockSpl
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, Skeleton, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, LineQty, Qty, Skeleton, useOnce } from '../components/ui';
 import { fmtDate, fmtTime, fullName, matches, startOfDay, today, addDays, isTouch } from '../util';
 import { aiChat, SAFETY_NOTE_AR } from '../ai';
 import { BarcodeScanner } from '../components/Scanner';
@@ -25,17 +25,21 @@ import { MicButton } from '../components/Voice';
 import { waNumber, CustomerModal, cardCode } from './Customers';
 import { SafetyBox, SubstitutesModal } from '../components/Safety';
 import { checkInvoice, substitutesFor } from '../ingredients';
+import { differ, lineQty, partLine, partPrice, partWord, qtyText, shownQty, splits, type PartLine } from '../parts';
 
-interface Line { item: Item; qty: number; price: number }
+type Line = PartLine<Item>; // qty in boxes; `per` = being sold by the strip (parts.ts)
 /** Medicines of a prescription that did not go on the invoice: refused in the online order, or not linked to one of our items. */
 interface Left { refused: string[]; missing: string[] }
 interface RxLoad { rx: Prescription; lines: Line[]; left: Left }
 /** Add lines to an invoice; the same medicine twice is one line with the quantities added. */
 function addLines(c: Line[], more: Line[]) {
   const n = [...c];
-  for (const l of more) { const i = n.findIndex((x) => x.item.id === l.item.id); if (i >= 0) n[i] = { ...n[i], qty: n[i].qty + l.qty }; else n.push(l); }
+  for (const l of more) { const i = n.findIndex((x) => x.item.id === l.item.id); if (i >= 0) n[i] = partLine(l.item, n[i].qty + l.qty, n[i].per || l.per); else n.push(l); }
   return n;
 }
+
+/** What the invoice remembers of a line sold by the strip. */
+const partOf = (l: Line) => (l.per ? { k: shownQty(l), n: l.per, name: l.item.partName } : undefined);
 
 /** The invoice being prepared survives moving to another page (and an app reload) until it is sold or emptied. */
 const DRAFT = 'posDraft';
@@ -121,7 +125,7 @@ export default function POS() {
       for (const l of rx.lines) {
         const it = l.itemId ? await db.items.get(l.itemId) : undefined, name = it ? fullName(it) : l.name;
         if (l.refused) left.refused.push(name);
-        else if (it) lines = addLines(lines, [{ item: it, qty: l.qty || 1, price: it.price }]);
+        else if (it) lines = addLines(lines, [partLine(it, l.qty || 1, !Number.isInteger(l.qty || 1))]);
         else if (name.trim()) left.missing.push(name);
       }
       if (!on) return;
@@ -167,7 +171,7 @@ export default function POS() {
     if (!draft?.cart.length) return;
     db.items.bulkGet(draft.cart.map((l) => l.item.id)).then((got) => {
       const fresh = new Map(got.filter((x): x is Item => !!x).map((x) => [x.id, x]));
-      setCart((c) => c.filter((l) => fresh.has(l.item.id)).map((l) => ({ ...l, item: fresh.get(l.item.id)!, price: fresh.get(l.item.id)!.price })));
+      setCart((c) => c.filter((l) => fresh.has(l.item.id)).map((l) => partLine(fresh.get(l.item.id)!, l.qty, l.per)));
     });
   }, [draft]);
   useEffect(() => { writeDraft({ cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt }); }, [cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt]);
@@ -182,13 +186,13 @@ export default function POS() {
   }, [conv]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!moved || !loaded) return; const now = new Map(loaded.map((i) => [i.id, i]));
-    setCart((c) => (c.some((l) => now.has(l.item.id) && now.get(l.item.id)!.price !== l.price) ? c.map((l) => { const it = now.get(l.item.id); return it ? { ...l, item: it, price: it.price } : l; }) : c));
+    setCart((c) => (c.some((l) => now.has(l.item.id) && now.get(l.item.id)!.price !== l.item.price) ? c.map((l) => { const it = now.get(l.item.id); return it ? partLine(it, l.qty, l.per) : l; }) : c));
   }, [moved, loaded]);
   const cust = customers.find((x) => x.id === customerId);
   const safety = useMemo(() => checkInvoice(cart.map((l) => l.item), cust?.allergies), [cart, cust?.allergies]);
   const r2 = (n: number) => roundMoney(n, s.currency.decimals);
   const sub = r2(cart.reduce((a, l) => a + l.qty * l.price, 0));
-  const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, category: l.item.category })), offers, today());
+  const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, box: l.item.price, category: l.item.category })), offers, today());
   const offerDisc = offerHits.reduce((a, d) => a + d.amount, 0);
   const custDisc = cust?.discountPct ? Math.round(((sub - offerDisc) * cust.discountPct) / 100 * 100) / 100 : 0;
   const beforePoints = r2(Math.max(0, sub - offerDisc - custDisc - discount));
@@ -202,14 +206,15 @@ export default function POS() {
   const insurerShare = insurer ? (meds >= 1000 && !s.currency.decimals ? Math.round((meds * insurer.coverPct) / 100) : r2((meds * insurer.coverPct) / 100)) : 0; // insurance covers the medicines, not the delivery
   const due = r2(total - insurerShare);
   // idea 13: the customer display shows this invoice as it is prepared
-  useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: fullName(l.item), qty: l.qty, price: l.price })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) + (fee > 0 ? fee : 0) - total), fee: fee > 0 ? fee : undefined, total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: fullName(l.item), qty: l.qty, price: l.price, part: partOf(l) })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) + (fee > 0 ? fee : 0) - total), fee: fee > 0 ? fee : undefined, total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = readAmount(paidStr);
   // she types what she sees: a difference smaller than what is shown is not a debt
   const paid = method === 'debt' ? 0 : paidStr === '' || (typed > 0 && Math.abs(typed - due) < 0.5 * 10 ** -s.currency.decimals) ? due : typed;
   const change = paid - due;
 
-  function add(it: Item) {
-    setCart((c) => addLines(c, [{ item: it, qty: 1, price: it.price }]));
+  /** One more: a box, or a strip when it was asked for or when this line is already being sold by the strip. */
+  function add(it: Item, strip = false) {
+    setCart((c) => { const n = splits(it), l = c.find((x) => x.item.id === it.id); return addLines(c, [n && (strip || l?.per) ? partLine(it, 1 / n, true) : partLine(it, 1)]); });
     setQ(''); if (!isTouch) inp.current?.focus();
   }
   /** A customer card scanned (idea 6): pick that customer instead of searching for an item. */
@@ -225,7 +230,7 @@ export default function POS() {
     const drain = async () => {
       const q = takeCart(); if (!q.length) return;
       const got = await db.items.bulkGet(q.map((x) => x.itemId));
-      setCart((c) => addLines(c, q.flatMap((x, k) => { const it = got[k]; return it ? [{ item: it, qty: x.qty, price: it.price }] : []; })));
+      setCart((c) => addLines(c, q.flatMap((x, k) => { const it = got[k]; const n = it && x.strip ? splits(it) : 0; return it ? [n ? partLine(it, x.qty / n, true) : partLine(it, x.qty)] : []; })));
       setTimeout(() => document.getElementById('cart-end')?.scrollIntoView({ block: 'end' }), 120);
     };
     drain();
@@ -236,10 +241,11 @@ export default function POS() {
   function useSubstitute(it: Item) {
     if (!subs) return;
     if (!subs.swap) add(it);
-    else setCart((c) => { const old = c.find((l) => l.item.id === subs.item.id); if (!old) return c; const rest = c.filter((l) => l !== old); return rest.some((l) => l.item.id === it.id) ? rest.map((l) => (l.item.id === it.id ? { ...l, qty: l.qty + old.qty } : l)) : c.map((l) => (l === old ? { item: it, qty: old.qty, price: it.price } : l)); });
+    else setCart((c) => { const old = c.find((l) => l.item.id === subs.item.id); if (!old) return c; const rest = c.filter((l) => l !== old); return rest.some((l) => l.item.id === it.id) ? rest.map((l) => (l.item.id === it.id ? partLine(it, l.qty + old.qty, l.per || old.per) : l)) : c.map((l) => (l === old ? partLine(it, old.qty, old.per) : l)); });
     setSubs(null); setInfo(null);
   }
-  const setQty = (id: string, qty: number) => setCart((c) => c.map((l) => (l.item.id === id ? { ...l, qty: Math.max(1, qty) } : l)));
+  /** `n` = the number shown on the line: strips when it is sold by the strip, else boxes. */
+  const setQty = (id: string, n: number, per?: number) => setCart((c) => c.map((l) => (l.item.id === id ? partLine(l.item, per ? Math.max(1, n) / per : n, per) : l)));
 
   /** A clean page for the next customer: nothing of this invoice (insurer, points, discount…) may stay on the next one. */
   function resetInvoice() {
@@ -262,14 +268,14 @@ export default function POS() {
     if ((method === 'debt' || paid < due) && !customerId) { alert(L('لازم تختار زبون للبيع بالدين أو الدفع الجزئي', 'Choose a customer for a sale on account or a partial payment')); return; }
     if (!ctlRx) {
       const st = await stockSplit();
-      const old = cart.map((l) => ({ l, usable: Math.max(0, st.get(l.item.id)?.usable || 0), expired: st.get(l.item.id)?.expired || 0 })).filter((x) => x.expired > 0 && x.l.qty > x.usable);
-      if (old.length && !confirm(L('انتبهي: في أدوية منتهية الصلاحية بهالفاتورة:', 'Careful: this invoice has expired medicines:') + '\n' + old.map((x) => `• ${fullName(x.l.item)}: ${L('الكمية', 'quantity')} ${x.l.qty}، ${L('الصالح', 'valid')} ${x.usable}، ${L('المنتهي', 'expired')} ${x.expired}`).join('\n') + '\n' + L('بدك تبيعي المنتهي رغم هيك؟', 'Sell the expired ones anyway?'))) return;
+      const old = cart.map((l) => ({ l, usable: Math.max(0, st.get(l.item.id)?.usable || 0), expired: st.get(l.item.id)?.expired || 0 })).filter((x) => x.expired > 0 && x.l.qty > x.usable && differ(x.l.qty, x.usable));
+      if (old.length && !confirm(L('انتبهي: في أدوية منتهية الصلاحية بهالفاتورة:', 'Careful: this invoice has expired medicines:') + '\n' + old.map((x) => `• ${fullName(x.l.item)}: ${L('الكمية', 'quantity')} ${qtyText(x.l.qty, x.l.item, L)}، ${L('الصالح', 'valid')} ${qtyText(x.usable, x.l.item, L)}، ${L('المنتهي', 'expired')} ${qtyText(x.expired, x.l.item, L)}`).join('\n') + '\n' + L('بدك تبيعي المنتهي رغم هيك؟', 'Sell the expired ones anyway?'))) return;
       // idea 12: a controlled drug is sold only with a recorded prescription (doctor, patient, photo) that lists it
       const controlled = cart.filter((l) => l.item.controlled).map((l) => l.item);
       if (controlled.length) { const rx = rxId ? await db.prescriptions.get(rxId) : undefined; if (!rxCovers(rx, controlled)) { setCtl({ rx }); return; } }
     }
     const note = [...offerHits.map((d) => d.offer.name), custDisc ? `${L('خصم زبون', 'Customer discount')} ${cust?.discountPct}%` : '', pointsUsed ? `${L('نقاط', 'Points')} ${pointsUsed}` : ''].filter(Boolean).join(' · ') || undefined;
-    const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: fullName(l.item), qty: l.qty, price: l.price, cost: 0 })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, fee: fee > 0 ? fee : undefined, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: ctlRx || rxId, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
+    const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: fullName(l.item), qty: l.qty, price: l.price, cost: 0, part: partOf(l) })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, fee: fee > 0 ? fee : undefined, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: ctlRx || rxId, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
     if (ctlRx && rxId && ctlRx !== rxId) await db.prescriptions.update(rxId, { status: 'dispensed' }); // the controlled drug came on another paper: this one is dispensed too
     setReceipt(sale); resetInvoice();
   }
@@ -323,8 +329,9 @@ export default function POS() {
                   <span role="button" tabIndex={0} className="prod-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + i.id); }}>3D</span>
                   <b>{i.name}</b>
                   <span className="small muted">{[i.strength, i.generic].filter(Boolean).join(' · ')}</span>
-                  <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{st}</span></span></span>
-                  {old > 0 && <span className="pill r" data-tour="pos-expired" style={{ gridColumn: '1 / -1', justifySelf: 'start', marginTop: 5 }}>{L('منتهي الصلاحية', 'Expired')} <span className="num">{old}</span></span>}
+                  <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <Qty v={st} i={i} /></span></span>
+                  {splits(i) > 0 && !arrange && <span role="button" tabIndex={0} className="prod-sub prod-part" data-tour="pos-strip" onClick={(e) => { e.stopPropagation(); flyToCart(e.currentTarget); add(i, true); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); add(i, true); } }}>+ {L(...partWord(i.partName))} <Money v={partPrice(i)} /></span>}
+                  {old > 0 && <span className="pill r" data-tour="pos-expired" style={{ gridColumn: '1 / -1', justifySelf: 'start', marginTop: 5 }}>{L('منتهي الصلاحية', 'Expired')} <Qty v={old} i={i} /></span>}
                   {(subCount.get(i.id) || 0) > 0 && <span role="button" tabIndex={0} className="prod-sub" data-tour="pos-substitute" onClick={(e) => { e.stopPropagation(); setSubs({ item: i, swap: false }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setSubs({ item: i, swap: false }); } }}>{L('في بديل عندك', 'Substitute in stock')} (<span className="num">{subCount.get(i.id)}</span>)</span>}
                 </button>); })}
               {!results.length && <div style={{ gridColumn: '1 / -1' }}>{!loaded ? <Skeleton />
@@ -338,7 +345,7 @@ export default function POS() {
             </div>
           </div>
 
-          {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={goToCart}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + l.qty, 0)}</span>)</span><Money v={total} /></button>}
+          {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={goToCart}><span>{L('الفاتورة', 'Invoice')} (<span className="num">{cart.reduce((a, l) => a + shownQty(l), 0)}</span>)</span><Money v={total} /></button>}
           <div id="cart" data-tour="pos-cart" data-cart-lines={cart.length} className="card col" style={{ position: 'sticky', top: 0 }}>
             <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2><span className="row" style={{ gap: 6 }}>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}{cart.length > 0 && <button className="btn sm ghost danger" data-tour="pos-clear" onClick={clearAll}><Icon n="trash" />{L('إلغاء الفاتورة', 'Cancel invoice')}</button>}</span></div>
             {cart.length > 1 && <button className="btn sm pos-jump" onClick={goToCart}>{L('انزلي للدفع وإتمام البيع', 'Go to payment and complete the sale')} ↓</button>}
@@ -352,14 +359,16 @@ export default function POS() {
               <div key={l.item.id} className="cart-line">
                 <div className="col" style={{ gap: 2 }}>
                   <b>{fullName(l.item)}</b>
-                  <span className="small muted"><Money v={l.price} /> × <span className="num">{l.qty}</span> = <Money v={l.price * l.qty} /></span>
-                  {old > 0 && <span className="pill r" style={{ alignSelf: 'flex-start' }}>{L('منتهي', 'Expired')} <span className="num">{old}</span> · {L('الصالح', 'valid')} <span className="num">{Math.max(0, st)}</span></span>}
-                  {usable && l.qty > st + old && <span className="pill r">{L('الكمية أكبر من المخزون', 'More than in stock')}</span>}
-                  {usable && l.qty > (usable.get(l.item.id) || 0) && substitutesFor(l.item, items, usable).length > 0 && <button className="btn sm" data-tour="pos-swap" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs({ item: l.item, swap: true })}>{L('شوفي البديل', 'See substitutes')}</button>}
+                  {l.per ? <span className="small muted" data-tour="pos-strip-line"><Qty v={l.qty} i={l.item} /> = <Money v={l.price * l.qty} /> · {L(...partWord(l.item.partName))} <Money v={partPrice(l.item)} /></span>
+                    : <span className="small muted"><Money v={l.price} /> × <span className="num">{l.qty}</span> = <Money v={l.price * l.qty} /></span>}
+                  {old > 0 && <span className="pill r" style={{ alignSelf: 'flex-start' }}>{L('منتهي', 'Expired')} <Qty v={old} i={l.item} /> · {L('الصالح', 'valid')} <Qty v={Math.max(0, st)} i={l.item} /></span>}
+                  {usable && l.qty > st + old + 1e-4 && <span className="pill r">{L('الكمية أكبر من المخزون', 'More than in stock')}</span>}
+                  {usable && l.qty > (usable.get(l.item.id) || 0) + 1e-4 && substitutesFor(l.item, items, usable).length > 0 && <button className="btn sm" data-tour="pos-swap" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs({ item: l.item, swap: true })}>{L('شوفي البديل', 'See substitutes')}</button>}
                   {l.item.rx && !rxId && <span className="pill a">{L('يحتاج وصفة', 'Prescription item')}</span>}
                 </div>
                 <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <div className="qty"><button onClick={() => setQty(l.item.id, l.qty - 1)} aria-label="-">−</button><AmountInput int blank={1} className="" value={l.qty} onValue={(n) => setQty(l.item.id, n)} aria-label={L('الكمية', 'Quantity')} /><button onClick={() => setQty(l.item.id, l.qty + 1)} aria-label="+">+</button></div>
+                  <div className="qty"><button onClick={() => setQty(l.item.id, shownQty(l) - 1, l.per)} aria-label="-">−</button><AmountInput int blank={1} className="" value={shownQty(l)} onValue={(n) => setQty(l.item.id, n, l.per)} aria-label={L('الكمية', 'Quantity')} /><button onClick={() => setQty(l.item.id, shownQty(l) + 1, l.per)} aria-label="+">+</button></div>
+                  {splits(l.item) > 0 && <div className="seg seg-sm" data-tour="pos-unit" role="group" aria-label={L('بالعلبة أو بالظرف', 'By box or strip')}><button className={l.per ? '' : 'on'} aria-pressed={!l.per} onClick={() => l.per && setQty(l.item.id, shownQty(l))}>{L('علبة', 'Box')}</button><button className={l.per ? 'on' : ''} aria-pressed={!!l.per} onClick={() => !l.per && setQty(l.item.id, shownQty(l), splits(l.item))}>{L(...partWord(l.item.partName))}</button></div>}
                   <button className="btn sm ghost danger" onClick={() => removeLine(l.item.id)}>{L('حذف', 'Remove')}</button>
                 </div>
               </div>); })}
@@ -405,9 +414,9 @@ export default function POS() {
         {!rxId && <button className="btn pri" onClick={() => loadRx(asking, true)}>{L('ضيفي الوصفة عليها', 'Add the prescription to it')}</button>}</>}>
         <div className="col" style={{ gap: 8 }} data-tour="pos-ask-rx">
           <b>{L('بالفاتورة هلق', 'On the invoice now')}{cust ? ` (${cust.name})` : ''}:</b>
-          {cart.map((l) => <span key={l.item.id} className="small"><span className="num">{l.qty}</span>× {fullName(l.item)}</span>)}
+          {cart.map((l) => <span key={l.item.id} className="small"><LineQty l={{ qty: l.qty, part: partOf(l) }} /> × {fullName(l.item)}</span>)}
           <b>{L('بالوصفة', 'On the prescription')}{asking.rx.patient ? ` (${asking.rx.patient})` : ''}:</b>
-          {asking.lines.map((l) => <span key={l.item.id} className="small"><span className="num">{l.qty}</span>× {fullName(l.item)}</span>)}
+          {asking.lines.map((l) => <span key={l.item.id} className="small"><LineQty l={{ qty: l.qty, part: partOf(l) }} /> × {fullName(l.item)}</span>)}
           <span className="small muted">{rxId ? L('هالفاتورة من وصفة، وكل فاتورة بتنربط بوصفة وحدة: خلّصيها أول وبعدين ارجعي اصرفي هي، أو ابدليها.', 'This invoice already comes from a prescription, and an invoice is linked to one only: finish it first and then dispense this one, or replace it.') : L('إذا خلّيتيها، الوصفة بتضل بانتظار الصرف. إذا ضفتي عليها، بتضل عالزبون المختار بالفاتورة.', 'If you keep it, the prescription stays waiting. If you add to it, the customer chosen on the invoice stays.')}</span>
         </div>
       </Modal>}
@@ -434,7 +443,7 @@ function History({ onShow }: { onShow: (s: Sale) => void }) {
         <tbody>{sales.map((x) => (
           <tr key={x.id} className="click" onClick={() => onShow(x)}>
             <td data-l="#"><span className="num">{x.no}</span></td><td data-l={L('الوقت', 'Time')}><span className="num">{fmtTime(x.at)}</span></td>
-            <td data-l={L('الأصناف', 'Items')}><div className="col" style={{ gap: 2 }}>{x.lines.map((l, i) => <span key={i} className="small">{l.name} × <span className="num">{l.qty}</span> · <Money v={l.price} /></span>)}</div></td><td data-l={L('المجموع', 'Total')}><Money v={x.total} /></td>
+            <td data-l={L('الأصناف', 'Items')}><div className="col" style={{ gap: 2 }}>{x.lines.map((l, i) => <span key={i} className="small">{l.name} × <LineQty l={l} /> · <Money v={l.part ? l.price * l.qty : l.price} /></span>)}</div></td><td data-l={L('المجموع', 'Total')}><Money v={x.total} /></td>
             <td data-l={L('الدفع', 'Payment')}>{payLabel(x.method, L)}</td><td>{x.returned && <span className="pill r">{L('مرتجع', 'Returned')}</span>}</td>
           </tr>))}</tbody></table></div>
       {!sales.length && <Empty>{L('ما في فواتير بهاليوم', 'No invoices on this day')}</Empty>}
@@ -450,7 +459,7 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
   const [phone, setPhone] = useState('');
   const owed = sale.total - sale.paid - (sale.insurerShare || 0); // the insurer's part is not the patient's debt
   function receiptText() {
-    const lines = sale.lines.map((l) => `• ${l.name} ×${l.qty} = ${money(l.qty * l.price)}`).join('\n');
+    const lines = sale.lines.map((l) => `• ${l.name} × ${lineQty(l, L)} = ${money(l.qty * l.price)}`).join('\n');
     return `${s.pharmacyName}\n${L('فاتورة', 'Invoice')} #${sale.no} · ${fmtDate(sale.at)} ${fmtTime(sale.at)}\n${lines}${sale.discount ? `\n${L('خصم', 'Discount')}: ${money(sale.discount)}` : ''}${sale.fee ? `\n${L('أجرة التوصيل', 'Delivery fee')}: ${money(sale.fee)}` : ''}\n${L('المجموع', 'Total')}: ${money(sale.total)}\n${L('مدفوع', 'Paid')}: ${money(sale.paid)}${sale.insurerShare ? `\n${L('على التأمين', 'Insurance pays')}: ${money(sale.insurerShare)}` : ''}${owed > 0 ? `\n${L('على الحساب', 'On account')}: ${money(owed)}` : ''}\n${s.receiptFooter}`;
   }
   // idea 2: the Bluetooth thermal printer (inside the Android app)
@@ -475,7 +484,7 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
         <div className="spread small"><span className="num">{fmtDate(sale.at)} {fmtTime(sale.at)}</span><span>#<span className="num">{sale.no}</span></span></div>
         {cust && <div className="small">{L('الزبون', 'Customer')}: {cust.name}</div>}
         {seller && <div className="small">{L('البائع', 'Served by')}: {seller.name}</div>}
-        <table className="tbl"><tbody>{sale.lines.map((l, i) => <tr key={i}><td>{l.name}</td><td><span className="num">{l.qty}</span></td><td style={{ textAlign: 'end' }}><Money v={l.qty * l.price} /></td></tr>)}</tbody></table>
+        <table className="tbl"><tbody>{sale.lines.map((l, i) => <tr key={i}><td>{l.name}</td><td><LineQty l={l} /></td><td style={{ textAlign: 'end' }}><Money v={l.qty * l.price} /></td></tr>)}</tbody></table>
         {sale.discount > 0 && <div className="spread"><span>{L('خصم', 'Discount')}</span><Money v={sale.discount} /></div>}
         {!!sale.fee && <div className="spread"><span>{L('أجرة التوصيل', 'Delivery fee')}</span><Money v={sale.fee} /></div>}
         <div className="spread" style={{ fontSize: 18, fontWeight: 800 }}><span>{L('المجموع', 'Total')}</span><Money v={sale.total} /></div>

@@ -1,7 +1,7 @@
 // The pharmacy's own medicines on the 3D shelves (v0.33). No three.js here: the app's pages import the types and the
 // shelf names from this file. A "pack" is a DRAWN box or bottle for an item: its name, strength and form on a design of
 // our own (not a copy of any real packaging). An item with a photo shows the photo on its pack instead.
-export interface ShopItem { id: string; name: string; nameEn?: string; form?: string; strength?: string; category?: string; image?: string; shelf?: string; stock?: number; price?: number }
+export interface ShopItem { id: string; name: string; nameEn?: string; form?: string; strength?: string; category?: string; image?: string; shelf?: string; stock?: number; stockText?: string; price?: number }
 export interface Pack { kind: 'box' | 'bottle'; w: number; h: number; d: number; body: number; accent: number }
 
 /** The shelf units an item can be pinned to (the furniture ids of layout.ts), with their names. */

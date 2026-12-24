@@ -1,6 +1,6 @@
 // The item's barcode drawn as bars (scannable from the screen) and a small details window for the sell page.
 import { code128Svg } from './barcode';
-import { Modal, Money } from './ui';
+import { Modal, Money, Qty } from './ui';
 import { ItemPic } from './ItemPic';
 import { useSettings } from '../settings';
 import { SHELF_PLACES } from '../shop3d/packs';
@@ -37,7 +37,7 @@ export function ItemInfoModal({ item, stock, expired = 0, onClose, onAdd, on3D, 
         <ItemPic item={item} size={64} />
         <div className="col" style={{ gap: 4, flex: 1 }}>
           {item.nameEn && <span className="muted" dir="ltr">{item.nameEn}</span>}
-          <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Money v={item.price} /><span className={'pill ' + (stock <= 0 ? 'r' : stock <= item.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{stock}</span></span>{expired > 0 && <span className="pill r">{L('منتهي', 'Expired')} <span className="num">{expired}</span></span>}
+          <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Money v={item.price} /><span className={'pill ' + (stock <= 0 ? 'r' : stock <= item.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <Qty v={stock} i={item} /></span>{expired > 0 && <span className="pill r">{L('منتهي', 'Expired')} <Qty v={expired} i={item} /></span>}
             {item.rx && <span className="pill a">{L('بوصفة', 'Rx')}</span>}{item.controlled && <span className="pill r">{L('مخدّر', 'Controlled')}</span>}</span>
         </div>
       </div>

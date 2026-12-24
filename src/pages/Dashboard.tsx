@@ -7,6 +7,7 @@ import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { Icon, Money, Num, payLabel, Skeleton } from '../components/ui';
 import type { ReactNode } from 'react';
+import { plainQty, snap } from '../parts';
 import { addDays, daysUntil, fmtDate, startOfDay, today } from '../util';
 import { useAuth } from '../auth';
 import { dueRefills } from './Refills';
@@ -129,7 +130,7 @@ export default function Dashboard() {
     const stock = new Map<string, number>();
     let expired = 0, soon = 0;
     for (const b of batches) {
-      if (daysUntil(b.expiry) >= 0 || b.qty < 0) stock.set(b.itemId, (stock.get(b.itemId) || 0) + b.qty); // expired boxes cannot be sold
+      if (daysUntil(b.expiry) >= 0 || b.qty < 0) stock.set(b.itemId, snap((stock.get(b.itemId) || 0) + b.qty)); // expired boxes cannot be sold
       if (b.qty > 0) { const d = daysUntil(b.expiry); if (d < 0) expired++; else if (d <= s.expiryWarnDays) soon++; }
     }
     const low = items.filter((i) => (stock.get(i.id) || 0) <= i.minStock);
@@ -137,7 +138,7 @@ export default function Dashboard() {
       days, first,
       cur: sum(tod), prev: sum(prev), series: bucket(tod, from), prevSeries: bucket(prev, from - span * DAY), from, span,
       methods: [...methods].sort((a, b) => b[1] - a[1]),
-      lowTop: low.map((i) => ({ id: i.id, name: [i.name, i.strength].filter(Boolean).join(' '), qty: stock.get(i.id) || 0, min: i.minStock })).sort((a, b) => a.qty - b.qty).slice(0, 4),
+      lowTop: low.map((i) => ({ id: i.id, name: [i.name, i.strength].filter(Boolean).join(' '), qty: plainQty(stock.get(i.id) || 0), min: i.minStock })).sort((a, b) => a.qty - b.qty).slice(0, 4),
       online: (await db.prescriptions.where('status').equals('open').toArray()).filter((r) => r.source === 'online' && r.webState !== 'unavailable').length,
       smart: await smartAlerts(items, stock, low),
       expired, soon, low, debts: customers.reduce((a, c) => a + Math.max(0, c.balance), 0), sample: !!sample?.value, refills: dueRefills(customers, s.refillDaysBefore).length, arrived: await db.requests.where('status').equals('arrived').count(),

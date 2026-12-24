@@ -9,6 +9,7 @@ import type { ConvertMark } from './convert';
 import { db, usableMap, type Item, type PriceUndo, type Sale } from './db';
 import { addDays, daysUntil, fullName, startOfDay, today } from './util';
 import { aiChat, pharmacySnapshot } from './ai';
+import { plainQty, wholeUp } from './parts';
 import type { AppSettings } from './settings';
 
 const DAY = 864e5;
@@ -28,7 +29,7 @@ export async function reorderBySupplier(): Promise<SupplierOrder[]> {
   const by = new Map<string, SupplierOrder>();
   for (const i of items) {
     const st = sm.get(i.id) || 0, s30 = sold.get(i.id) || 0;
-    const need = Math.max(0, Math.ceil(s30 + i.minStock - st));
+    const need = Math.max(0, wholeUp(s30 + i.minStock - st));
     if (!need || (st > i.minStock && s30 === 0)) continue;
     const sid = lastSup.get(i.id) || '';
     const sup = sups.find((x) => x.id === sid);
@@ -50,7 +51,7 @@ export async function expiringSlow(withinDays = 60): Promise<SlowExpiry[]> {
     if (offered.has(i.id)) continue;
     const bs = batches.filter((b) => b.itemId === i.id && b.qty > 0 && daysUntil(b.expiry) >= 0 && daysUntil(b.expiry) <= withinDays);
     if (!bs.length) continue;
-    const qty = bs.reduce((a, b) => a + b.qty, 0); const first = bs.sort((a, b) => (a.expiry < b.expiry ? -1 : 1))[0];
+    const qty = Math.ceil(bs.reduce((a, b) => a + b.qty, 0) - 1e-4); const first = bs.sort((a, b) => (a.expiry < b.expiry ? -1 : 1))[0];
     const days = daysUntil(first.expiry); const willSell = Math.floor(((sold.get(i.id) || 0) / 60) * days);
     if (qty > willSell) out.push({ item: i, qty: qty - willSell, expiry: first.expiry, days, willSell });
   }
@@ -76,7 +77,7 @@ export async function costRises(): Promise<CostRise[]> {
   for (const i of items) {
     const bs = batches.filter((b) => b.itemId === i.id && b.cost > 0).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     if (bs.length < 2) continue;
-    const last = bs[bs.length - 1].createdAt || 0, newCost = bs[bs.length - 1].cost, oldCost = bs[bs.length - 2].cost;
+    const last = bs[bs.length - 1].createdAt || 0, at = (b: (typeof bs)[number]) => b.list ?? b.cost /* free boxes in one delivery do not make the next one dearer */, newCost = at(bs[bs.length - 1]), oldCost = at(bs[bs.length - 2]);
     if (newCost <= oldCost * 1.03) continue;
     // the price now in force was set after the delivery (item window, this card, or a group change)
     if (set.some((a) => a.at > last && a.detail.startsWith(i.name) && isNow(a, i.price)) || (group && group.at > last && group.rows.some((r) => r.itemId === i.id && r.now === i.price))) continue;
@@ -115,7 +116,7 @@ export async function anomalies(): Promise<Anomaly[]> {
     if (x.returned || !x.customerId) continue;
     for (const l of x.lines) { if (!rxIds.has(l.itemId)) continue; const k = x.customerId + '|' + l.itemId, o = rep.get(k) || { n: 0, qty: 0, last: 0, item: l.name, cust: custs.get(x.customerId) || '—' }; o.n++; o.qty += l.qty; o.last = Math.max(o.last, x.at); rep.set(k, o); }
   }
-  for (const o of rep.values()) if (o.n >= 3) out.push({ kind: 'rxrepeat', at: o.last, text: [`${o.item} انباع ${o.n} مرات لـ ${o.cust} بآخر شهر (${o.qty} علبة)`, `${o.item} sold ${o.n} times to ${o.cust} in the last month (${o.qty} boxes)`] });
+  for (const o of rep.values()) if (o.n >= 3) out.push({ kind: 'rxrepeat', at: o.last, text: [`${o.item} انباع ${o.n} مرات لـ ${o.cust} بآخر شهر (${plainQty(o.qty)} علبة)`, `${o.item} sold ${o.n} times to ${o.cust} in the last month (${plainQty(o.qty)} boxes)`] });
   return out.sort((a, b) => b.at - a.at);
 }
 
@@ -174,7 +175,7 @@ export async function daySummary(s: AppSettings, L: L, withProfit: boolean, extr
     n.returns ? `${L('مرتجعات', 'Returns')}: ${n.returns}` : '',
     `${L('دين جديد', 'New debt')}: ${fmt(n.debtNew)} · ${L('انقبض من الديون', 'Debt collected')}: ${fmt(n.debtPaid)}`,
     extra.expected !== undefined ? `${L('الصندوق', 'Drawer')}: ${L('المعدود', 'counted')} ${fmt(extra.counted || 0)} / ${L('المفروض', 'expected')} ${fmt(extra.expected)}` : '',
-    n.top.length ? `${L('الأكتر مبيعاً', 'Top sellers')}: ${n.top.map(([k, v]) => `${k} (${v})`).join('، ')}` : '',
+    n.top.length ? `${L('الأكتر مبيعاً', 'Top sellers')}: ${n.top.map(([k, v]) => `${k} (${plainQty(v)})`).join('، ')}` : '',
     n.toOrder ? `${L('لازم ينطلب بكرا', 'To order tomorrow')}: ${n.toOrder} ${L('صنف', 'items')}` : '',
   ].filter(Boolean);
   let text = lines.join('\n');

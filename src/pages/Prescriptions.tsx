@@ -5,8 +5,9 @@ import { db, uid, usableMap, type Prescription, type RxLine } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick, Skeleton, AmountInput, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, Skeleton, AmountInput, Qty, useOnce } from '../components/ui';
 import { useAuth } from '../auth';
+import type { PartName } from '../parts';
 import { fmtDate, fullName, imageToDataURL, norm } from '../util';
 import { matchMedicine } from '../match';
 import { DoseLabels } from './InventoryExtras';
@@ -165,7 +166,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
 
 /** Answer an online order: refuse the whole order or some medicines, each with a reason the customer reads on the customer page.
  *  Reasons are remembered per medicine, so the next order for it gets the same answer ready (or a suggested one). */
-function OnlineAnswer({ p, set, store, items }: { p: Prescription; set: (x: Partial<Prescription>) => void; store: (x: Prescription) => Promise<boolean>; items: { id: string; name: string; strength?: string; generic?: string; rx?: boolean }[] }) {
+function OnlineAnswer({ p, set, store, items }: { p: Prescription; set: (x: Partial<Prescription>) => void; store: (x: Prescription) => Promise<boolean>; items: { id: string; name: string; strength?: string; generic?: string; rx?: boolean; parts?: number; partName?: PartName }[] }) {
   const { L, s } = useSettings();
   const stock = useLiveQuery(() => usableMap(), []) || new Map<string, number>();
   const [reasons, setReasons] = useState<Reasons>({});
@@ -196,7 +197,7 @@ function OnlineAnswer({ p, set, store, items }: { p: Prescription; set: (x: Part
           return (
             <div key={i} className="col" style={{ gap: 4, padding: 8, borderRadius: 10, border: '1px solid var(--line)', background: l.refused ? 'var(--green-2)' : undefined }}>
               <div className="spread small" style={{ gap: 8 }}>
-                <span><b>{l.name}</b> × <span className="num">{l.qty || 1}</span> {it?.rx && <span className="pill a">{L('بوصفة', 'Rx')}</span>} <span className={st > 0 ? 'ok' : 'muted'}>{l.itemId ? (st > 0 ? L('متوفر', 'in stock') + ' ' : L('خالص', 'out of stock')) : L('مش من أصنافك', 'not in your items')}{st > 0 && <span className="num">{st}</span>}</span></span>
+                <span><b>{l.name}</b> × <Qty v={l.qty || 1} i={it} /> {it?.rx && <span className="pill a">{L('بوصفة', 'Rx')}</span>} <span className={st > 0 ? 'ok' : 'muted'}>{l.itemId ? (st > 0 ? L('متوفر', 'in stock') + ' ' : L('خالص', 'out of stock')) : L('مش من أصنافك', 'not in your items')}{st > 0 && <Qty v={st} i={it} />}</span></span>
                 <label className="check small"><input type="checkbox" checked={!!l.refused} onChange={(e) => toggle(i, e.target.checked)} />{L('ما منعطيه', 'Refuse')}</label>
               </div>
               {l.refused && <input className="in" value={l.reason || ''} onChange={(e) => setReason(i, e.target.value)} placeholder={L('السبب', 'Reason')} aria-label={L('السبب', 'Reason')} />}

@@ -69,14 +69,14 @@ async function convertRows(f: number, dec: number, mine: ConvertMark) {
   await db.transaction('rw', [db.items, db.drugref, db.batches, db.moves, db.sales, db.ledger, db.payments, db.purchases, db.expenses, db.shifts, db.exchanges, db.prescriptions, db.customers, db.suppliers, db.insurers, db.shared], async () => {
     await db.items.toCollection().modify((x) => { x.price = p(x.price); if (x.officialPrice) x.officialPrice = p(x.officialPrice); });
     await db.drugref.toCollection().modify((x) => { x.price = p(x.price); if (x.pharmacistPrice) x.pharmacistPrice = p(x.pharmacistPrice); });
-    await db.batches.toCollection().modify((x) => { x.cost = a(x.cost); });
+    await db.batches.toCollection().modify((x) => { x.cost = a(x.cost); if (x.list) x.list = a(x.list); });
     await db.sales.toCollection().modify((x) => {
       x.lines = x.lines.map((l) => ({ ...l, price: a(l.price), cost: a(l.cost) })); x.discount = a(x.discount); x.total = a(x.total); x.paid = a(x.paid);
       if (x.fee) x.fee = a(x.fee); if (x.insurerShare) x.insurerShare = a(x.insurerShare);
     });
     await db.ledger.filter((x) => x.party !== 'points').modify((x) => { x.delta = a(x.delta); });
     await db.payments.toCollection().modify((x) => { x.amount = a(x.amount); });
-    await db.purchases.toCollection().modify((x) => { x.lines = x.lines.map((l) => ({ ...l, cost: a(l.cost) })); x.total = a(x.total); x.paid = a(x.paid); });
+    await db.purchases.toCollection().modify((x) => { x.lines = x.lines.map((l) => ({ ...l, cost: a(l.cost), ...(l.list ? { list: a(l.list) } : {}) })); x.total = a(x.total); x.paid = a(x.paid); });
     await db.expenses.toCollection().modify((x) => { x.amount = a(x.amount); });
     await db.shifts.toCollection().modify((x) => { x.openingCash = a(x.openingCash); if (x.counted) x.counted = a(x.counted); if (x.expected) x.expected = a(x.expected); });
     await db.exchanges.toCollection().modify((x) => { x.out = x.out.map(ex); x.back = x.back.map(ex); if (x.settled) x.settled = a(x.settled); });

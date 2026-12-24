@@ -7,9 +7,11 @@ import { db, uid, audit, commitPurchase, recordPayment, stockSplit, type Supplie
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, PAY_METHODS, payLabel, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, PAY_METHODS, payLabel, Qty, useOnce } from '../components/ui';
 import { addDays, fmtDate, fullName, imageToDataURL, norm, startOfDay, today } from '../util';
 import { matchMedicine } from '../match';
+import { wholeUp } from '../parts';
+import { cheaperThan, loadCosts, realCost } from '../suppliers';
 import { aiChat, parseJSON, pharmacySnapshot } from '../ai';
 import { waNumber } from './Customers';
 import { useAuth } from '../auth';
@@ -98,7 +100,8 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
   const [newSup, setNewSup] = useState<{ name: string; phone?: string }>({ name: '' }); // read from the invoice and not in my list yet
   const [lines, setLines] = useState<PLine[]>([]); const [image, setImage] = useState<string>(); const [docId, setDocId] = useState<string>();
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const total = lines.reduce((a, l) => a + l.qty * l.cost, 0);
+  const costs = useLiveQuery(loadCosts, []);
+  const total = lines.reduce((a, l) => a + l.qty * realCost(l), 0);
   const setLine = (i: number, x: Partial<PLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...x } : l)));
   async function onPhoto(f: File) {
     setErr(''); const img = await imageToDataURL(f, 1800); setImage(img); setBusy(true);
@@ -112,7 +115,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
         const sp = sups.find((x) => norm(x.name).includes(norm(out.supplier!)) || norm(out.supplier!).includes(norm(x.name)));
         if (sp) setSup(sp.id); else { setNewSup({ name: out.supplier.trim(), phone: out.supplierPhone?.trim() }); setSup('__new'); }
       }
-      setLines((out.lines || []).map((l) => { const { item: it, options } = matchLine(items, l), printed = fullName(l); return { itemId: it?.id || '', name: it?.name || l.name, strength: l.strength, printed, options: options.map((x) => x.id), qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, expiry: l.expiry || '', batchNo: l.batchNo, barcode: String(l.barcode || '').replace(/\D/g, '') || undefined, newItem: !it && !options.length, price: Number(l.price) || firstPrice(Number(l.cost) || 0) }; }));
+      setLines((out.lines || []).map((l) => { const { item: it, options } = matchLine(items, l), printed = fullName(l); return { itemId: it?.id || '', name: it?.name || l.name, strength: l.strength, printed, options: options.map((x) => x.id), qty: Number(l.qty) || 0, bonus: Math.min(Number(l.bonus) || 0, Math.max(0, (Number(l.qty) || 0) - 1)) || undefined, cost: Number(l.cost) || 0, expiry: l.expiry || '', batchNo: l.batchNo, barcode: String(l.barcode || '').replace(/\D/g, '') || undefined, newItem: !it && !options.length, price: Number(l.price) || firstPrice(Number(l.cost) || 0) }; }));
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   }
@@ -126,7 +129,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
     for (const l of lines) {
       let id = l.itemId;
       if (l.newItem) { const it: Item = { id: uid(), name: l.name.trim(), strength: l.strength, barcode: l.barcode, price: l.price || firstPrice(l.cost), minStock: 5, rx: false, createdAt: Date.now() }; await db.items.add(it); id = it.id; }
-      final.push({ itemId: id, name: fullName(items.find((x) => x.id === id) || l), qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo });
+      final.push({ itemId: id, name: fullName(items.find((x) => x.id === id) || l), qty: l.qty, cost: realCost(l), ...(realCost(l) !== l.cost ? { bonus: Math.min(l.bonus!, l.qty - 1), list: l.cost } : {}), expiry: l.expiry, batchNo: l.batchNo });
     }
     let supId = supplierId;
     if (supId === '__new') {
@@ -165,8 +168,13 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
           {l.newItem && <Field label={L('اسم الصنف الجديد', 'New item name')}><input className="in" value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} /></Field>}
           {l.newItem && <Field label={L('التركيز أو العبوة', 'Strength or pack')}><input className="in" dir="ltr" value={l.strength || ''} onChange={(e) => setLine(i, { strength: e.target.value })} /></Field>}
           {l.newItem && <Field label={L('سعر المبيع', 'Sell price')}><AmountInput value={l.price || 0} onValue={(n) => setLine(i, { price: n })} /></Field>}
-          <Field label={L('الكمية', 'Qty')}><AmountInput int value={l.qty || 0} onValue={(n) => setLine(i, { qty: n })} /></Field>
-          <Field label={L('كلفة الوحدة', 'Unit cost')}><AmountInput value={l.cost || 0} onValue={(n) => setLine(i, { cost: n })} /></Field>
+          <Field label={L('الكمية (مع الهدية)', 'Qty (with free ones)')}><AmountInput int value={l.qty || 0} onValue={(n) => setLine(i, { qty: n })} /></Field>
+          <Field label={L('منها هدية (بونص)', 'Of them free (bonus)')}><span data-tour="receive-bonus"><AmountInput int value={l.bonus || 0} onValue={(n) => setLine(i, { bonus: Math.max(0, n) || undefined })} /></span></Field>
+          <Field label={L('كلفة الوحدة', 'Unit cost')}><AmountInput value={l.cost || 0} onValue={(n) => setLine(i, { cost: n })} />{(() => {
+            const real = realCost(l), mine = costs?.get(l.itemId), cheap = cheaperThan(mine, supplierId, real), before = mine?.find((x) => x.supplierId === supplierId);
+            return <>{real !== l.cost && <span className="small muted">{L('مع الهدية بتطلع العلبة بـ', 'With the free ones a box costs')} <Money v={real} /></span>}
+              {cheap ? <span className="small" data-tour="receive-cheaper" style={{ color: 'var(--amber)' }}>{L('أرخص عند', 'Cheaper from')} <b>{cheap.name}</b>: <Money v={cheap.cost} /> · <span className="num">{fmtDate(cheap.at)}</span></span>
+                : before && real > before.cost * 1.01 ? <span className="small muted">{L('آخر مرة منو كانت بـ', 'Last time from them')} <Money v={before.cost} /></span> : null}</>; })()}</Field>
           <Field label={L('الانتهاء', 'Expiry')}><input className="in" type="date" value={l.expiry} onChange={(e) => setLine(i, { expiry: e.target.value })} /></Field>
           <Field label={L('رقم الدفعة', 'Batch no.')}><input className="in" dir="ltr" value={l.batchNo || ''} onChange={(e) => setLine(i, { batchNo: e.target.value })} /></Field>
           <button className="btn sm ghost danger" onClick={() => setLines(lines.filter((_, k) => k !== i))}>{L('حذف', 'Remove')}</button>
@@ -185,10 +193,12 @@ function OrderSuggest({ suppliers }: { suppliers: Supplier[] }) {
     const [items, sm, sales] = await Promise.all([db.items.toArray(), stockSplit(), db.sales.where('at').above(startOfDay(addDays(today(), -30))).toArray()]);
     const sold = new Map<string, number>();
     sales.filter((x) => !x.returned).forEach((x) => x.lines.forEach((l) => sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty)));
-    return items.map((i) => { const st = sm.get(i.id)?.usable || 0, exp = sm.get(i.id)?.expired || 0, s30 = sold.get(i.id) || 0; return { i, st, exp, s30, need: Math.max(0, Math.ceil(s30 + i.minStock - st)) }; }).filter((r) => r.need > 0).sort((a, b) => b.s30 - a.s30);
+    return items.map((i) => { const st = sm.get(i.id)?.usable || 0, exp = sm.get(i.id)?.expired || 0, s30 = sold.get(i.id) || 0; return { i, st, exp, s30, need: Math.max(0, wholeUp(s30 + i.minStock - st)) }; }).filter((r) => r.need > 0).sort((a, b) => b.s30 - a.s30);
   }, []) || [];
+  const costs = useLiveQuery(loadCosts, []); const [mine, setMine] = useState(false);
+  const best = (id: string) => costs?.get(id)?.[0], cheapHere = rows.filter((r) => best(r.i.id)?.supplierId === sup), list = sup && mine ? cheapHere : rows;
   const phone = suppliers.find((x) => x.id === sup)?.phone;
-  const text = encodeURIComponent(`${L('طلبية من', 'Order from')} ${s.pharmacyName}:\n` + rows.map((r) => `- ${fullName(r.i)}: ${r.need}`).join('\n'));
+  const text = encodeURIComponent(`${L('طلبية من', 'Order from')} ${s.pharmacyName}:\n` + list.map((r) => `- ${fullName(r.i)}: ${r.need}`).join('\n'));
   async function ask() {
     setBusy(true); setAi('');
     try { setAi(await aiChat(s.ai, `You are a pharmacy purchasing assistant. Reply in ${s.lang === 'ar' ? 'Arabic' : s.lang}. Be concise and practical.`, [{ role: 'user', text: 'Using this data, adjust my reorder list: what to order more or less of, what to skip because it sells slowly or expires soon, and anything to order before a seasonal rise (winter/summer). Data: ' + JSON.stringify(await pharmacySnapshot(250, can('profit'))) }])); }
@@ -198,11 +208,12 @@ function OrderSuggest({ suppliers }: { suppliers: Supplier[] }) {
   return (
     <div className="card col">
       <div className="small muted">{L('الحساب: مبيع آخر ٣٠ يوم + حد الطلب − المخزون الصالح (بلا المنتهي).', 'Formula: last 30 days sold + reorder level − usable stock (expired boxes not counted).')}<Help id="suppliers.order" /></div>
-      <div className="scroll"><table className="tbl"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('مبيع ٣٠ يوم', 'Sold 30d')}</th><th>{L('اطلب', 'Order')}</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.i.id}><td><b>{r.i.name}</b>{r.i.strength && <> <span className="small muted"><bdi>{r.i.strength}</bdi></span></>}</td><td><span className="num">{r.st}</span>{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <span className="num">{r.exp}</span></span></>}</td><td><span className="num">{r.s30}</span></td><td><b className="num">{r.need}</b></td></tr>)}</tbody></table></div>
+      <div className="scroll"><table className="tbl"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('مبيع ٣٠ يوم', 'Sold 30d')}</th><th>{L('اطلب', 'Order')}</th><th data-tour="order-cheapest">{L('الأرخص', 'Cheapest')}</th></tr></thead>
+        <tbody>{list.map((r) => <tr key={r.i.id}><td><b>{r.i.name}</b>{r.i.strength && <> <span className="small muted"><bdi>{r.i.strength}</bdi></span></>}</td><td><Qty v={r.st} i={r.i} />{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <Qty v={r.exp} i={r.i} /></span></>}</td><td><Qty v={r.s30} i={r.i} /></td><td><b className="num">{r.need}</b></td><td className="small">{best(r.i.id) ? <><b>{best(r.i.id)!.name}</b> <Money v={best(r.i.id)!.cost} />{best(r.i.id)!.bonus && <> (<span className="num">{best(r.i.id)!.bonus}</span>)</>}<div className="muted"><span className="num">{fmtDate(best(r.i.id)!.at)}</span>{costs!.get(r.i.id)!.length > 1 && <> · {L('التاني', 'next')}: {costs!.get(r.i.id)![1].name} <Money v={costs!.get(r.i.id)![1].cost} /></>}</div></> : '—'}</td></tr>)}</tbody></table></div>
       {!rows.length && <Empty>{L('المخزون كافي حالياً', 'Stock is sufficient')}</Empty>}
       <div className="row">
         <select className="in" style={{ width: 220 }} value={sup} onChange={(e) => setSup(e.target.value)} aria-label={L('المورد', 'Supplier')}><option value="">{L('اختار مورد', 'Choose supplier')}</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        {sup && <label className="check small" data-tour="order-mine"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />{L('بس اللي هو أرخص فيهن', 'Only what they sell cheapest')} (<span className="num">{cheapHere.length}</span>)</label>}
         <a className={'btn' + (phone ? '' : ' disabled')} href={phone ? `https://wa.me/${waNumber(phone)}?text=${text}` : undefined} target="_blank" rel="noreferrer" aria-disabled={!phone}>{L('ابعت الطلبية واتساب', 'Send order on WhatsApp')}</a>
         <button className="btn" onClick={ask} disabled={busy}>{busy ? <span className="spin" /> : <Icon n="spark" />}{L('خلي الذكاء الاصطناعي يراجعها', 'Let AI review it')}</button>
       </div>

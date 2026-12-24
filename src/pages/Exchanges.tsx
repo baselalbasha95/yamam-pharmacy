@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { db, sendExchange, receiveExchange, exchangeValues, type Exchange, type ExLine, type Purchase, type Supplier } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, AmountInput, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, AmountInput, Qty, useOnce } from '../components/ui';
 import { addDays, fmtDate, norm, today } from '../util';
 import { waNumber } from './Customers';
 
@@ -98,8 +98,8 @@ function NewExchange({ suppliers, onClose }: { suppliers: Supplier[]; onClose: (
             <tr key={b.id}>
               <td data-l={L('الدوا', 'Item')}><b>{i.name}</b> <span className="small muted">{i.strength}{b.batchNo ? ` · ${b.batchNo}` : ''}</span></td>
               <td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (b.expiry < today() ? 'r' : b.expiry <= warn ? 'a' : '')}><span className="num">{b.expiry === '9999-12-31' ? '—' : b.expiry}</span></span></td>
-              <td data-l={L('عندك', 'In stock')}><span className="num">{b.qty}</span></td>
-              <td data-l={L('عطيتو', 'Gave')}><AmountInput int style={{ width: 80 }} value={qty[b.id] || 0} onValue={(t) => { const n = Math.max(0, Math.min(b.qty, t)); setQty({ ...qty, [b.id]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
+              <td data-l={L('عندك', 'In stock')}><Qty v={b.qty} i={i} /></td>
+              <td data-l={L('عطيتو', 'Gave')}><AmountInput int style={{ width: 80 }} value={qty[b.id] || 0} onValue={(t) => { const n = Math.max(0, Math.min(Math.floor(b.qty + 1e-4), t)); setQty({ ...qty, [b.id]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
             </tr>))}</tbody></table>
         {!shown.length && <Empty>{L('ما في دفعات بالمخزون', 'No batches in stock')}</Empty>}
       </div>
@@ -164,16 +164,16 @@ export function PurchaseDetail({ p, supName, onClose }: { p: Purchase; supName: 
   const { L } = useSettings();
   const data = useLiveQuery(async () => {
     const [bs, exs] = await Promise.all([db.batches.where('itemId').anyOf(p.lines.map((l) => l.itemId)).toArray(), db.exchanges.toArray()]);
-    return { bs: bs.filter((b) => b.purchaseId === p.id), exs: exs.filter((e) => e.purchaseId === p.id).sort((a, b) => b.at - a.at) };
+    return { items: new Map((await db.items.bulkGet(p.lines.map((l) => l.itemId))).flatMap((i) => (i ? [[i.id, i] as const] : []))), bs: bs.filter((b) => b.purchaseId === p.id), exs: exs.filter((e) => e.purchaseId === p.id).sort((a, b) => b.at - a.at) };
   }, [p.id]);
   const [pick, setPick] = useState<Record<number, number>>({});
   const [note, setNote] = useState(''); const [err, setErr] = useState(''); const [busy, once] = useOnce(); const [img, setImg] = useState(false);
   // the batch each invoice line created (same item, same expiry, from this invoice)
   const batchOf = (k: number) => { const l = p.lines[k]; const own = (data?.bs || []).filter((b) => b.itemId === l.itemId); return own.find((b) => b.expiry === l.expiry && (b.batchNo || '') === (l.batchNo || '')) || own.find((b) => b.expiry === l.expiry) || own[0]; };
-  const left = (k: number) => Math.max(0, batchOf(k)?.qty || 0);
+  const left = (k: number) => Math.max(0, batchOf(k)?.qty || 0), whole = (k: number) => Math.floor(left(k) + 1e-4); // the supplier takes full boxes only
   const chosen = p.lines.map((_, k) => k).filter((k) => (pick[k] || 0) > 0);
   const value = chosen.reduce((a, k) => a + (pick[k] || 0) * p.lines[k].cost, 0);
-  const all = () => setPick(Object.fromEntries(p.lines.map((_, k) => [k, left(k)])));
+  const all = () => setPick(Object.fromEntries(p.lines.map((_, k) => [k, whole(k)])));
   async function go(kind: 'return' | 'exchange') {
     if (!p.supplierId) { setErr(L('هالفاتورة ما إلها مورد محدد', 'This invoice has no supplier')); return; }
     if (!chosen.length) { setErr(L('اختاري الأدوية والكمية أول', 'Choose items and quantities first')); return; }
@@ -192,9 +192,9 @@ export function PurchaseDetail({ p, supName, onClose }: { p: Purchase; supName: 
         <tbody>{p.lines.map((l, k) => (
           <tr key={k}>
             <td data-l={L('الدوا', 'Item')}><b>{l.name}</b>{l.batchNo ? <span className="small muted"> · {l.batchNo}</span> : null}</td>
-            <td data-l={L('الكمية', 'Qty')}><span className="num">{l.qty}</span></td><td data-l={L('الكلفة', 'Cost')}><Money v={l.cost} /></td><td data-l={L('الانتهاء', 'Expiry')}><span className="num">{l.expiry === '9999-12-31' ? '—' : l.expiry}</span></td>
-            <td data-l={L('باقي عندك', 'Still in stock')}><span className="num">{left(k)}</span></td>
-            <td data-l={L('رجّع/بدّل', 'Return/exch.')}><AmountInput int style={{ width: 70 }} disabled={!left(k)} value={pick[k] || 0} onValue={(t) => { const n = Math.max(0, Math.min(left(k), t)); setPick({ ...pick, [k]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
+            <td data-l={L('الكمية', 'Qty')}><span className="num">{l.qty}</span>{!!l.bonus && <span className="small muted"> ({L('هدية', 'free')} <span className="num">{l.bonus}</span>)</span>}</td><td data-l={L('الكلفة', 'Cost')}><Money v={l.cost} />{!!l.list && <div className="small muted">{L('بالفاتورة', 'on invoice')} <Money v={l.list} /></div>}</td><td data-l={L('الانتهاء', 'Expiry')}><span className="num">{l.expiry === '9999-12-31' ? '—' : l.expiry}</span></td>
+            <td data-l={L('باقي عندك', 'Still in stock')}><Qty v={left(k)} i={data?.items.get(p.lines[k].itemId)} /></td>
+            <td data-l={L('رجّع/بدّل', 'Return/exch.')}><AmountInput int style={{ width: 70 }} disabled={!whole(k)} value={pick[k] || 0} onValue={(t) => { const n = Math.max(0, Math.min(whole(k), t)); setPick({ ...pick, [k]: n }); setErr(''); }} aria-label={L('الكمية', 'Quantity')} /></td>
           </tr>))}</tbody></table></div>
       <Field label={L('ملاحظة (اختياري)', 'Note (optional)')} wide><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder={L('متلاً: قريب الانتهاء، علبة مكسورة', 'e.g. near expiry, damaged box')} /></Field>
       {err && <div className="alert r">{err}</div>}

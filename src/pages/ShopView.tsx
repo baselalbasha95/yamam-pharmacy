@@ -1,3 +1,4 @@
+import { qtyText } from '../parts';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { useNav } from '../App';
@@ -22,8 +23,8 @@ export default function ShopView() {
   const items = useLiveQuery(async () => {
     const stock = new Map<string, number>(); for (const b of await db.batches.toArray()) stock.set(b.itemId, (stock.get(b.itemId) || 0) + b.qty);
     return (await db.items.toArray()).sort((a, b) => (a.category || '').localeCompare(b.category || '', 'ar') || a.name.localeCompare(b.name, 'ar'))
-      .map((i): ShopItem => ({ id: i.id, name: i.name, nameEn: i.nameEn, form: i.form, strength: i.strength, category: i.category, image: i.image, shelf: i.shelf, stock: stock.get(i.id) || 0, price: i.price }));
-  }, []);
+      .map((i): ShopItem => ({ id: i.id, name: i.name, nameEn: i.nameEn, form: i.form, strength: i.strength, category: i.category, image: i.image, shelf: i.shelf, stock: stock.get(i.id) || 0, stockText: qtyText(stock.get(i.id) || 0, i, L), price: i.price }));
+  }, [s.lang]);
   const url = new URL('shop', location.href.split('#')[0]).href; const [shelfCam, setShelfCam] = useState(false);
   const text = L(`${s.pharmacyName} بالـ 3D: `, `${s.pharmacyName} in 3D: `) + url;
   const share = async () => { try { if (navigator.share) { await navigator.share({ title: s.pharmacyName, text, url }); return; } } catch { /* cancelled */ } open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); };

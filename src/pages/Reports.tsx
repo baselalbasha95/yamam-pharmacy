@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { db } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Icon, Money, payLabel, Skeleton } from '../components/ui';
+import { Empty, Icon, Money, payLabel, Qty, Skeleton } from '../components/ui';
 import { Count, Timeline } from '../components/Timeline';
 import { useAuth } from '../auth';
+import { lineQty, plainQty } from '../parts';
 import AuditLog from './AuditLog';
 import MonthlyReport from './MonthlyReport';
 import { addDays, daysUntil, downloadText, fmtDate, fullName, startOfDay, toCSV, today } from '../util';
@@ -63,7 +64,7 @@ export default function Reports() {
     const stockValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * b.cost, 0);
     const retailValue = batches.filter((b) => b.qty > 0).reduce((a, b) => a + b.qty * (items.find((i) => i.id === b.itemId)?.price || 0), 0);
     const expiring = batches.filter((b) => b.qty > 0 && daysUntil(b.expiry) <= s.expiryWarnDays).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((b) => ({ ...b, name: nameOf(b.itemId, '?') }));
-    return { nameOf, supplierProfit, byUser: [...byUser], live, revenue, cost, byMethod: [...byMethod], top: [...byItem.values()].sort((a, b) => b.rev - a.rev), days, stockValue, retailValue, expiring, returned: sales.length - live.length, collected: pays.filter((p) => p.customerId).reduce((a, p) => a + p.amount, 0), bought: purchases.reduce((a, p) => a + p.total, 0) };
+    return { itemById, nameOf, supplierProfit, byUser: [...byUser], live, revenue, cost, byMethod: [...byMethod], top: [...byItem.values()].sort((a, b) => b.rev - a.rev), days, stockValue, retailValue, expiring, returned: sales.length - live.length, collected: pays.filter((p) => p.customerId).reduce((a, p) => a + p.amount, 0), bought: purchases.reduce((a, p) => a + p.total, 0) };
   }, [from, to, s.expiryWarnDays]);
   if (tab === 'audit') return <><div className="head"><h1>{L('التقارير', 'Reports')}</h1></div><ReportTabs tab={tab} setTab={setTab} owner={can('users')} /><AuditLog /></>;
   if (!r) return <Skeleton kind="dash" />;
@@ -92,7 +93,7 @@ export default function Reports() {
         {strip && <div data-tour="rep-time" className="dash-time-in"><Timeline days={strip} first={tlFirst} from={from < tlFirst ? tlFirst : from} to={to} hint={L('اسحبي عالشريط من يوم ليوم لتختاري فترة، أو اكبسي ليوم واحد', 'Drag along the bar from one day to another to pick a period, or tap for one day')} onRange={(f, t) => { setPreset('custom'); setFrom(f); setTo(t); }} onPick={(d) => { setPreset('custom'); setFrom(d); setTo(d); }} onShift={shift} onLive={() => pick(preset === 'custom' ? (span === 1 ? 'today' : span <= 7 ? 'd7' : 'd30') : preset)} L={L} bare /></div>}</div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))' }}>
         <div className="card col"><h2>{L('الأكثر مبيعاً', 'Top sellers')}</h2>
-          {r.top.slice(0, 10).map((t) => <div key={t.id} className="col" style={{ gap: 4 }}><div className="spread small"><span>{t.name} · <span className="num">{t.qty}</span></span><Money v={t.rev} /></div><div className="hbar"><i style={{ width: `${(t.rev / topMax) * 100}%` }} /></div></div>)}
+          {r.top.slice(0, 10).map((t) => <div key={t.id} className="col" style={{ gap: 4 }}><div className="spread small"><span>{t.name} · <Qty v={t.qty} i={r.itemById.get(t.id)} /></span><Money v={t.rev} /></div><div className="hbar"><i style={{ width: `${(t.rev / topMax) * 100}%` }} /></div></div>)}
           {!r.top.length && <Empty>—</Empty>}</div>
         <div className="card col"><h2>{L('حسب طريقة الدفع', 'By payment method')}</h2>
           {r.byMethod.map(([m, v]) => <div key={m} className="col" style={{ gap: 4 }}><div className="spread small"><span>{payLabel(m, L)}</span><Money v={v} /></div><div className="hbar"><i style={{ width: `${(v / Math.max(1, r.revenue)) * 100}%` }} /></div></div>)}</div>
@@ -101,16 +102,16 @@ export default function Reports() {
       </div>
       {can('profit') && <div className="card col" data-tour="rep-suppliers"><h2>{L('الربح حسب المورد', 'Profit by supplier')}</h2>
         <span className="small muted">{L('من وين إجت البضاعة اللي انباعت بهالفترة، وقديش ربّحت (المبيع ناقص كلفة الدفعة اللي انسحبت منها).', 'Where the goods sold in this period came from, and what they earned (sale price minus the cost of the batch they were taken from).')}</span>
-        {r.supplierProfit.map((o) => <div key={o.id} className="col" style={{ gap: 4 }}><div className="spread small"><span><b>{o.name || L('بلا مورد (رصيد أول مدة أو جرد)', 'No supplier (opening stock or count)')}</b> · <span className="num">{o.qty}</span> {L('علبة', 'boxes')}</span><span className="row" style={{ gap: 6 }}><Money v={o.profit} /><span className="muted"><span className="num">{o.rev ? Math.round((o.profit / o.rev) * 100) : 0}%</span></span></span></div><div className="hbar"><i style={{ width: `${(Math.max(0, o.profit) / Math.max(1, ...r.supplierProfit.map((x) => x.profit))) * 100}%` }} /></div></div>)}
+        {r.supplierProfit.map((o) => <div key={o.id} className="col" style={{ gap: 4 }}><div className="spread small"><span><b>{o.name || L('بلا مورد (رصيد أول مدة أو جرد)', 'No supplier (opening stock or count)')}</b> · <span className="num">{plainQty(o.qty)}</span> {L('علبة', 'boxes')}</span><span className="row" style={{ gap: 6 }}><Money v={o.profit} /><span className="muted"><span className="num">{o.rev ? Math.round((o.profit / o.rev) * 100) : 0}%</span></span></span></div><div className="hbar"><i style={{ width: `${(Math.max(0, o.profit) / Math.max(1, ...r.supplierProfit.map((x) => x.profit))) * 100}%` }} /></div></div>)}
         {!r.supplierProfit.length && <Empty>—</Empty>}</div>}
       <div className="card col"><div className="spread"><h2>{L('تقرير الصلاحية', 'Expiry report')}</h2><span className="pill a">{L('خلال', 'Within')} <span className="num">{s.expiryWarnDays}</span> {L('يوم', 'days')}</span></div>
         <div className="scroll"><table className="tbl stack exp-rows" data-tour="rep-expiry"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('الانتهاء', 'Expiry')}</th><th>{L('الكمية', 'Qty')}</th><th>{L('القيمة', 'Value')}</th></tr></thead>
-          <tbody>{r.expiring.map((b) => <tr key={b.id}><td data-l={L('الصنف', 'Item')}>{b.name}</td><td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : 'a')}><span className="num">{b.expiry}</span></span></td><td data-l={L('الكمية', 'Qty')}><span className="num">{b.qty}</span></td><td data-l={L('القيمة', 'Value')}>{can('profit') ? <Money v={b.qty * b.cost} /> : '—'}</td></tr>)}</tbody></table></div>
+          <tbody>{r.expiring.map((b) => <tr key={b.id}><td data-l={L('الصنف', 'Item')}>{b.name}</td><td data-l={L('الانتهاء', 'Expiry')}><span className={'pill ' + (daysUntil(b.expiry) < 0 ? 'r' : 'a')}><span className="num">{b.expiry}</span></span></td><td data-l={L('الكمية', 'Qty')}><Qty v={b.qty} i={r.itemById.get(b.itemId)} /></td><td data-l={L('القيمة', 'Value')}>{can('profit') ? <Money v={b.qty * b.cost} /> : '—'}</td></tr>)}</tbody></table></div>
         {!r.expiring.length && <Empty>{L('ما في شي قرب ينتهي', 'Nothing expiring')}</Empty>}</div>
       {can('ai.data') && <MonthlyReport />}
       <div className="row">
-        <button className="btn" onClick={() => downloadText(`sales-${from}-${to}.csv`, toCSV([['no', 'date', 'items', 'total', 'paid', 'method', 'returned'], ...r.live.map((x) => [x.no, fmtDate(x.at), x.lines.map((l) => `${r.nameOf(l.itemId, l.name)} x${l.qty}`).join(' | '), x.total, x.paid, x.method, x.returned ? 1 : 0])]), 'text/csv')}><Icon n="download" />{L('تصدير المبيعات', 'Export sales')}</button>
-        <button className="btn" onClick={() => downloadText(`top-items-${from}-${to}.csv`, toCSV([['item', 'qty', 'revenue', ...(can('profit') ? ['profit'] : [])], ...r.top.map((t) => [t.name, t.qty, t.rev, ...(can('profit') ? [t.profit] : [])])]), 'text/csv')}><Icon n="download" />{L('تصدير الأصناف', 'Export items')}</button>
+        <button className="btn" onClick={() => downloadText(`sales-${from}-${to}.csv`, toCSV([['no', 'date', 'items', 'total', 'paid', 'method', 'returned'], ...r.live.map((x) => [x.no, fmtDate(x.at), x.lines.map((l) => `${r.nameOf(l.itemId, l.name)} x${lineQty(l, L)}`).join(' | '), x.total, x.paid, x.method, x.returned ? 1 : 0])]), 'text/csv')}><Icon n="download" />{L('تصدير المبيعات', 'Export sales')}</button>
+        <button className="btn" onClick={() => downloadText(`top-items-${from}-${to}.csv`, toCSV([['item', 'qty', 'revenue', ...(can('profit') ? ['profit'] : [])], ...r.top.map((t) => [t.name, plainQty(t.qty), t.rev, ...(can('profit') ? [t.profit] : [])])]), 'text/csv')}><Icon n="download" />{L('تصدير الأصناف', 'Export items')}</button>
       </div>
     </>
   );

@@ -3,7 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db, uid, audit, getCurrentUser, type Injection, type Item, type Prescription } from '../db';
 import { useSettings } from '../settings';
-import { Empty, Field, Icon, Modal, PhotoPick, useOnce } from '../components/ui';
+import { qtyText } from '../parts';
+import { Empty, Field, Icon, LineQty, Modal, PhotoPick, useOnce } from '../components/ui';
 import { fmtDate, fmtTime, fullName, imageToDataURL, norm } from '../util';
 
 /** This prescription is enough to sell these controlled drugs: doctor, patient, photo, and every one of them is on it. */
@@ -27,7 +28,7 @@ export function ControlledModal({ items, rx, patient: p0, customerId, onClose, o
       id = rx.id; // the same paper: complete it, so an online order closes with the sale
       await db.prescriptions.update(id, { ...who, notes: [rx.notes, note].filter(Boolean).join(' · '), lines: [...rx.lines, ...lines.filter((n) => !rx.lines.some((l) => l.itemId === n.itemId && !l.refused))] });
     } else await db.prescriptions.add({ id, at: Date.now(), customerId, ...who, status: 'dispensed', userId: getCurrentUser(), notes: note, lines });
-    audit('controlled', `${items.map((x) => `${x.qty}× ${fullName(x.item)}`).join('، ')} · ${patient.trim()} · ${doctor.trim()}`);
+    audit('controlled', `${items.map((x) => `${qtyText(x.qty, x.item, L)} × ${fullName(x.item)}`).join('، ')} · ${patient.trim()} · ${doctor.trim()}`);
     await onDone(id);
   }
   return (
@@ -62,7 +63,7 @@ export function ControlledLog() {
       <div className="scroll"><table className="tbl stack"><thead><tr><th>{L('التاريخ', 'Date')}</th><th>{L('الدوا', 'Medicine')}</th><th>{L('المريض', 'Patient')}</th><th>{L('الطبيب', 'Doctor')}</th><th>{L('الموظف', 'Staff')}</th><th>{L('الوصفة', 'Prescription')}</th></tr></thead>
         <tbody>{data.sales.map((x) => { const p = x.prescriptionId ? data.rx.get(x.prescriptionId) : undefined; return (
           <tr key={x.id}><td data-l={L('التاريخ', 'Date')}><span className="num">{fmtDate(x.at)} {fmtTime(x.at)}</span> <span className="small muted">#<span className="num">{x.no}</span></span>{x.returned && <span className="pill">{L('مرتجع', 'Returned')}</span>}</td>
-            <td data-l={L('الدوا', 'Medicine')}>{x.lines.filter((l) => data.ctl.has(l.itemId)).map((l) => <div key={l.itemId}><span className="num">{l.qty}</span>× {l.name}</div>)}</td>
+            <td data-l={L('الدوا', 'Medicine')}>{x.lines.filter((l) => data.ctl.has(l.itemId)).map((l) => <div key={l.itemId}><LineQty l={l} /> × {l.name}</div>)}</td>
             <td data-l={L('المريض', 'Patient')}>{p?.patient || '—'}</td><td data-l={L('الطبيب', 'Doctor')}>{p?.doctor || '—'}</td><td data-l={L('الموظف', 'Staff')}>{data.users.get(x.userId || '') || '—'}</td>
             <td data-l={L('الوصفة', 'Prescription')}>{p?.image ? <button className="btn sm" onClick={() => setImg(p.image!)}><Icon n="camera" />{L('شوفي', 'View')}</button> : <span className="pill r">{L('بلا وصفة', 'No prescription')}</span>}</td></tr>); })}</tbody></table></div>
       {!data.sales.length && <Empty>{L('ما في مبيع لأدوية مخدّرة.', 'No controlled drugs sold.')}</Empty>}

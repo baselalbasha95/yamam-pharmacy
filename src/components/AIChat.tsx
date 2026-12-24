@@ -3,7 +3,8 @@ import { createContext, Fragment, useContext, useEffect, useRef, useState, type 
 import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, usableMap, type ChatAction, type ChatMsg, type Customer, type Role, type Feedback } from '../db';
 import { MAX_ROUNDS, runTool, splitTools, toolsRule } from '../aiTools';
 import { sendNote } from '../feedbackRemote';
-import { queueCart } from '../cartQueue';
+import { queueCart, type CartAdd } from '../cartQueue';
+import { partPrice, splits } from '../parts';
 import { useNav } from '../App';
 import { fullName, norm } from '../util';
 import { matchMedicine } from '../match';
@@ -39,7 +40,7 @@ const ACTIONS_RULE = `
 ACTIONS: You cannot change the pharmacy's data yourself, and you must NEVER say you saved, recorded, ordered or changed anything.
 The app can do these actions after the user taps a confirm button:
 - add_shortage: put an item on the order / shortages list ("دفتر النواقص"), fields: name (as in the data), qty (number), optional customerName, phone.
-- add_to_cart: when the user wants to SELL something ("بيع حبتين بنادول", "حطلي علبة أوغمنتين بالفاتورة"), put it on the till's invoice. Fields: name (exactly as in items, with the strength when several items share the name), qty (packs; "حبة/علبة" = 1 pack, "حبتين" = 2). This one runs straight away (the user still completes the sale on the till), so reply like "حطيت 2 بنادول بالفاتورة" and do not ask for confirmation. If the item is not in items, say so and suggest similar names instead of adding it.
+- add_to_cart: when the user wants to SELL something ("بيع حبتين بنادول", "حطلي علبة أوغمنتين بالفاتورة"), put it on the till's invoice. Fields: name (exactly as in items, with the strength when several items share the name), qty (packs; "حبة/علبة" = 1 pack, "حبتين" = 2), and unit: "strip" only when the user asks for strips ("ظرف", "ظرفين") of an item that has stripsPerBox (then qty = strips). This one runs straight away (the user still completes the sale on the till), so reply like "حطيت 2 بنادول بالفاتورة" and do not ask for confirmation. If the item is not in items, say so and suggest similar names instead of adding it.
 When the user clearly asks for such an action, write your short reply saying it is READY TO CONFIRM (e.g. "جهزتلك الطلب، اكبس تأكيد تحت"), then on the very last line put exactly:
 <<ACTIONS [{"type":"add_shortage","name":"...","qty":100}]>>  or  <<ACTIONS [{"type":"add_to_cart","name":"...","qty":2}]>>
 - record_payment: a customer paid (part of) their debt ("أبو أحمد دفع 50 ألف"). Fields: name (the customer's full name as in the data; if several customers fit, ask which one, the app also lets the user choose), amount (number), optional method ("cash" default, or "shamcash", "syriatel", "mtn", "card"). Needs confirmation.
@@ -57,7 +58,7 @@ export function splitActions(text: string): { text: string; actions?: ChatAction
     const T = ['add_shortage', 'add_to_cart', 'record_payment', 'send_feedback'];
     const M = ['cash', 'shamcash', 'syriatel', 'mtn', 'card'];
     const actions: ChatAction[] = raw.filter((a) => a && T.includes(a.type || '') && (a.name || a.text) && (a.type !== 'record_payment' || Number(a.amount) >= 0.005)).map((a) => ({
-      type: a.type!, name: String(a.name || '').slice(0, 120), qty: Math.max(1, Number(a.qty) || 1), customerName: a.customerName, phone: a.phone, status: 'pending' as const,
+      type: a.type!, name: String(a.name || '').slice(0, 120), qty: Math.max(1, Number(a.qty) || 1), customerName: a.customerName, phone: a.phone, status: 'pending' as const, ...(a.type === 'add_to_cart' && a.unit === 'strip' ? { unit: 'strip' as const } : {}),
       ...(a.type === 'record_payment' ? { amount: Math.round(Number(a.amount) * 100) / 100, method: (M.includes(String(a.method)) ? a.method : 'cash') as ChatAction['method'] } : {}),
       ...(a.type === 'send_feedback' ? { text: String(a.text || a.name).slice(0, 4000) } : {}),
     }));
@@ -109,8 +110,8 @@ export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void 
     <div className="card col action-card" style={{ alignSelf: 'flex-start', maxWidth: '94%', gap: 6, padding: 10 }}>
       <b className="small">{L('الفاتورة', 'Invoice')}</b>
       {msg.actions.map((a, i) => { if (a.type !== 'add_to_cart') return null; const opts = a.status === 'notfound' ? matchMedicine(items, a.name).options : [];
-        return <div key={i} className="col small" style={{ gap: 4 }}><div className="spread"><span>{a.name}</span><span>× <span className="num">{a.qty}</span> {a.status === 'done' ? '✓' : opts.length ? L('أي واحد منهن؟', 'Which one?') : L('مش موجود بالأصناف', 'not in your items')}</span></div>
-          {opts.length > 0 && <div className="chips" data-tour="ai-pick-item">{opts.map((o) => <button key={o.id} className="chip" disabled={busy} onClick={() => once(async () => { await db.chats.update(msg.id, { actions: msg.actions!.map((x, j) => (j === i ? { ...x, status: 'done' as const, itemId: o.id, name: fullName(o) } : x)) }); queueCart([{ itemId: o.id, qty: a.qty || 1 }]); go('pos'); })}>{fullName(o)}</button>)}</div>}</div>; })}
+        return <div key={i} className="col small" style={{ gap: 4 }}><div className="spread"><span>{a.name}</span><span>× <span className="num">{a.qty}</span> {a.unit === 'strip' && L('ظرف', 'strip')} {a.status === 'done' ? '✓' : opts.length ? L('أي واحد منهن؟', 'Which one?') : L('مش موجود بالأصناف', 'not in your items')}</span></div>
+          {opts.length > 0 && <div className="chips" data-tour="ai-pick-item">{opts.map((o) => <button key={o.id} className="chip" disabled={busy} onClick={() => once(async () => { await db.chats.update(msg.id, { actions: msg.actions!.map((x, j) => (j === i ? { ...x, status: 'done' as const, itemId: o.id, name: fullName(o) } : x)) }); queueCart([{ itemId: o.id, qty: a.qty || 1, strip: a.unit === 'strip' }]); go('pos'); })}>{fullName(o)}</button>)}</div>}</div>; })}
       {cartLines.some((a) => a.status === 'done') && <button className="btn sm pri" onClick={() => go('pos')}>{L('روح عالفاتورة', 'Go to the invoice')}</button>}
     </div>
   );
@@ -163,7 +164,7 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   const history: AIMsg[] = prev.slice(-12).map((m) => ({ role: m.role, text: m.text }));
   const last = history[history.length - 1];
   if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}] (a summary: top items only; use TOOLS for anything not in it)\n${JSON.stringify(await pharmacySnapshot(120, who.perms.includes('profit')))}`;
-  else { const [items, sm] = await Promise.all([db.items.toArray(), usableMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, inStock: (sm.get(i.id) || 0) > 0 })))}`; }
+  else { const [items, sm] = await Promise.all([db.items.toArray(), usableMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, ...(splits(i) ? { stripsPerBox: splits(i), stripPrice: partPrice(i) } : {}), inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
   const perms = who?.perms || [];
   const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : '');
@@ -178,8 +179,8 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   const { text: out, actions } = splitActions(raw);
   if (actions?.some((a) => a.type === 'add_to_cart')) {
     const items = await db.items.toArray();
-    const add: { itemId: string; qty: number }[] = [];
-    for (const a of actions) if (a.type === 'add_to_cart') { const it = matchMedicine(items, a.name, { barcode: a.name }).item; if (it) { a.itemId = it.id; a.name = fullName(it); a.status = 'done'; add.push({ itemId: it.id, qty: a.qty || 1 }); } else a.status = 'notfound'; }
+    const add: CartAdd[] = [];
+    for (const a of actions) if (a.type === 'add_to_cart') { const it = matchMedicine(items, a.name, { barcode: a.name }).item; if (it) { a.itemId = it.id; a.name = fullName(it); a.status = 'done'; add.push({ itemId: it.id, qty: a.qty || 1, strip: a.unit === 'strip' }); } else a.status = 'notfound'; }
     if (add.length) queueCart(add);
   }
   const msg: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: out, actions };

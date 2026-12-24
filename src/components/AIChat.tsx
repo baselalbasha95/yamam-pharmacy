@@ -14,6 +14,7 @@ import { aiChat, pharmacySnapshot, SAFETY_NOTE_AR, type AIMsg } from '../ai';
 import { imageToDataURL } from '../util';
 import { useAuth, MATRIX, type Perm } from '../auth';
 import { MicButton } from './Voice';
+import { RichText } from './RichText';
 import { listen, speak, voiceSupported, canSpeak, hasVoiceFor, type Listening } from '../voice';
 
 export type Mode = 'data' | 'clinical';
@@ -167,7 +168,7 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   else { const [items, sm] = await Promise.all([db.items.toArray(), usableMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, ...(splits(i) ? { stripsPerBox: splits(i), stripPrice: partPrice(i) } : {}), inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
   const perms = who?.perms || [];
-  const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : '');
+  const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : `\nFORMAT (written chat on a phone screen): be short and tidy. When you list several items that each have details (expiry, stock, price, quantity…), use a markdown table with a header row and short columns (| الدوا | ينتهي | المخزون |) instead of long bullet lines. Use **bold** sparingly and short bullets for simple lists. No long introductions.`);
   let raw = await aiChat(s.ai, sys, history);
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const calls = splitTools(raw); if (!calls.length) break;
@@ -201,9 +202,11 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
   const mode: Mode = can('ai.data') ? 'data' : 'clinical'; void initialMode; // one assistant; what it may see depends on the user's role
   const [text, setText] = useState(''); const [img, setImg] = useState<string>(); const [micReset, setMicReset] = useState(0);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  /** Scroll only the messages box (scrollIntoView also scrolled the page, so the title and the top went out of sight). */
+  const toEnd = (smooth?: boolean) => setTimeout(() => { const b = box.current; if (b) b.scrollTo({ top: b.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); }, 50);
   const msgs = useLiveQuery(() => db.chats.where('thread').anyOf(threads).sortBy('at'), [threads.join()]) || [];
-  useEffect(() => { if (compact) setTimeout(() => end.current?.scrollIntoView(), 30); }, [compact, msgs.length]);
+  useEffect(() => { toEnd(); }, [msgs.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const starters = [
     ...(can('ai.data') ? [can('profit') ? L('شو أكتر 5 أصناف ربحاً هالشهر؟', 'Top 5 most profitable items this month?') : L('شو أكتر 5 أصناف مبيعاً هالشهر؟', 'Top 5 best sellers this month?'), L('شو الأدوية اللي لازم بيعها قبل ما تنتهي؟', 'What should I sell before it expires?')] : [L('شو عنا متوفر للسعال؟', 'What do we have in stock for a cough?')]),
@@ -213,9 +216,9 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
 
   async function send(q = text) {
     if (!q.trim() && !img) return;
-    setErr(''); setText(''); setMicReset((n) => n + 1); setBusy(true); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    setErr(''); setText(''); setMicReset((n) => n + 1); setBusy(true); toEnd(true);
     try { const m = await askAI(mode, q, s, L, { image: img }); setImg(undefined); if (m.actions?.some((a) => a.type === 'add_to_cart' && a.status === 'done')) { onSell?.(); if (location.hash !== '#pos') go('pos'); } } catch (e) { setErr((e as Error).message); }
-    setBusy(false); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    setBusy(false); toEnd(true);
   }
   const noKey = noAIKey(s);
   const title = L('المساعد الذكي', 'AI assistant');
@@ -227,12 +230,11 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
         {voiceSupported(s.ai) && !noKey && <button className={'btn pri' + (compact ? ' sm' : '')} data-tour={compact ? undefined : 'ai-call'} disabled={!!call.active} onClick={() => { call.start(mode, title); onCallStart?.(); }}><PhoneIcon />{L('مكالمة صوتية', 'Voice call')}</button>}
       </div>
       {noKey && <div className="alert">{L('لازم تحط مفتاح الذكاء الاصطناعي بالإعدادات أول مرة.', 'Add your AI key in Settings first.')} <button className="btn sm" onClick={onSettings}>{L('الإعدادات', 'Settings')}</button></div>}
-      <div className={'chat' + (compact ? ' aipanel-msgs' : '')}>
+      <div ref={box} className={'chat' + (compact ? ' aipanel-msgs' : '')}>
         {!msgs.length && <div className="card col"><b>{L('اسألني عن الصيدلية (مبيعات، مخزون، ديون) أو عن الأدوية (تداخلات، جرعات، بدائل)، أو قلّي "بيع…" و"اطلب…"', 'Ask about the pharmacy (sales, stock, debts) or about medicines (interactions, doses, alternatives), or say "sell…" / "order…"')}</b><div className="chips">{starters.map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div></div>}
-        {msgs.map((m) => <Fragment key={m.id}><div className={'bubble ' + (m.role === 'user' ? 'u' : 'a')}>{m.text}</div><ActionCard msg={m} onOpen={onShortages} /></Fragment>)}
+        {msgs.map((m) => <Fragment key={m.id}>{m.role === 'user' ? <div className="bubble u">{m.text}</div> : <div className="bubble a rich-b"><RichText text={m.text} /></div>}<ActionCard msg={m} onOpen={onShortages} /></Fragment>)}
         {busy && <div className="bubble a"><span className="spin" /></div>}
         {err && <div className="alert r">{err}</div>}
-        <div ref={end} />
       </div>
       <div className={compact ? 'col' : 'card col chat-input'} style={compact ? { gap: 6 } : undefined}>
         {img && <div className="row"><img src={img} alt="" style={{ height: 60, borderRadius: 8 }} /><button className="btn sm ghost" onClick={() => setImg(undefined)}>{L('شيل الصورة', 'Remove image')}</button></div>}

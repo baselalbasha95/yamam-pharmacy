@@ -16,8 +16,12 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
-  { id: '2026-12-24e', steps: [
+  { id: '2026-12-24f', steps: [
     { route: 'settings', sel: '[data-tour="settings-backup"]', t: ['حفظ الملفات من تطبيق الأندرويد', 'Saving files from the Android app'], b: ['كان زر «نزّل نسخة احتياطية» ما يعمل شي بتطبيق الأندرويد. هلق التلفون بيسألك وين تحفظي الملف. إذا التطبيق عندك قديم بيطلعلك تنزيل النسخة الجديدة: ثبّتيها فوق القديمة، والبيانات بتضل.', 'The backup button did nothing in the Android app. Now the phone asks where to keep the file. If your installed app is old, it offers the new version: install it over the old one; your data stays.'] },
+  ] },
+  { id: '2026-12-24e', steps: [
+    { route: 'ai', sel: '.chat-page .chat-input', t: ['المساعد صار أوضح', 'A clearer assistant'], b: ['صفحة المساعد بتعبّي الشاشة لتحت، والعنوان ما بيطلع لفوق وانتي عم تسألي. والجواب صار مرتّب: عناوين ونقاط، والقوائم الطويلة (متل الأدوية اللي رح تنتهي) بجدول.', 'The assistant page fills the screen down to the bottom bar and the title stays in place while you ask. Answers are tidy: headings, bullets, and long lists (like medicines about to expire) in a table.'] },
+    { route: 'items', sel: '[data-tour="items-list"]', t: ['السعر بالدولار جنب كل دوا', 'Dollar price beside every medicine'], b: ['إذا حاطة سعر الدولار (الأدوية › الأسعار والدولار)، بيبين تحت سعر كل دوا قديش بيساوي بالدولار. «≈» يعني تقريباً على سعر الدولار اللي بالتطبيق، وبلاها يعني الدوا مربوط بالدولار. عرض بس، ما بيغيّر أي سعر.', 'Once a dollar rate is set (Medicines › Prices and the dollar), each medicine shows its price in dollars under the lira price. "≈" means about that much at the app\'s rate; without it the medicine follows the dollar. Display only; no price changes.'] },
   ] },
   { id: '2026-12-24d', steps: [
     { route: 'items', sel: '[data-tour="items-tools"]', topic: 'items.parts' },

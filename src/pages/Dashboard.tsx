@@ -18,7 +18,7 @@ import { Count, Timeline } from '../components/Timeline';
 import { roleLabel } from '../auth';
 
 type Smart = { runOut: { name: string; days: number }[]; oldDebts: { id: string; name: string; balance: number; days: number }[]; oldEx: { id: string; name: string; days: number }[] };
-/** Things the plain counters miss: stock that will run out soon at today's pace, debts with no payment for a month, supplier exchanges waiting too long. */
+/** Things the plain counters miss: stock that will run out soon at today's pace, debts owed for a month, supplier exchanges waiting too long. */
 async function smartAlerts(items: { id: string; name: string; strength?: string; minStock: number }[], stock: Map<string, number>, low: { id: string }[]): Promise<Smart> {
   const now = Date.now(), DAY = 864e5;
   const sold = new Map<string, number>();
@@ -27,15 +27,20 @@ async function smartAlerts(items: { id: string; name: string; strength?: string;
   const runOut = items.filter((i) => !lowIds.has(i.id) && (sold.get(i.id) || 0) >= 3 && (stock.get(i.id) || 0) > 0)
     .map((i) => ({ name: [i.name, i.strength].filter(Boolean).join(' '), days: Math.floor((stock.get(i.id) || 0) / ((sold.get(i.id) || 0) / 30)) }))
     .filter((x) => x.days <= 7).sort((a, b) => a.days - b.days);
-  const ledger = (await db.ledger.toArray()).filter((e) => e.party === 'customer');
-  const lastPay = new Map<string, number>(), firstOwe = new Map<string, number>();
-  for (const e of ledger) {
-    if (e.delta < 0) lastPay.set(e.partyId, Math.max(lastPay.get(e.partyId) || 0, e.at));
-    else firstOwe.set(e.partyId, Math.min(firstOwe.get(e.partyId) || Infinity, e.at));
+  // how long the oldest unpaid part has been owed: what came in covers the oldest debts first
+  // (a returned invoice only takes away its own debt)
+  const ledger = (await db.ledger.where('at').above(0).sortBy('at')).filter((e) => e.party === 'customer' && e.delta);
+  const paid = new Map<string, number>(), owed = new Map<string, { at: number; left: number; ref: string }[]>();
+  for (const e of ledger) if (e.delta > 0) { const l = owed.get(e.partyId) || []; l.push({ at: e.at, left: e.delta, ref: e.ref }); owed.set(e.partyId, l); }
+  for (const e of ledger) if (e.delta < 0) {
+    let v = -e.delta;
+    const own = e.ref.startsWith('return:') && owed.get(e.partyId)?.find((d) => d.ref === 'sale:' + e.ref.slice(7));
+    if (own) { const t = Math.min(v, own.left); own.left -= t; v -= t; }
+    paid.set(e.partyId, (paid.get(e.partyId) || 0) + v);
   }
+  const owedSince = (id: string) => { let v = paid.get(id) || 0; for (const d of owed.get(id) || []) { if (d.left - v > 0.005) return d.at; v -= Math.min(v, d.left); } return now; };
   const oldDebts = (await db.customers.toArray()).filter((c) => c.balance > 0).map((c) => {
-    const since = Math.max(lastPay.get(c.id) || 0, firstOwe.get(c.id) || now);
-    return { id: c.id, name: c.name, balance: c.balance, days: Math.floor((now - since) / DAY) };
+    return { id: c.id, name: c.name, balance: c.balance, days: Math.floor((now - owedSince(c.id)) / DAY) };
   }).filter((c) => c.days >= 30).sort((a, b) => b.balance - a.balance);
   const sups = new Map((await db.suppliers.toArray()).map((x) => [x.id, x.name]));
   const oldEx = (await db.exchanges.where('status').equals('open').toArray()).map((x) => ({ id: x.id, name: sups.get(x.supplierId) || '—', days: Math.floor((now - x.at) / DAY) })).filter((x) => x.days >= 14);
@@ -230,8 +235,8 @@ export default function Dashboard() {
           <span className="small">{data.smart.runOut.slice(0, 6).map((x, i) => <span key={i}>{i > 0 && '، '}{x.name} (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
         </button>}
         {data.smart.oldDebts.length > 0 && <button className="alert r col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('customers')}>
-          <b>{L('ديون صرلها أكتر من شهر بلا دفعة', 'Debts with no payment for over a month')}</b>
-          <span className="small">{data.smart.oldDebts.slice(0, 6).map((x, i) => <span key={x.id}>{i > 0 && '، '}{x.name} <Money v={x.balance} /></span>)}</span>
+          <b>{L('ديون صرلها أكتر من شهر ما اندفعت', 'Debts unpaid for over a month')}</b>
+          <span className="small">{data.smart.oldDebts.slice(0, 6).map((x, i) => <span key={x.id}>{i > 0 && '، '}{x.name} <Money v={x.balance} /> (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
         </button>}
         {data.smart.oldEx.length > 0 && <button className="alert col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('suppliers', 'exchanges')}>
           <b>{L('تبديلات مستودع عم تستنى', 'Supplier exchanges still waiting')}</b>

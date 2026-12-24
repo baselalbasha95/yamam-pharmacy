@@ -6,6 +6,7 @@ import Shop3D from '../components/Shop3D';
 import type { StoreInfo } from '../settings';
 import { canPrompt, isInstalled, isIOS, onInstallChange, promptInstall } from '../install';
 import { STORE_APK_URL, inNativeApp } from '../components/AppLinks';
+import { fullName } from '../util';
 import { fingerprint, newSecret, openReply, sealFor, type WebOrder } from '../orderCrypto';
 
 /** Send an order straight to the pharmacy app (encrypted on this phone). Returns false if it could not (no key, offline, no server). */
@@ -97,6 +98,7 @@ const STORE_TOUR: TStep[] = [
   { sel: '.store-search', t: ['دوّر على دوا', 'Search'], b: ['اكتب اسم الدوا أو المادة الفعالة، وبيطلعلك إذا متوفر وسعرو.', 'Type a medicine or active ingredient to see if it is in stock and its price.'] },
   { sel: '[data-tour="store-ask"]', t: ['اسأل الصيدلية', 'Ask the pharmacy'], b: ['اكتب سؤالك متل ما بتحكي: "عندكن أوغمنتين؟" أو "شي بديل عن بانادول؟"، وبيجاوبك إذا موجود وسعرو والبدائل، وفيك تضيفو للسلة.', 'Ask in your own words, e.g. "Do you have Augmentin?". You get availability, price and alternatives, and can add to the basket.'] },
   { sel: '.shop-add', t: ['ضيف للسلة', 'Add to basket'], b: ['كبسة على + بتحط الدوا بالسلة.', 'Tap + to put it in the basket.'] },
+  { sel: '[data-tour="store-more"]', t: ['باقي الأدوية', 'The rest of the medicines'], b: ['القائمة بتبلّش بأول 60 دوا. من هالزر بيطلعوا اللي بعدهن، والبحث فوق بيدوّر بكل الأدوية من أول مرة.', 'The list starts with the first 60 medicines. This button shows the next ones; the search box always looks through all of them.'] },
   { sel: '#cart', t: ['السلة والطلب', 'Basket and order'], b: ['من السلة بتكتب اسمك ورقمك (أول مرة بس، بعدين بيتذكرهم تلفونك) وبتبعت الطلب للصيدلية مباشرة.', 'From the basket, enter your name and number (only the first time, your phone remembers them) and send the order straight to the pharmacy.'] },
   { sel: '.store-bar-btn[aria-label*="وصفة"], .store-bar-btn[aria-label*="prescription"]', t: ['ابعت وصفة', 'Send a prescription'], b: ['صوّر الوصفة وابعتها، والصيدلية بتجهّزلك الأدوية.', 'Photograph the prescription and send it; the pharmacy prepares it.'] },
   { sel: '[data-tour="store-rx-warn"]', t: ['أدوية بوصفة', 'Prescription-only'], b: ['إذا بالسلة دوا ما بينصرف إلا بوصفة، ابعت صورة الوصفة كمان، وإلا ممكن ما ينقبل.', 'Send the prescription photo for prescription-only items.'] },
@@ -271,6 +273,7 @@ function AskBox({ card, L, money, onAdd }: { card: StoreCard; L: (a: string, e: 
   );
 }
 
+const PAGE = 60; // medicines shown before "show more"
 function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, lines, setLines }: {
   card: StoreCard; L: (a: string, e: string) => string; wa: string; search: string; setSearch: (s: string) => void;
   cartOpen: boolean; setCartOpen: (b: boolean) => void; rxOpen: boolean; setRxOpen: (b: boolean) => void; lines: Line[]; setLines: (f: (l: Line[]) => Line[]) => void;
@@ -280,7 +283,10 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
   const cats = useMemo(() => Array.from(new Set(products.map((p) => p.cat).filter(Boolean))).slice(0, 12) as string[], [products]);
   const q = nrm(search.trim());
   const of = offer >= 0 ? card.offers?.[offer] : undefined;
-  const list = products.filter((p) => (!cat || p.cat === cat) && (!of || of.ids.includes(p.id) || (!!of.cat && p.cat === of.cat)) && (!q || nrm([p.name, p.generic, p.cat].join(' ')).includes(q))).slice(0, 60);
+  const all = products.filter((p) => (!cat || p.cat === cat) && (!of || of.ids.includes(p.id) || (!!of.cat && p.cat === of.cat)) && (!q || nrm([p.name, p.strength, p.generic, p.cat].join(' ')).includes(q)));
+  // 60 at a time (light on old phones); each filter or search starts with its own first 60
+  const view = cat + '|' + offer + '|' + search; const [more, setMore] = useState({ view, n: PAGE });
+  const list = all.slice(0, more.view === view ? more.n : PAGE), rest = all.length - list.length;
   const money = (v: number) => { const c = card.cur || { symbol: 'ل.س', decimals: 0, after: true }; const n = v.toLocaleString('en-US', { minimumFractionDigits: c.decimals, maximumFractionDigits: c.decimals }); return c.after ? <span className="money"><bdi dir="ltr" className="num">{n}</bdi>{' '}<bdi>{c.symbol}</bdi></span> : <span className="money"><bdi>{c.symbol}</bdi><bdi dir="ltr" className="num">{n}</bdi></span>; };
   const add = (p: StoreProduct, el: Element) => { flyToCart(el); setLines((ls) => { const i = ls.findIndex((l) => l.p.id === p.id); if (i >= 0) { const n = [...ls]; n[i] = { ...n[i], qty: n[i].qty + 1 }; return n; } return [...ls, { p, qty: 1 }]; }); };
   const total = lines.reduce((a, l) => a + (l.p.price || 0) * l.qty, 0);
@@ -316,8 +322,8 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
               </button>))}</div>
           </div>}
           {cats.length > 1 && <div className="chips shop-cats"><button className={'chip' + (!cat ? ' on' : '')} onClick={() => setCat('')}>{L('الكل', 'All')}</button>{cats.map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>}
-          {list.length > 6 && <div className="shop-hint small muted"><span className="num">{list.length}</span> {L('صنف · مرّر جوّا القائمة لتشوف الباقي', 'items · scroll inside the list to see more')}</div>}
-          <div className="shop-grid" ref={(el) => { if (el && el.dataset.k !== cat + '|' + search) { el.dataset.k = cat + '|' + search; el.scrollTop = 0; } }}>
+          {all.length > 6 && <div className="shop-hint small muted"><span className="num">{all.length}</span> {L('صنف', 'items')}{rest > 0 && <> · {L('ظاهر منهن', 'showing')} <span className="num">{list.length}</span></>} · {L('مرّر جوّا القائمة لتشوف الباقي', 'scroll inside the list to see more')}</div>}
+          <div className="shop-grid" ref={(el) => { if (el && el.dataset.k !== view) { el.dataset.k = view; el.scrollTop = 0; } }}>
             {list.map((p) => (
               <article key={p.id} className={'shop-card tilt' + (p.inStock ? '' : ' out')}>
                 <div className="shop-pic">{p.pic ? <img src={p.pic} alt="" loading="lazy" /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="5" /><path d="M12 8v10" /></svg>}{p.ai && <span className="ai-mark">AI</span>}{p.rx && <span className="shop-rx">{L('بوصفة', 'Rx')}</span>}</div>
@@ -329,6 +335,7 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
                 </div>
               </article>
             ))}
+            {rest > 0 && <button className="btn shop-more" data-tour="store-more" onClick={() => setMore({ view, n: list.length + PAGE })}><span>{L('عرض المزيد، باقي', 'Show more,')} <span className="num">{rest}</span>{L('', ' left')}</span></button>}
             {!list.length && <div className="muted" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 24 }}>{L('ما لقينا شي. اسألنا على واتساب، ممكن نأمنلك ياه.', 'Nothing found. Ask us on WhatsApp, we may get it for you.')}</div>}
           </div>
         </section>
@@ -342,7 +349,7 @@ function Shop({ card, L, wa, search, cartOpen, setCartOpen, rxOpen, setRxOpen, l
           <div className="col" style={{ gap: 10 }}>
             {lines.map((l) => (
               <div key={l.p.id} className="sheet-line">
-                <div className="col" style={{ gap: 0, flex: 1 }}><b>{l.p.name}</b>{card.showPrices !== false && l.p.price ? <span className="small muted">{money(l.p.price * l.qty)}</span> : null}</div>
+                <div className="col" style={{ gap: 0, flex: 1 }}><b>{fullName(l.p)}</b>{card.showPrices !== false && l.p.price ? <span className="small muted">{money(l.p.price * l.qty)}</span> : null}</div>
                 <div className="qty"><button onClick={() => setLines((ls) => ls.flatMap((x) => x.p.id !== l.p.id ? [x] : x.qty > 1 ? [{ ...x, qty: x.qty - 1 }] : []))}>−</button><span className="num">{l.qty}</span><button onClick={() => setLines((ls) => ls.map((x) => x.p.id === l.p.id ? { ...x, qty: x.qty + 1 } : x))}>+</button></div>
               </div>
             ))}
@@ -487,6 +494,14 @@ function llOf(u: string): string {
 }
 function cachedLL(u: string): string { try { const c = JSON.parse(localStorage.getItem('mapLL') || 'null'); return c && c.u === u ? String(c.ll) : ''; } catch { return ''; } }
 
+const DELIVERY = /توصيل|deliver/i;
+/** The services to list. Home delivery is there only while the pharmacy offers it, whatever the saved text says. */
+function servicesOf(text: string, delivery: boolean, label: string): string[] {
+  const all = text.split('\n').map((x) => x.trim()).filter(Boolean);
+  if (delivery) return all.some((x) => DELIVERY.test(x)) ? all : [...all, label];
+  return all.map((x) => (DELIVERY.test(x) ? x.split(/\s*[،,؛;+/·]\s*|\s+و(?=(?:ال)?توصيل)/).filter((p) => p && !DELIVERY.test(p)).join('، ') : x)).filter(Boolean);
+}
+
 export default function Store({ card }: { card: StoreCard }) {
   const ar = card.lang !== 'en';
   const L = (a: string, e: string) => (ar ? a : e);
@@ -517,7 +532,7 @@ export default function Store({ card }: { card: StoreCard }) {
     return () => { off = true; };
   }, [card.mapUrl]);
   const mapQ = mapLL || card.address || card.name;
-  const services = (card.services || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const services = servicesOf(card.services || '', !!card.delivery, L('توصيل للبيت', 'Home delivery'));
   const is24 = mins(card.opens) === mins(card.closes);
   const [search, setSearch] = useState(''); const [cartOpen, setCartOpen] = useState(false); const [rxOpen, setRxOpen] = useState(false);
   const [lines, setLinesRaw] = useState<Line[]>(() => { try { return JSON.parse(sessionStorage.getItem('storeCart') || '[]'); } catch { return []; } });

@@ -29,7 +29,7 @@ export function Timeline({ days, first, from, to, onPick, onShift, onLive, L, hi
   return (
     <div className={(bare ? 'dash-time bare' : 'card dash-time') + (past ? ' past' : '')} data-tour="home-time">
       <div className="spread" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <span className="row" style={{ gap: 8 }}>{past ? <span className="dash-past">{from === to ? L('عم تشوفي يوم', 'Viewing') : L('عم تشوفي', 'Viewing')} <span className="num">{from === to ? from : from + ' ← ' + to}</span></span> : <span className="dash-live"><i />{live ? L('مباشر · اليوم', 'Live · today') : L('لحد اليوم', 'Up to today')}</span>}<span className="small muted hide-sm">{hint || L('اسحبي عالشريط لترجعي ليوم قديم', 'Drag the bar to go back to an earlier day')}</span></span>
+        <span className="row" style={{ gap: 8 }}>{past ? <span className="dash-past">{from === to ? L('عم تشوفي يوم', 'Viewing') : L('عم تشوفي', 'Viewing')} <span className="num">{from === to ? from : from + ' → ' + to}</span></span> : <span className="dash-live"><i />{live ? L('مباشر · اليوم', 'Live · today') : L('لحد اليوم', 'Up to today')}</span>}<span className="small muted hide-sm">{hint || L('اسحبي عالشريط لترجعي ليوم قديم', 'Drag the bar to go back to an earlier day')}</span></span>
         <span className="row" style={{ gap: 6 }}>
           <button className="btn sm" aria-label={L('لورا', 'Back')} title={L('لورا', 'Back')} disabled={a <= 0} onClick={() => onShift(-1)}>‹ {L('لورا', 'Back')}</button>
           <button className="btn sm" aria-label={L('لقدّام', 'Forward')} title={L('لقدّام', 'Forward')} disabled={!past} onClick={() => onShift(1)}>{L('لقدّام', 'Forward')} ›</button>

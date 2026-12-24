@@ -67,7 +67,7 @@ export const DEFAULTS: AppSettings = {
   walletQR: {},
   feedbackPhone: DEMO_FEEDBACK_PHONE || '+4915257542610', // the developer (Basel), receives test notes
   feedbackButton: true,
-  store: { about: 'صيدلية بخدمتكم بكل الأدوية ومستلزمات العناية والأطفال، مع استشارة صيدلانية مجانية.', opens: '09:00', closes: '23:00', closedDay: -1, hoursNote: '', mapUrl: '', whatsapp: '', ownerPhoto: './owner.jpg', ownerName: 'يمام الباشا', ownerTitle: 'الصيدلانية المسؤولة', ownerNote: '', showProducts: true, showPrices: true, services: 'استشارة صيدلانية مجانية\nقياس الضغط والسكري\nتوصيل للبيت\nأدوية الأمراض المزمنة\nمستلزمات الأطفال والعناية' },
+  store: { about: 'صيدلية بخدمتكم بكل الأدوية ومستلزمات العناية والأطفال، مع استشارة صيدلانية مجانية.', opens: '09:00', closes: '23:00', closedDay: -1, hoursNote: '', mapUrl: '', whatsapp: '', ownerPhoto: './owner.jpg', ownerName: 'يمام الباشا', ownerTitle: 'الصيدلانية المسؤولة', ownerNote: '', showProducts: true, showPrices: true, services: 'استشارة صيدلانية مجانية\nقياس الضغط والسكري\nأدوية الأمراض المزمنة\nمستلزمات الأطفال والعناية' },
   loyalty: { enabled: false, earnPer: 100, pointValue: 1, minRedeem: 50 },
   ai: { provider: 'gemini', apiKey: DEMO_AI_KEY, model: DEFAULT_MODELS.gemini, baseUrl: '' },
 };

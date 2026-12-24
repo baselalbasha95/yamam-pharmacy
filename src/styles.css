@@ -1528,3 +1528,26 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 .prod>.prod-part{margin-top:5px}
 .prod>.spread{flex-wrap:wrap}.prod>.spread>.pill{white-space:nowrap}
 .hp-chip svg{width:16px;height:16px;flex:none}.hp-chip{max-width:100%;flex-wrap:wrap}
+
+/* ===== Assistant answers tidy + the chat page fills the screen (feedback #31) ===== */
+.bubble.rich-b{white-space:normal}
+.rich{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rich p{margin:0}
+.rich ul,.rich ol{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:3px}
+.rich .rich-h{font-size:1.02em;color:var(--green)}
+.rich hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+.rich-tbl{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px}
+.rich-tbl table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.45}
+.rich-tbl th{background:var(--green-2);color:var(--ink);font-weight:700;text-align:start;white-space:nowrap}
+.rich-tbl th,.rich-tbl td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+.rich-tbl tr:last-child td{border-bottom:0}
+.rich-tbl tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--green-2) 35%,transparent)}
+.chat-page .bubble.a{max-width:min(760px,100%)}
+@media (max-width:860px){
+  /* the page's own room for the floating buttons is not needed here: the chat box ends just above the bottom bar */
+  .main:has(.chat-page){padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .main:has(.chat-page) .chat-page{height:calc(var(--vvh,100dvh) - 196px - env(safe-area-inset-bottom))}
+  body.kb .main:has(.chat-page){padding-bottom:8px}
+  body.kb .main:has(.chat-page) .chat-page{height:calc(var(--vvh,100dvh) - 128px)}
+}
+@media (max-width:640px){.stack.item-rows .item-usd{flex-basis:100%;text-align:end;font-weight:400}}

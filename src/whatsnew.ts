@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-24e', steps: [
+    { route: 'ai', sel: '.chat-page .chat-input', t: ['المساعد صار أوضح', 'A clearer assistant'], b: ['صفحة المساعد بتعبّي الشاشة لتحت، والعنوان ما بيطلع لفوق وانتي عم تسألي. والجواب صار مرتّب: عناوين ونقاط، والقوائم الطويلة (متل الأدوية اللي رح تنتهي) بجدول.', 'The assistant page fills the screen down to the bottom bar and the title stays in place while you ask. Answers are tidy: headings, bullets, and long lists (like medicines about to expire) in a table.'] },
+    { route: 'items', sel: '[data-tour="items-list"]', t: ['السعر بالدولار جنب كل دوا', 'Dollar price beside every medicine'], b: ['إذا حاطة سعر الدولار (الأدوية › الأسعار والدولار)، بيبين تحت سعر كل دوا قديش بيساوي بالدولار. «≈» يعني تقريباً على سعر الدولار اللي بالتطبيق، وبلاها يعني الدوا مربوط بالدولار. عرض بس، ما بيغيّر أي سعر.', 'Once a dollar rate is set (Medicines › Prices and the dollar), each medicine shows its price in dollars under the lira price. "≈" means about that much at the app\'s rate; without it the medicine follows the dollar. Display only; no price changes.'] },
+  ] },
   { id: '2026-12-24d', steps: [
     { route: 'items', sel: '[data-tour="items-tools"]', topic: 'items.parts' },
     { route: 'suppliers', sel: '[data-tour="suppliers-receive"]', topic: 'suppliers.cheap' },

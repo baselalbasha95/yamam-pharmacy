@@ -93,6 +93,9 @@ export class SyncDB extends DurableObject {
   /** The look of the 3D shop that somebody saved for everybody (JSON text), or '' */
   async shopStyle() { return this.meta('shopStyle') || ''; }
   async setShopStyle(v: string) { this.setMeta('shopStyle', v); }
+  /** The last dollar rate from the internet (JSON text), shared by every device: worker/rate.ts */
+  async rateGet() { return this.meta('usdRate') || ''; }
+  async rateSet(v: string) { this.setMeta('usdRate', v); }
   // Who is using the app right now (the owner at home sees who is at the pharmacy). Kept in memory only: each open
   // device says hello once a minute, so nothing is stored and the list empties by itself when everyone leaves.
   private pres = new Map<string, { name: string; role: string; page: string; at: number }>();

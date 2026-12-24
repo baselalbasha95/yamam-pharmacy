@@ -22,7 +22,7 @@ SEED = {'items': [{'id': i, 'name': n[0], 'price': n[1], 'minStock': 1, 'rx': Fa
         'suppliers': [{'id': 's1', 'name': 'مستودع الشام', 'balance': 0, 'createdAt': now}, {'id': 's2', 'name': 'مستودع حلب', 'balance': 0, 'createdAt': now}],
         'purchases': [{'id': 'p1', 'at': now - 9 * day, 'supplierId': 's1', 'supplierName': 'مستودع الشام', 'lines': [line('a', 5, 10000)], 'total': 50000, 'paid': 50000}, {'id': 'p2', 'at': now - 5 * day, 'supplierId': 's2', 'supplierName': 'مستودع حلب', 'lines': [line('a', 5, 12000)], 'total': 60000, 'paid': 60000}],
         'customers': [{'id': 'k', 'name': 'سعاد التجربة', 'phone': '0999', 'balance': 8000, 'createdAt': now}], 'ledger': [{'id': 'l1', 'at': now - 9 * day, 'party': 'customer', 'partyId': 'k', 'amount': 8000, 'ref': 'opening'}]}
-quotes = {'list': [{'source': 'SYPNow', 'kind': 'market', 'rate': 144, 'date': '2026-12-24T10:00:00.000Z'}, {'source': 'currency-api', 'kind': 'approx', 'rate': 129.97}]}
+quotes = {'list': [{'source': 'LiraScope', 'kind': 'market', 'rate': 144, 'date': '2026-12-24T10:00:00.000Z'}, {'source': 'currency-api', 'kind': 'approx', 'rate': 129.97}]}
 with sync_playwright() as p:
     br = p.chromium.launch(); cx = br.new_context(viewport={'width': 1366, 'height': 900}, timezone_id='Asia/Damascus', service_workers='block'); pg = cx.new_page(); pg.set_default_timeout(8000); errs = []; asked = []; say = [True]
     cx.route('**/api/rate', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(quotes)))

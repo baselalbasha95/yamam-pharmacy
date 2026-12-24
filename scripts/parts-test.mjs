@@ -1,7 +1,7 @@
 // Selling by the strip, opening hours with duty nights, reading a dollar rate (no browser):  node scripts/parts-test.mjs   (Node 24)
 import { boxesAnd, differ, lineQty, partLine, partPrice, plainQty, qtyText, ratioFor, shownQty, snap, wholeUp } from '../src/parts.ts';
 import { comingNights, openNow } from '../src/duty.ts';
-import { findRates } from '../worker/rate.ts';
+import { findRates, RATE_SITES } from '../worker/rate.ts';
 let bad = 0, n = 0;
 const eq = (name, a, b) => { n++; const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) { bad++; console.log('✗', name, x, '≠', y); } };
 const L = (ar, en) => en, I = (price, parts, o = {}) => ({ id: 'a', price, parts, ...o }), money = (l) => Math.round(l.qty * l.price * 100) / 100;
@@ -44,5 +44,7 @@ eq('not later than closing adds nothing', o({ ...F, duty: [{ d: '2026-12-24', un
 const R = (j) => findRates(j).map((x) => `${x.kind}:${x.rate}`);
 eq('list', R({ data: [{ type: 'market', buy: '143.5', sell: '144.2' }, { type: 'official', buy: 134, sell: 135 }] }), ['market:144.2', 'official:135']);
 eq('nested', R({ pair: 'USD_SYP', rates: { parallel: { bid: 143, ask: 144 }, central_bank: { bid: 134, ask: 135 } }, updated_at: '2026-12-24T10:00:00Z' }), ['market:144', 'official:135']); eq('flat', R({ pair: 'USD_SYP', buy: 143, sell: 144 }), ['market:144']);
+const lira = (j) => RATE_SITES[0].read(j).map((x) => `${x.kind}:${x.rate}`), one = (buy, sell) => [{ currency: 'USD', buy, sell, mid: 1, timestamp: '2026-12-24T10:00:00Z', isManualOverride: false }];
+eq('LiraScope: market and central bank, not its mixed list', [lira({ effectiveRates: one(1, 2), cbsRates: one(134, 135), marketRates: one(143, 144) }), lira({ data: { marketRates: one('143', '144') } }), lira({ error: 'limit' }), lira(null)], [['market:144', 'official:135'], ['market:144'], [], []]);
 eq('its date', findRates({ updated_at: '2026-12-24', market: { sell: 144 } })[0].date, '2026-12-24'); eq('other currency', R({ rates: [{ currency: 'EUR', buy: 1, sell: 2 }] }), []); eq('nonsense', [R(null), R('x'), R({ sell: 'n/a' })], [[], [], []]);
 console.log(`${n - bad}/${n} ok`); process.exit(bad ? 1 : 0);

@@ -517,7 +517,7 @@ export default {
       if (url.pathname === '/api/files' && req.method === 'PUT') return await putFile(req, url, env);
       if (url.pathname === '/api/files' && req.method === 'GET') return await getFile(req, url, env);
       if (url.pathname === '/api/store/ask' && req.method === 'POST') return await storeAsk(req, env);
-      if (url.pathname === '/api/rate' && req.method === 'GET') return await rates(env);
+      if (url.pathname === '/api/rate' && req.method === 'GET') return await rates(env, env.SYNC.get(env.SYNC.idFromName('site')));
       if (url.pathname === '/api/maplink' && req.method === 'GET') return await mapLink(url);
       if (url.pathname === '/api/orders/ver' && req.method === 'GET') return new Response(JSON.stringify({ v: await env.SYNC.get(env.SYNC.idFromName('site')).ordersVer() }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       if (url.pathname === '/api/orders/state' && req.method === 'POST') return await setOrderState(req, env);

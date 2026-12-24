@@ -1,5 +1,6 @@
 // Shortages book: medicines customers asked for that weren't in stock.
 // When a purchase brings that item in, db.commitPurchase marks the request "arrived" so we can call the customer.
+import { matchMedicine } from '../match';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db, uid, getCurrentUser, type Request } from '../db';
@@ -18,7 +19,7 @@ export function RequestModal({ initialName = '', onClose }: { initialName?: stri
   const set = (p: Partial<Request>) => setR({ ...r, ...p });
   async function save() {
     if (!r.name?.trim()) return;
-    await db.requests.add({ id: uid(), at: Date.now(), name: r.name.trim(), itemId: r.itemId, customerName: r.customerName, phone: r.phone, qty: r.qty || 1, status: 'open', userId: getCurrentUser() });
+    await db.requests.add({ id: uid(), at: Date.now(), name: r.name.trim(), itemId: r.itemId || matchMedicine(items, r.name).item?.id, customerName: r.customerName, phone: r.phone, qty: r.qty || 1, status: 'open', userId: getCurrentUser() });
     onClose();
   }
   return (

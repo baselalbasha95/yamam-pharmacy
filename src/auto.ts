@@ -56,10 +56,16 @@ export async function expiringSlow(withinDays = 60): Promise<SlowExpiry[]> {
   return out.sort((a, b) => a.days - b.days);
 }
 
+/** A round step for a price of this size: 50 for thousands, 5 for hundreds, 0.5 for tens… never finer than the currency shows. */
+export const priceStep = (v: number, dec: number) => Math.max(v >= 1000 ? 50 : 5 * 10 ** (Math.floor(Math.log10(Math.max(v, 1e-6))) - 2), 10 ** -dec);
+/** What 1000 of the old lira is now, after amounts were converted (convert.ts). */
+const bigAmount = async () => 1000 * (((await db.shared.get('convert'))?.value as { total?: number } | null | undefined)?.total || 1);
+
 /** Not suggested once somebody set the price after that delivery, or when the price already keeps the old margin on the new cost. */
 export type CostRise = { item: Item; oldCost: number; newCost: number; suggested: number };
 export async function costRises(): Promise<CostRise[]> {
   const [items, batches, set, undo] = await Promise.all([db.items.toArray(), db.batches.toArray(), db.audit.where('action').equals('price').toArray(), db.shared.get('priceUndo')]);
+  const dec = ((await db.shared.get('app'))?.value as Partial<AppSettings> | undefined)?.currency?.decimals ?? 0;
   const group = undo?.value as PriceUndo | null | undefined;
   let sales: Sale[] | undefined; // read only when a cost went up
   const out: CostRise[] = [];
@@ -74,7 +80,7 @@ export async function costRises(): Promise<CostRise[]> {
     sales ??= await db.sales.where('at').above(Date.now() - 90 * DAY).toArray();
     const before = sales.filter((x) => x.at < last && !x.returned).flatMap((x) => x.lines).filter((l) => l.itemId === i.id && l.price > 0).pop()?.price ?? i.price;
     const margin = Math.min(i.price, before) / oldCost; if (i.price / newCost >= margin - 1e-6) continue;
-    const suggested = Math.ceil((newCost * margin) / 50) * 50; // keep the old margin, round up to 50
+    const want = newCost * margin, step = priceStep(want, dec), suggested = +(Math.ceil(want / step - 1e-6) * step).toFixed(6); // keep the old margin, rounded up
     if (suggested > i.price && !(i.officialPrice && i.price >= i.officialPrice)) out.push({ item: i, oldCost, newCost, suggested: i.officialPrice ? Math.min(suggested, i.officialPrice) : suggested });
   }
   return out.filter((x) => x.suggested > x.item.price);
@@ -82,17 +88,17 @@ export async function costRises(): Promise<CostRise[]> {
 
 export type Anomaly = { kind: 'cash' | 'discount' | 'returns' | 'rxrepeat'; text: [string, string]; at: number; amount?: number };
 export async function anomalies(): Promise<Anomaly[]> {
-  const since = Date.now() - 7 * DAY; const out: Anomaly[] = [];
+  const since = Date.now() - 7 * DAY, big = await bigAmount(); const out: Anomaly[] = [];
   const users = new Map((await db.users.toArray()).map((u) => [u.id, u.name]));
   for (const s of await db.shifts.toArray()) {
     if (!s.closedAt || s.closedAt < since) continue;
     const d = (s.counted || 0) - (s.expected || 0);
-    if (Math.abs(d) > Math.max(1000, (s.expected || 0) * 0.02)) out.push({ kind: 'cash', at: s.closedAt, amount: d, text: [`فرق بالصندوق (${users.get(s.closedBy || s.userId || '') || '—'})`, `Cash difference (${users.get(s.closedBy || s.userId || '') || '—'})`] });
+    if (Math.abs(d) > Math.max(big, (s.expected || 0) * 0.02)) out.push({ kind: 'cash', at: s.closedAt, amount: d, text: [`فرق بالصندوق (${users.get(s.closedBy || s.userId || '') || '—'})`, `Cash difference (${users.get(s.closedBy || s.userId || '') || '—'})`] });
   }
   const sales = await db.sales.where('at').above(since).toArray();
   for (const s of sales) {
     const gross = s.total + (s.discount || 0);
-    if (s.discount && gross > 0 && s.discount / gross >= 0.2 && s.discount >= 1000) out.push({ kind: 'discount', at: s.at, amount: s.discount, text: [`خصم كبير #${s.no} (${users.get(s.userId || '') || '—'})`, `Big discount #${s.no} (${users.get(s.userId || '') || '—'})`] });
+    if (s.discount && gross > 0 && s.discount / gross >= 0.2 && s.discount >= big) out.push({ kind: 'discount', at: s.at, amount: s.discount, text: [`خصم كبير #${s.no} (${users.get(s.userId || '') || '—'})`, `Big discount #${s.no} (${users.get(s.userId || '') || '—'})`] });
   }
   const ret = new Map<string, number>();
   for (const s of sales) if (s.returned) ret.set(s.userId || '', (ret.get(s.userId || '') || 0) + 1);

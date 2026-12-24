@@ -79,7 +79,7 @@ with sync_playwright() as p:
         n[0] += 1; oid = f'test-order-{n[0]}'
         blob = a.evaluate(SEAL, [ok_['pub'], json.dumps({'id': oid, 'at': int(time.time() * 1000), 'name': name, 'phone': '0933' + str(100000 + n[0]), 'lines': [{'name': l, 'qty': 1} for l in lines], 'kind': 'basket', 'hasImage': bool(image), 'rk': 'secret-for-test'})])
         if direct: http_(f'{GH}/issues', {'title': 'x', 'body': f'```order\n{blob}\n```\n<!-- to:{fp} id:{oid} -->', 'labels': ['order'], 'created_at': at}); return oid
-        r = api('orders', {'to': to or fp, 'id': oid, 'blob': blob, **({'image': a.evaluate(SEAL, [ok_['pub'], image])} if image else {})}, {'x-app': 'yamam-store'})
+        r = api('orders', {'to': to or fp, 'id': oid, 'blob': blob, **({'image': a.evaluate(SEAL, [ok_['pub'], image])} if image else {})}, {'x-app': 'yamam-store', 'cf-connecting-ip': f'10.0.0.{n[0]}'})
         return oid if not to else r
     def arrived(pg, oid): poke(pg); return until(pg, lambda: one(pg, 'prescriptions', 'web-' + oid), 25)
     def open_rx(pg, name): nav(pg, 'rx'); pg.locator('.grid .card', has_text=name).first.click(); pg.wait_for_timeout(500)
@@ -133,10 +133,18 @@ with sync_playwright() as p:
         check('a deleted order stays deleted', not one(a, 'prescriptions', 'web-' + oid))
     section('deleted', deleted)
 
+    # deleted by an older version, or by "delete all data": only the ordinary deletion record is left
+    was_deleted = order(['Testcod 500 mg'], name='محذوف قديم'); arrived(a, was_deleted); poke(a); a.wait_for_timeout(3000)
+    a.evaluate("""(k) => new Promise((res) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const t = r.result.transaction(['prescriptions', 'tombstones'], 'readwrite'); t.objectStore('prescriptions').delete(k); t.objectStore('tombstones').put({ id: 'prescriptions:' + k, table: 'prescriptions', key: k, at: Date.now() }); t.oncomplete = () => { r.result.close(); res(1); }; }; })""", 'web-' + was_deleted)
+    poke(a); until(a, lambda: not rows(a, 'tombstones'), 20)
+
     b = page(); b.goto(B); b.wait_for_timeout(2500); b.locator('[data-tour="cloud-login"] button', has_text='يمام').first.click(); b.wait_for_timeout(500); b.locator('input[type=password]').first.fill('1234'); b.keyboard.press('Enter')
     until(b, lambda: len(rows(b, 'sales')) >= len(rows(a, 'sales')), 40); b.reload(); b.wait_for_timeout(2500)
     if b.locator('button:text-is("OK")').count(): b.keyboard.type('1234'); b.keyboard.press('Enter'); b.wait_for_timeout(1000)
     close_tours(b)
+
+    for _ in range(3): poke(b); b.wait_for_timeout(1500)
+    check('a new device does not bring back an order deleted before', any(x['key'] == 'ordersSince' for x in rows(b, 'settings')) and not one(b, 'prescriptions', 'web-' + was_deleted) and not one(a, 'prescriptions', 'web-' + was_deleted))
 
     def sold():
         b.context.set_offline(True); oid = order(['Testcod 500 mg'], name='انباع'); arrived(a, oid); open_rx(a, 'انباع'); a.locator('.modal-foot button', has_text='اصرف').click(); a.wait_for_timeout(1000); a.locator('#cart button:has-text("إتمام البيع")').click()
@@ -182,9 +190,9 @@ with sync_playwright() as p:
         got = [i['id'] for i in api('orders?to=' + fp)[1]['items']]; check('an order behind 200 others is still listed', old in got, len(got))
         check('it can be answered', api('orders/state', {'fp': fp, 'token': ok_.get('token') or one(a, 'shared', 'orderKey')['value']['token'], 'id': old, 'state': 'ready'})[0] == 200); check('and its customer sees that', api('orders/state?ids=' + old)[1]['states'] == {old: 'ready'})
         check('an order for another pharmacy is not taken', order(['x'], to='0123456789ab')[0] == 400)
-        blob = a.evaluate(SEAL, [ok_['pub'], '{}']); r = [api('orders', {'to': fp, 'id': f'many-orders-{i}', 'blob': blob}, {'x-app': 'yamam-store'}) for i in range(61)]
-        check('orders stop at 60 an hour, with a clear message', r[40][0] == 200 and r[-1][0] == 429 and 'واتساب' in r[-1][1]['ar'] and r[-1][1]['en'], r[-1]); check('a real shop\'s orders pass', sum(x[0] == 200 for x in r) >= 50)
-        q = [api('store/ask', {'q': 'x', 'catalog': ''})for _ in range(121)]; check('questions stop at 120 an hour', q[119][0] != 429 and q[120][0] == 429 and q[120][1]['ar'], (q[119][0], q[120]))
+        blob = a.evaluate(SEAL, [ok_['pub'], '{}']); send = lambda i, ip: api('orders', {'to': fp, 'id': f'many-orders-{i}', 'blob': blob}, {'x-app': 'yamam-store', 'cf-connecting-ip': ip}); r = [send(i, '10.1.0.1') for i in range(21)]
+        check('one visitor stops at 20 orders an hour, with a clear message', r[19][0] == 200 and r[20][0] == 429 and 'واتساب' in r[20][1]['ar'] and r[20][1]['en'], r[-1]); check('and the others can still order', all(send(100 + i, f'10.2.0.{i}')[0] == 200 for i in range(50)))
+        ask = lambda ip: api('store/ask', {'q': 'x', 'catalog': ''}, {'cf-connecting-ip': ip}); q = [ask('10.3.0.1') for _ in range(41)]; check('one visitor stops at 40 questions an hour', q[39][0] != 429 and q[40][0] == 429 and q[40][1]['ar'], (q[39][0], q[40])); check('and the others can still ask', ask('10.3.0.2')[0] != 429)
     section('limits', limits)
 
     def offline():

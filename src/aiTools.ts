@@ -2,6 +2,7 @@
 // the model writes <<TOOL {"name":"…","args":{…}}>> on its own line, the app runs the query on the local database and sends the result back,
 // up to MAX_ROUNDS times, then the model answers. A small snapshot still goes with the question; the tools fetch exact details.
 // Tools are gated by the user's permissions (a cashier gets no profits, debts or supplier data).
+import { matchMedicine } from './match';
 import { db, stockSplit, usableMap } from './db';
 import type { Perm } from './auth';
 import { addDays, daysUntil, fullName, norm, startOfDay, today } from './util';
@@ -23,16 +24,16 @@ const range = (a: Args) => {
 const TOOLS: Record<string, Tool> = {
   searchItems: { desc: 'searchItems {q, limit?}: items whose trade name, generic (active ingredient), barcode or category contains q. Returns price, stock (usable), expired boxes, nearest expiry, rx.', run: async (a) => {
     const [items, sm, batches] = await Promise.all([db.items.toArray(), stockSplit(), db.batches.toArray()]);
-    const q = str(a.q);
-    return items.filter((i) => match(q, i.name, i.generic, i.barcode, i.category, i.company)).slice(0, num(a.limit, 25)).map((i) => {
+    const q = str(a.q), m = matchMedicine(items, q), found = m.item ? [m.item] : m.options;
+    return items.filter((i) => match(q, fullName(i), i.name, i.nameEn, i.generic, i.barcode, i.category, i.company) || found.includes(i)).slice(0, num(a.limit, 25)).map((i) => {
       const near = batches.filter((b) => b.itemId === i.id && b.qty > 0 && daysUntil(b.expiry) >= 0).sort((x, y) => (x.expiry < y.expiry ? -1 : 1))[0];
       return { name: i.name, strength: i.strength, form: i.form, generic: i.generic, barcode: i.barcode, price: i.price, stock: sm.get(i.id)?.usable || 0, expired: sm.get(i.id)?.expired || undefined, min: i.minStock, nearestExpiry: near?.expiry, rx: i.rx };
     });
   } },
   itemDetail: { desc: 'itemDetail {name}: one item with every batch (qty, expiry, cost if allowed) and its sales in the last 90 days.', run: async (a) => {
-    const items = await db.items.toArray(); const q = norm(str(a.name));
-    const it = items.find((i) => norm(i.name) === q || i.barcode === str(a.name)) || items.find((i) => norm(i.name).includes(q));
-    if (!it) return { error: 'not found' };
+    const items = await db.items.toArray(), name = str(a.name), m = matchMedicine(items, name, { barcode: name });
+    const part = m.item || m.options.length ? [] : items.filter((i) => match(name, fullName(i), i.nameEn)), it = m.item || (part.length === 1 ? part[0] : undefined);
+    if (!it) { const c = m.options.length ? m.options : part; return c.length ? { error: 'several items or strengths: ask which one, then call again with its full name', options: c.slice(0, 12).map(fullName) } : { error: 'not found' }; }
     const batches = await db.batches.where('itemId').equals(it.id).toArray();
     const sales = await db.sales.where('at').above(startOfDay(addDays(today(), -90))).toArray();
     let sold30 = 0, sold90 = 0; const s30 = startOfDay(addDays(today(), -30));

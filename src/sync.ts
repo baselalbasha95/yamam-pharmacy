@@ -166,6 +166,7 @@ async function pull(c: SyncConfig) {
     for (const r of items) {
       if (!(SYNC_TABLES as readonly string[]).includes(r.table)) continue;
       const table = db.table(r.table as SyncTable);
+      if (r.deleted && r.table === 'prescriptions' && r.key.startsWith('web-')) await db.settings.put({ key: 'gone:' + r.key, value: r.updatedAt }); // a deleted online order is not taken from the site again (orders.ts)
       await db.transaction('rw', table, db.tombstones, async () => {
         const local = await table.get(r.key) as Record<string, unknown> | undefined;
         if (!local && !r.deleted) { // deleted here, not sent yet: ours stands unless they edited it later

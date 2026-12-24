@@ -58,6 +58,11 @@ const KIND: Record<string, string> = { problem: 'مشكلة', idea: 'اقترا�
 
 /** Hourly budget of the whole site for one kind of request. */
 const allow = (env: Env, name: string, max: number) => env.SYNC.get(env.SYNC.idFromName('site')).allow(name, max, 3600_000);
+/** The same for one visitor, so that one of them cannot use up everybody's. Generous: phones on one mobile network share an address. */
+const allowOne = async (req: Request, env: Env, name: string, max: number) => {
+  const who = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('visitor:' + (req.headers.get('cf-connecting-ip') || '')))).slice(0, 16);
+  return allow(env, `${name}:${who}`, max);
+};
 
 // Who may send design notes from the open /shop page: a short list of first names Basel gave (Arabic or Latin spelling). The repository is
 // public, so the names are not written here: these are HMAC-SHA256(FEEDBACK_KEY, 'name:' + normalised name), first 16 hex. Not a password
@@ -169,7 +174,7 @@ async function createOrder(req: Request, env: Env) {
   if (!/^[0-9a-f]{12}$/.test(o?.to || '') || !/^[\w-]{6,40}$/.test(o.id || '') || !o.blob || o.blob.length > 40_000 || (o.image || '').length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(o.blob + (o.image || ''))) return json({ error: 'bad order' }, 400);
   const site = await readAsset(env, 'stores/latest.txt');
   if (site && site.text.trim() !== o.to) return json({ error: 'not this pharmacy' }, 400); // nobody could read it
-  if (!(await allow(env, 'orders', 60))) return tooMany('في طلبات كتير هالساعة، وطلبك ما انبعت. ابعتيه واتساب أو اتصلي بالصيدلية.', 'Too many orders this hour; yours was not sent. Please use WhatsApp or call the pharmacy.');
+  if (!(await allowOne(req, env, 'orders', 20)) || !(await allow(env, 'orders', 200))) return tooMany('في طلبات كتير هالساعة، وطلبك ما انبعت. ابعتيه واتساب أو اتصلي بالصيدلية.', 'Too many orders this hour; yours was not sent. Please use WhatsApp or call the pharmacy.');
   let file = '';
   if (o.image) {
     await ensureAssetsBranch(env);
@@ -287,7 +292,7 @@ async function storeAsk(req: Request, env: Env) {
   const raw = await req.text(); if (raw.length > 60_000) return json({ error: 'too big' }, 413);
   const b = JSON.parse(raw) as { q?: string; catalog?: string; pharmacy?: string; lang?: string };
   const q = String(b.q || '').slice(0, 300).trim(); if (!q) return json({ error: 'empty' }, 400);
-  if (!(await allow(env, 'ask', 120))) return tooMany('في أسئلة كتير هالساعة. ابعتيلنا واتساب أو جرّبي بعد شوي.', 'Too many questions this hour. Message us on WhatsApp or try again later.');
+  if (!(await allowOne(req, env, 'ask', 40)) || !(await allow(env, 'ask', 400))) return tooMany('في أسئلة كتير هالساعة. ابعتيلنا واتساب أو جرّبي بعد شوي.', 'Too many questions this hour. Message us on WhatsApp or try again later.');
   const ar = b.lang !== 'en';
   const system = `You are the assistant on the public web page of the pharmacy "${String(b.pharmacy || '').slice(0, 80)}" in Syria. Reply ${ar ? 'in short, friendly Syrian Arabic' : 'in short, friendly English'} (max 4 sentences, no markdown).
 Answer ONLY from the CATALOG below: whether a medicine is available, its price, and in-stock alternatives with the same active ingredient. If it is not in the catalog, say so and suggest asking the pharmacy. Never give doses, diagnoses or medical advice: say the pharmacist will advise when they come or on WhatsApp. If something needs a prescription (rx), say so. At the end, if relevant, list the matching catalog names on one last line exactly like: <<ITEMS ["name1","name2"]>>

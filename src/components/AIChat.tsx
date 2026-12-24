@@ -132,8 +132,8 @@ export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void 
           ? <div key={i} className="col small" style={{ gap: 4 }}>
             <div className="spread"><b>{payer[i]?.name || a.name}</b><span><Money v={a.amount || 0} /> {mark(a)}</span></div>
             {payer[i] && choices[i].length === 1 && <CustomerLine c={payer[i]!} />}
-            {choices[i].length > 1 && <div className="col" style={{ gap: 4 }} data-tour="ai-pick-customer"><span className="muted">{L('في أكتر من زبون بهالاسم. مين اللي دفع؟', 'Several customers have this name. Who paid?')}</span>
-              {choices[i].slice(0, 12).map((c) => <label key={c.id} className="check"><input type="radio" name={msg.id + i} checked={picked[i] === c.id} onChange={() => setPicked({ ...picked, [i]: c.id })} /><span><b>{c.name}</b> <CustomerLine c={c} /></span></label>)}</div>}
+            {choices[i].length > 1 && <div className="col" style={{ gap: 4, maxHeight: 260, overflowY: 'auto' }} data-tour="ai-pick-customer"><span className="muted">{L('في أكتر من زبون بهالاسم. مين اللي دفع؟', 'Several customers have this name. Who paid?')}</span>
+              {choices[i].map((c) => <label key={c.id} className="check"><input type="radio" name={msg.id + i} checked={picked[i] === c.id} onChange={() => setPicked({ ...picked, [i]: c.id })} /><span><b>{c.name}</b> <CustomerLine c={c} /></span></label>)}</div>}
             {cs && a.status === 'pending' && !choices[i].length && <span style={{ color: 'var(--red)' }}>{L('ما لقيت زبون بهالاسم. سجّلي الدفعة من صفحة الزبائن.', 'No customer with this name. Record the payment on the Customers page.')}</span>}
           </div>
           : <div key={i} className="spread small"><span>{a.name}{a.customerName ? ` · ${a.customerName}` : ''}</span><span>× <span className="num">{a.qty}</span> {mark(a)}</span></div>)}

@@ -28,8 +28,8 @@ function findStep(step: NewsStep): HTMLElement | undefined {
 }
 /** Open the tab whose label contains `text` (page tours use it to show what is inside each tab). */
 function clickTab(text: string) {
-  const b = [...document.querySelectorAll<HTMLElement>('.main .tabs button, .main .tab')].find((e) => shown(e) && label(e).includes(text));
-  if (b && !b.classList.contains('on')) b.click();
+  const b = [...document.querySelectorAll<HTMLElement>('.main .tabs button, .main .tab, .main .s3-bar button[aria-expanded]')].find((e) => shown(e) && label(e).includes(text));
+  if (b && !b.classList.contains('on') && b.getAttribute('aria-expanded') !== 'true') b.click();
 }
 
 /** Guided tour: highlights one element per step and explains it. Steps without a visible element show a centred card. */

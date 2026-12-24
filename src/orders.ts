@@ -121,7 +121,7 @@ export async function syncOrders(): Promise<number> {
     for (const it of items) {
       const id = 'web-' + it.id;
       if (it.at > newest) newest = it.at;
-      if (await db.prescriptions.get(id) || await db.shared.get(goneKey(id))) continue;
+      if (await db.prescriptions.get(id) || await db.shared.get(goneKey(id)) || await db.settings.get(goneKey(id))) continue; // settings: deletions that sync brought (sync.ts)
       let o: WebOrder;
       try { o = JSON.parse(new TextDecoder().decode(await open(k.priv, it.blob))); } catch { continue; } // not for us / damaged
       const photo = it.file ? await getPhoto(k, it.file) : o.hasImage ? 'gone' : '';

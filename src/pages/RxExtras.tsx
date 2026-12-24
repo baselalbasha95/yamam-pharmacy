@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { db, uid, audit, getCurrentUser, type Injection, type Item, type Prescription } from '../db';
 import { useSettings } from '../settings';
 import { Empty, Field, Icon, Modal, PhotoPick, useOnce } from '../components/ui';
-import { fmtDate, fmtTime, fullName, imageToDataURL } from '../util';
+import { fmtDate, fmtTime, fullName, imageToDataURL, norm } from '../util';
 
 /** This prescription is enough to sell these controlled drugs: doctor, patient, photo, and every one of them is on it. */
 export const rxCovers = (rx: Prescription | undefined, items: Item[]) => !!(rx && rx.doctor?.trim() && rx.patient?.trim() && rx.image && items.every((i) => rx.lines.some((l) => l.itemId === i.id && !l.refused)));
@@ -22,7 +22,8 @@ export function ControlledModal({ items, rx, patient: p0, customerId, onClose, o
     const note = L('دوا مخدّر', 'Controlled drug') + (rxNo.trim() ? ` · ${L('رقم الوصفة', 'Prescription no.')} ${rxNo.trim()}` : '');
     const lines = items.map((x) => ({ name: fullName(x.item), itemId: x.item.id, qty: x.qty }));
     let id = uid();
-    if (rx && (!rx.image || rx.image === image)) {
+    const same = (a: string | undefined, b: string) => !a?.trim() || norm(a) === norm(b); // empty = still to be filled in
+    if (rx && (!rx.image || rx.image === image) && same(rx.doctor, who.doctor) && same(rx.patient, who.patient)) {
       id = rx.id; // the same paper: complete it, so an online order closes with the sale
       await db.prescriptions.update(id, { ...who, notes: [rx.notes, note].filter(Boolean).join(' · '), lines: [...rx.lines, ...lines.filter((n) => !rx.lines.some((l) => l.itemId === n.itemId && !l.refused))] });
     } else await db.prescriptions.add({ id, at: Date.now(), customerId, ...who, status: 'dispensed', userId: getCurrentUser(), notes: note, lines });

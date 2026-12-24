@@ -129,7 +129,7 @@ export default function Dashboard() {
     const stock = new Map<string, number>();
     let expired = 0, soon = 0;
     for (const b of batches) {
-      stock.set(b.itemId, (stock.get(b.itemId) || 0) + b.qty);
+      if (daysUntil(b.expiry) >= 0 || b.qty < 0) stock.set(b.itemId, (stock.get(b.itemId) || 0) + b.qty); // expired boxes cannot be sold
       if (b.qty > 0) { const d = daysUntil(b.expiry); if (d < 0) expired++; else if (d <= s.expiryWarnDays) soon++; }
     }
     const low = items.filter((i) => (stock.get(i.id) || 0) <= i.minStock);

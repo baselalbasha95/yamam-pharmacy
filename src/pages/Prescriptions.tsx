@@ -103,7 +103,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
     <Modal title={rx ? L('الوصفة', 'Prescription') : L('وصفة جديدة', 'New prescription')} onClose={onClose} footer={<>
       {rx && (p.status === 'open' || can('delete')) && <button className="btn danger" data-tour="rx-delete" disabled={saving} onClick={() => once(remove)}>{L('حذف', 'Delete')}</button>}
       <button className="btn" disabled={saving} onClick={() => once(() => save())}>{L('حفظ', 'Save')}</button>
-      {p.status === 'open' && <button className="btn pri" onClick={() => once(() => save(true))} disabled={saving || !p.lines.some((l) => l.itemId)}><Icon n="cart" />{L('اصرف للبيع', 'Dispense')}</button>}</>}>
+      {p.status === 'open' && <button className="btn pri" onClick={() => once(() => save(true))} disabled={saving || !p.lines.some((l) => l.itemId && !l.refused)}><Icon n="cart" />{L('اصرف للبيع', 'Dispense')}</button>}</>}>
       <PhotoPick onFile={onPhoto} camLabel={p.image ? L('صوّر من جديد', 'Retake') : L('صوّر الوصفة', 'Photograph')} pickLabel={L('من الصور', 'From gallery')} />
       {p.source === 'online' && <div className="alert g col" style={{ gap: 8 }}>
         <b>{L('طلب من صفحة الزبائن', 'Order from the customer page')}</b>

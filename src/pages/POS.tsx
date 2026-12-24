@@ -129,6 +129,7 @@ export default function POS() {
     return () => { on = false; };
   }, [param]); // eslint-disable-line react-hooks/exhaustive-deps
   function loadRx({ rx, lines, left }: RxLoad, add: boolean) {
+    if (!lines.length) { setLeft(left); setAsking(null); return; } // nothing to sell from it: the next sale must not be linked to it
     const f = rx.delivery && !rx.delivery.done ? rx.delivery.fee || 0 : 0; // home delivery: its fee goes on the invoice (editable)
     if (add) { setCart((c) => addLines(c, lines)); setFee((x) => x + f); setCustomerId((x) => x || rx.customerId || ''); }
     else { resetInvoice(); setCart(lines); setFee(f); setCustomerId(rx.customerId || ''); }

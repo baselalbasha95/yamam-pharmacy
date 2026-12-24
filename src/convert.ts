@@ -8,7 +8,7 @@ import { saveCopy } from './site';
 import type { AppSettings } from './settings';
 
 /** Shared row 'convert': which device converts, or the last conversion that was done. */
-export interface ConvertMark { device: string; at: number; factor: number; userId?: string; done?: boolean }
+export interface ConvertMark { device: string; at: number; factor: number; /** all conversions together */ total?: number; userId?: string; done?: boolean }
 export interface ConvertPreview { items: number; batches: number; refs: number; records: number; tiny: number; lastAt: number; sample?: { name: string; price: [number, number] };
   customers: [number, number]; suppliers: [number, number]; insurers: [number, number]; sales: [number, number] }
 
@@ -39,7 +39,7 @@ const mark = async () => (await db.shared.get('convert'))?.value as ConvertMark 
 export async function convertMoney(f: number, dec: number, lastAt: number) {
   if (!(f > 0) || !Number.isFinite(f) || f === 1) throw new Error('factor');
   if (sessionStorage.getItem('posDraft')) throw new Error('draft');
-  const synced = !!(await getConfig()).enabled, before = await mark(), mine: ConvertMark = { device: deviceId(), at: Date.now(), factor: f, userId: getCurrentUser() };
+  const synced = !!(await getConfig()).enabled, before = await mark(), mine: ConvertMark = { device: deviceId(), at: Date.now(), factor: f, total: (before?.done ? before.total ?? before.factor : 1) * f, userId: getCurrentUser() };
   /** Everything here and there is the same, and nobody else is converting. */
   const ready = async (own: boolean) => {
     if (!(await syncedNow())) throw new Error('offline');

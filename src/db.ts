@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { matchMedicine } from './match';
 
 // =====================================================================================
 // Data model
@@ -161,7 +162,7 @@ export function deviceId() {
 /** Add a line to the shortages / order notebook (requests). Used by the Shortages page and by AI actions after the user confirms. */
 export async function addShortage(r: { name: string; itemId?: string; qty?: number; customerName?: string; phone?: string }) {
   const name = r.name.trim();
-  const itemId = r.itemId || (await db.items.toArray()).find((i) => normName(i.name) === normName(name))?.id;
+  const itemId = r.itemId || matchMedicine(await db.items.toArray(), name).item?.id;
   await db.requests.add({ id: uid(), at: Date.now(), name, itemId, customerName: r.customerName, phone: r.phone, qty: r.qty || 1, status: 'open', userId: currentUserId });
   await audit('shortage', `${name} × ${r.qty || 1}`);
 }
@@ -320,15 +321,17 @@ export async function returnSale(id: string) {
 
 export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId' | 'device'>) {
   finite(p.total, p.paid, ...p.lines.flatMap((l) => [l.qty, l.cost]));
-  return db.transaction('rw', [db.purchases, db.batches, db.moves, db.suppliers, db.ledger, db.requests], async () => {
+  return db.transaction('rw', [db.purchases, db.batches, db.moves, db.suppliers, db.ledger, db.requests, db.items], async () => {
     const pur: Purchase = { ...p, id: uid(), at: Date.now(), userId: currentUserId, device: deviceId() };
     await db.purchases.add(pur);
     for (const l of p.lines) await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo, supplierId: p.supplierId, purchaseId: pur.id }, 'purchase:' + pur.id);
     if (p.supplierId) await ledgerAdd('supplier', p.supplierId, p.total - p.paid, 'purchase:' + pur.id);
     // shortages book: customer requests for these items have arrived
     const ids = new Set(p.lines.map((l) => l.itemId)); const names = p.lines.map((l) => normName(l.name));
+    const got = (await db.items.bulkGet([...ids])).filter((i) => !!i);
+    const means = (name: string) => { const m = matchMedicine(got, name); return !!m.item || m.options.length > 1; }; // several strengths came and none was asked for: she looks
     for (const r of await db.requests.where('status').equals('open').toArray())
-      if ((r.itemId && ids.has(r.itemId)) || names.some((n) => n && (n.includes(normName(r.name)) || normName(r.name).includes(n)))) await db.requests.update(r.id, { status: 'arrived', arrivedAt: Date.now() });
+      if (r.itemId ? ids.has(r.itemId) : means(r.name) || names.some((n) => n && normName(r.name) && (n.includes(normName(r.name)) || normName(r.name).includes(n)))) await db.requests.update(r.id, { status: 'arrived', arrivedAt: Date.now() });
     return pur;
   });
 }

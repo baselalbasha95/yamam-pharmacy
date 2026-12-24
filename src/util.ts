@@ -6,13 +6,6 @@ export const startOfDay = (iso: string) => new Date(iso + 'T00:00:00').getTime()
 export const fmtDate = (ms: number) => localDate(new Date(ms));
 export const fmtTime = (ms: number) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-export function downloadText(name: string, text: string, type = 'text/plain') {
-  const blob = new Blob([text], { type });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
 export function toCSV(rows: (string | number)[][]) {
   const esc = (v: string | number) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\n');

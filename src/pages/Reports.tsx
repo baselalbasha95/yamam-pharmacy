@@ -10,7 +10,8 @@ import { lineQty, plainQty } from '../parts';
 import { ExpiredLoss } from './ExpiredLoss';
 import AuditLog from './AuditLog';
 import MonthlyReport from './MonthlyReport';
-import { addDays, daysUntil, downloadText, fmtDate, fullName, startOfDay, toCSV, today } from '../util';
+import { addDays, daysUntil, fmtDate, fullName, startOfDay, toCSV, today } from '../util';
+import { downloadText } from '../saveFile';
 
 export default function Reports() {
   const { L, s, money } = useSettings();

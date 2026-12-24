@@ -30,6 +30,7 @@ const ERR: Record<string, [string, string]> = {
   offline: ['ما قدرنا نتصل بالسحابة. لازم يكون في نت والمزامنة شغّالة لنتأكد إنو كل الأجهزة على نفس الأرقام. ما تغيّر شي.', 'Could not reach the cloud. Internet and sync are needed to be sure every device has the same numbers. Nothing was changed.'],
   pending: ['لسا في تغييرات عم تتزامن. استني شوي وجرّبي من جديد. ما تغيّر شي.', 'Some changes are still syncing. Wait a moment and try again. Nothing was changed.'],
   other: ['في جهاز تاني عم يعمل التحويل أو عملو هلق. ما تغيّر شي من هون.', 'Another device is converting or has just done it. Nothing was changed from here.'],
+  copy: ['ما انحفظت نسخة من البيانات، فما عملنا التحويل. ما تغيّر شي.', 'No copy of the data was saved, so nothing was converted. Nothing was changed.'],
   draft: ['في فاتورة عم تتجهّز بصفحة البيع على هالجهاز. خلّصيها أو الغيها أول.', 'An invoice is being prepared on the Sell page of this device. Finish or cancel it first.'],
 };
 export const convertError = (code: string): [string, string] => ERR[code] || ['ما انعمل التحويل، والبيانات ضلّت متل ما هي: ' + code, 'Not converted, your data is unchanged: ' + code];
@@ -48,7 +49,7 @@ export async function convertMoney(f: number, dec: number, lastAt: number) {
     if (own ? m?.device !== mine.device || m.at !== mine.at : m && (m.done ? m.at !== lastAt : m.device !== mine.device && Date.now() - m.at < 3 * 60_000)) throw new Error('other');
   };
   await ready(false);
-  await saveCopy('before-convert');
+  if (!(await saveCopy('before-convert'))) throw new Error('copy');
   await ready(false); // the copy took its time; the next step must follow right after a look at the others
   // One device at a time: put our name in the shared row, give another device time to do the same, and see whose name stayed.
   await db.shared.put({ key: 'convert', value: mine });

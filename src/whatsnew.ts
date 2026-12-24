@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-24e', steps: [
+    { route: 'settings', sel: '[data-tour="settings-backup"]', t: ['حفظ الملفات من تطبيق الأندرويد', 'Saving files from the Android app'], b: ['كان زر «نزّل نسخة احتياطية» ما يعمل شي بتطبيق الأندرويد. هلق التلفون بيسألك وين تحفظي الملف. إذا التطبيق عندك قديم بيطلعلك تنزيل النسخة الجديدة: ثبّتيها فوق القديمة، والبيانات بتضل.', 'The backup button did nothing in the Android app. Now the phone asks where to keep the file. If your installed app is old, it offers the new version: install it over the old one; your data stays.'] },
+  ] },
   { id: '2026-12-24d', steps: [
     { route: 'items', sel: '[data-tour="items-tools"]', topic: 'items.parts' },
     { route: 'suppliers', sel: '[data-tour="suppliers-receive"]', topic: 'suppliers.cheap' },

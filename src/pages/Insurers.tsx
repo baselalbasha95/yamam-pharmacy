@@ -7,7 +7,8 @@ import { db, uid, recordPayment, type Insurer } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { Empty, Field, Icon, Modal, Money, AmountInput, useOnce } from '../components/ui';
-import { downloadText, fmtDate, toCSV, today } from '../util';
+import { fmtDate, toCSV, today } from '../util';
+import { downloadText } from '../saveFile';
 
 export default function InsurersTab() {
   const { L } = useSettings();

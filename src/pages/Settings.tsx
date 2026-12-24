@@ -22,7 +22,8 @@ import { useSettings, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type Ap
 import { LANG_CHOICES } from '../i18n';
 import { Field, Icon, Money } from '../components/ui';
 import { Help } from '../components/Help';
-import { downloadText, today, isTouch, imageToDataURL } from '../util';
+import { today, isTouch, imageToDataURL } from '../util';
+import { downloadText } from '../saveFile';
 import { aiChat } from '../ai';
 import { markBusy } from '../update';
 
@@ -49,10 +50,15 @@ export default function Settings() {
     try { const r = await aiChat(d.ai, 'Reply with one short sentence.', [{ role: 'user', text: d.lang === 'ar' ? 'قل مرحباً للصيدلي' : 'Say hello to the pharmacist' }]); setTest('✓ ' + r); }
     catch (e) { setTest('⚠ ' + (e as Error).message); }
   }
-  async function backup() { downloadText(`pharmacy-backup-${today()}.json`, JSON.stringify(await exportAll()), 'application/json'); }
+  async function backup() {
+    const done = await downloadText(`pharmacy-backup-${today()}.json`, JSON.stringify(await exportAll()), 'application/json');
+    if (done && inNativeApp()) alert(L('انحفظت النسخة بالمكان اللي اخترتيه.', 'The backup was saved where you chose.')); // a browser shows its own download
+  }
   async function restore(f: File) {
     if (!confirm(L('الاستعادة بترجّع كل شي متل ما كان بهالنسخة، على كل الأجهزة، واللي انعمل بعدها بينشال. منحفظلك نسخة من البيانات الحالية كملف قبل. متأكدة؟', 'Restoring puts everything back as it was in this backup, on every device; what was done after it is removed. A copy of the current data is saved as a file first. Continue?'))) return;
-    try { const json = JSON.parse(await f.text()); await saveCopy('before-restore'); await importAll(json); }
+    try { const json = JSON.parse(await f.text());
+      if (!(await saveCopy('before-restore'))) { alert(L('ما انعملت الاستعادة لأنو ما انحفظت نسخة من البيانات الحالية. ما تغيّر شي.', 'Not restored, because no copy of the current data was saved. Nothing was changed.')); return; }
+      await importAll(json); }
     catch (e) { alert(L('ما انعملت الاستعادة، والبيانات ضلّت متل ما هي. الملف مش نسخة احتياطية كاملة من التطبيق.', 'Not restored, your data is unchanged. This file is not a complete backup from the app.') + '\n' + (e as Error).message); return; }
     await audit('restore', f.name); location.reload();
   }

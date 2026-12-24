@@ -91,8 +91,8 @@ with sync_playwright() as p:
     section('loading', loading)
 
     def expired():
-        t = find('زنجبيلون').first.inner_text(); check('an all-expired medicine shows 0 available and 10 expired', 'متوفر 0' in t.replace('\n', ' ') and '10' in t and 'منتهي' in t, t)
-        pg.locator('.prod-info').first.click(); pg.wait_for_timeout(300); t = pg.locator('.modal').inner_text().replace('\n', ' '); check('so does its window, with the full name', 'متوفر 0' in t and 'منتهي' in t and 'زنجبيلون 10 mg' in t, t); close()
+        t = find('زنجبيلون').first.inner_text(); check('an all-expired medicine shows 0 available and 10 expired', find('زنجبيلون').first.locator('[title="متوفر"]').inner_text() == '0' and '10' in t and 'منتهي' in t, t)
+        pg.locator('.prod').first.click(button='right'); pg.wait_for_timeout(300); t = pg.locator('.modal').inner_text().replace('\n', ' '); check('so does its window, with the full name', 'متوفر 0' in t and 'منتهي' in t and 'زنجبيلون 10 mg' in t, t); close()
         add('زنجبيلون'); check('and the invoice line', 'منتهي' in cart.locator('.cart-line').inner_text(), cart.locator('.cart-line').inner_text()); find('زنجبيلون'); shot('expired')
         n = len(rows('sales')); say['yes'] = False; done.click(); pg.wait_for_timeout(500); say['yes'] = True
         check('selling it asks first, and "no" sells nothing', len(rows('sales')) == n and any('منتهية' in a for a in asked), asked); asked.clear()
@@ -108,17 +108,18 @@ with sync_playwright() as p:
     section('returned', returned)
 
     def names():
-        sent.clear(); add('علبتينو', 1); t = cart.locator('.cart-line').inner_text(); full = 'علبتينو 60 حبة' if '60' in t else 'علبتينو 30 حبة'
+        sent.clear(); add('علبتينو', 1); t = cart.locator('.cart-line').inner_text().replace('\n', ' '); full = 'علبتينو 60 حبة' if '60' in t else 'علبتينو 30 حبة'
         check('the invoice line says which pack', full in t, t); pg.wait_for_timeout(1200); check('so does the customer screen', any(full in json.loads(b)['cart']['lines'][0]['name'] for u, b in sent if 'site/cart' in u and '"lines"' in b), sent)
         done.click(); pg.wait_for_timeout(900); check('and the saved sale and its receipt', last()['lines'][0]['name'] == full and full in pg.locator('.print-area').inner_text(), last()['lines'])
-        close(); pg.click('[data-tour="pos-tabs"] button >> nth=1'); pg.wait_for_timeout(500); check('and the invoice list', full in pg.locator('[data-tour="pos-day"] + .scroll').inner_text()); nav('pos')
+        close(); pg.click('[data-tour="pos-more"]'); pg.click('[data-tour="pos-history"]'); pg.wait_for_timeout(500); check('and the invoice list', full in pg.locator('[data-tour="pos-day"] + .scroll').inner_text()); pg.click('[data-tour="pos-back"]')
     section('names', names)
 
     def insurer():
-        add('علبتينو'); sel = cart.locator('label.field', has_text='تأمين صحي').locator('select'); sel.select_option('ins'); clear(); add('علبتينو')
-        check('a cancelled invoice leaves no insurer behind', sel.input_value() == '', sel.input_value())
-        sel.select_option('ins'); cart.locator('button:text-is("حذف")').click(); pg.wait_for_timeout(200); add('علبتينو'); check('nor does removing the last line', sel.input_value() == '', sel.input_value())
-        sel.select_option('ins'); cart.locator('select').first.select_option('cu'); done.click(); pg.wait_for_timeout(900)
+        ins = lambda: (pg.click('[data-tour="pos-insurance"]'), sel.select_option('ins'))  # the field opens from its button, and is gone again when nothing is chosen
+        add('علبتينو'); sel = cart.locator('label.field', has_text='تأمين صحي').locator('select'); ins(); clear(); add('علبتينو')
+        check('a cancelled invoice leaves no insurer behind', sel.count() == 0 or sel.input_value() == '', cart.inner_text())
+        ins(); cart.locator('.qty button[aria-label="حذف"]').click(); pg.wait_for_timeout(200); add('علبتينو'); check('nor does removing the last line', sel.count() == 0 or sel.input_value() == '', cart.inner_text())
+        ins(); cart.locator('select').first.select_option('cu'); done.click(); pg.wait_for_timeout(900)
         msg = urllib.parse.unquote(pg.locator('.modal a[href*="wa.me"]').get_attribute('href')); s = last()
         check('the WhatsApp invoice puts the insurer\'s part on the insurer', s['insurerShare'] > 0 and 'على التأمين' in msg and 'على الحساب' not in msg, msg)
     section('insurer', insurer)
@@ -154,7 +155,7 @@ with sync_playwright() as p:
     def drawer():
         nav('cash'); t = pg.locator('.main').inner_text().replace(',', ''); cash = sum(s['paid'] for s in rows('sales') if s.get('device') == dev and s['method'] == 'cash'); refunds = sum(s['paid'] for s in rows('sales') if s.get('returned') and s['method'] == 'cash')
         check('cash paid to a supplier on this device comes off the drawer', str(5000 + cash - refunds - 700) in t, (5000 + cash - refunds - 700, t[:600]))
-        pg.evaluate("location.hash='pos'"); pg.wait_for_timeout(500); close_tours(pg); pg.click('[data-tour="pos-tabs"] button >> nth=1'); pg.fill('[data-tour="pos-day"] input', day(-40)); pg.wait_for_timeout(500); pg.click('tr:has-text("OLD-1")'); pg.wait_for_timeout(300); pg.click('.modal button:text-is("مرتجع")'); pg.wait_for_timeout(800)
+        pg.evaluate("location.hash='pos'"); pg.wait_for_timeout(500); close_tours(pg); pg.click('[data-tour="pos-more"]'); pg.click('[data-tour="pos-history"]'); pg.fill('[data-tour="pos-day"] input', day(-40)); pg.wait_for_timeout(500); pg.click('tr:has-text("OLD-1")'); pg.wait_for_timeout(300); pg.click('.modal button:text-is("مرتجع")'); pg.wait_for_timeout(800)
         nav('cash'); t = pg.locator('.main').inner_text().replace(',', ''); check('so does the refund of an invoice 40 days old', str(5000 + cash - refunds - 700 - 1000) in t, (5000 + cash - refunds - 1700, t[:600])); nav('pos')
     section('drawer', drawer)
 

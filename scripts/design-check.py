@@ -41,11 +41,11 @@ with sync_playwright() as p:
             shot(a, f'd-{tag}-{n}')
         def sell(name): a.fill('[data-tour="pos-search"] input', name); a.wait_for_timeout(400); a.locator('.prod', has_text=name).first.click(position={'x': 30, 'y': 30}); a.wait_for_timeout(200)
         try:
-            look('home', '[data-tour="home-fridge"]')
+            look('home', '.main'); a.click('.home-more'); a.wait_for_timeout(400); look('home-more', '.home-details')
             nav(a, 'pos'); a.fill('[data-tour="pos-search"] input', 'Testadol'); a.wait_for_timeout(500); look('card', '.prod')
             a.locator('[data-tour="pos-substitute"]').click(); look('subs', '.modal'); a.locator('.modal button[aria-label]').first.click(); a.wait_for_timeout(300)
             for x in ('Testadol', 'Paraforte', 'Moxitest'): sell(x)
-            a.locator('#cart select').first.select_option('t-cust'); a.locator('[data-tour="pos-safety"]').scroll_into_view_if_needed(); look('safety', '[data-tour="pos-safety"], [data-tour="pos-swap"]')
+            a.locator('#cart select').first.select_option('t-cust'); a.locator('[data-tour="pos-safety"]').scroll_into_view_if_needed(); look('safety', '[data-tour="pos-safety"], [data-tour="pos-swap"]'); a.locator('[data-tour="pos-paid"] button').nth(1).click(); a.wait_for_timeout(300); look('pos', '.main')
             nav(a, 'items'); a.locator('.tabs button', has_text='بلا مادة فعالة').click(); a.wait_for_timeout(400); a.locator('button:has-text("اقترح المواد الفعالة")').click(); a.wait_for_timeout(1500); look('fill', '[data-tour="items-nogeneric"]')
             a.locator('[data-tour="items-pricechange"]').click(); m = a.locator('.modal'); m.locator('select').nth(0).select_option('category'); m.locator('select').nth(1).select_option('تجربة'); m.locator('input[inputmode=decimal]').fill('10'); look('prices', '.modal'); a.keyboard.press('Escape')
             nav(a, 'items'); a.locator('.tabs button', has_text='حرارة البراد').click(); look('fridge', '[data-tour="fridge-log"]')

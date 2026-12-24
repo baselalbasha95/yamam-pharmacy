@@ -269,11 +269,11 @@ export function AIFab({ route, onSettings, onShortages }: { route: string; onSet
     <>
       {menu && <div className="ai-menu-bg" onClick={() => setMenu(false)} />}
       {menu && (
-        <div className={'ai-menu' + (route === 'pos' ? ' low' : '')} role="menu" aria-label={L('المساعد الذكي', 'AI assistant')}>
+        <div className={'ai-menu'} role="menu" aria-label={L('المساعد الذكي', 'AI assistant')}>
           {opts.map((o, i) => <button key={o.k} role="menuitem" className={'ai-menu-item' + (o.k === 'call' ? ' is-call' : '')} style={{ animationDelay: `${(opts.length - 1 - i) * 45}ms` }} onClick={o.run}><span>{o.label}</span><i>{o.icon}</i></button>)}
         </div>
       )}
-      <button className={'fab ai-fab' + (route === 'pos' ? ' low' : '') + (menu ? ' on' : '')} onClick={() => { if (open) { setOpen(null); return; } setMenu((v) => !v); }} aria-label={L('المساعد الذكي', 'AI assistant')} aria-expanded={menu || !!open}><Icon n={menu || open ? 'x' : 'spark'} /></button>
+      {route !== 'pos' && <button className={'fab ai-fab' + (menu ? ' on' : '')} onClick={() => { if (open) { setOpen(null); return; } setMenu((v) => !v); }} aria-label={L('المساعد الذكي', 'AI assistant')} aria-expanded={menu || !!open}><Icon n={menu || open ? 'x' : 'spark'} /></button>}
       {open && (
         <div className="aipanel" role="dialog" aria-label={L('المساعد الذكي', 'AI assistant')}>
           <div className="spread"><b>{L('المساعد الذكي', 'AI assistant')}</b><button className="btn sm ghost" onClick={() => setOpen(null)} aria-label={L('سكّر', 'Close')}><Icon n="x" /></button></div>

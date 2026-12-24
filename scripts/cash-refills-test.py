@@ -21,7 +21,7 @@ with sync_playwright() as p:
     pg.click("#cart >> text=إتمام البيع"); pg.wait_for_timeout(600); pg.click(".modal button:text-is('تم')")
     # debt sale of glucophage to abu mohammad -> refill resets
     pg.fill("input.in >> nth=0","ديابو روي"); pg.wait_for_timeout(300); pg.click(".prod >> nth=0")
-    pg.locator("#cart select").nth(0).select_option(label="أبو محمد"); pg.locator("#cart select").nth(1).select_option("debt")
+    pg.locator("#cart select").nth(0).select_option(label="أبو محمد"); pg.click('#cart [data-pay="debt"]')
     pg.click("#cart >> text=إتمام البيع"); pg.wait_for_timeout(600); pg.click(".modal button:text-is('تم')")
     pg.evaluate("location.hash='cash'"); pg.wait_for_timeout(1000)
     pg.screenshot(path="/home/claude/shots/dbg-cash.jpg",type="jpeg",quality=60)

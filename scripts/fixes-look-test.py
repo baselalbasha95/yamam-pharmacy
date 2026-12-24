@@ -30,7 +30,7 @@ with sync_playwright() as p:
         pg = br.new_context(viewport={'width': w, 'height': h}, **({'has_touch': True, 'is_mobile': True} if w < 500 else {}), **k).new_page()
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept()); return pg
     a = page(); a.goto(B); a.wait_for_timeout(3000)
-    ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(5000); fresh(a)
+    a.evaluate("localStorage.homeMore = '1'"); ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(5000); fresh(a)
 
     def store(w=1366, **k):
         card = {**CARD, **k.pop('card', {})}; pg = page(w, 844, **k)

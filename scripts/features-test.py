@@ -25,7 +25,7 @@ with sync_playwright() as p:
     # sale: 3 panadol to abu mohammad with insurer, cash
     nav(pg,'pos'); pg.fill("input.in >> nth=0","سيناروي"); pg.wait_for_timeout(300); pg.locator(".prod",has_text="سيناروي").filter(has_not_text="إكسترا").first.click(); pg.fill(".qty input","3")
     pg.locator("#cart select").nth(0).select_option(label="أبو محمد"); pg.wait_for_timeout(300)
-    pg.locator("#cart select").last.select_option(label="الضمان (80%)"); pg.wait_for_timeout(300)
+    pg.click('[data-tour="pos-insurance"]'); pg.locator("#cart select").last.select_option(label="الضمان (80%)"); pg.wait_for_timeout(300)
     print("cart:", pg.locator("#cart").inner_text().replace("\n"," | ")[-400:])
     btn(pg,'إتمام البيع','#cart'); pg.wait_for_timeout(700); print("receipt:", pg.locator(".modal").inner_text().replace("\n"," | ")[:400]); pg.click(".modal button:text-is('تم')")
     # shortages: request then purchase

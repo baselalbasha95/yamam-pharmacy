@@ -27,6 +27,7 @@ def setup(pg, name, sample, prefix):
     pg.click("button.btn.pri"); pg.wait_for_timeout(1500); close_tours(pg); pg.wait_for_timeout(300)
     make_admin(pg); close_tours(pg)
     pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(700)
+    if not pg.locator("input[placeholder='http://192.168.1.10:8090']").is_visible(): pg.click("summary:has-text('PocketBase')")  # folded where the cloud is available
     pg.fill("input[placeholder='http://192.168.1.10:8090']", URL.rstrip('/'))
     sec = pg.locator("section", has_text="المزامنة بين الأجهزة")
     sec.locator("input[type=password]").fill(KEY)
@@ -43,7 +44,7 @@ def sell(pg, item, qty, customer):
     pg.fill(".qty input", str(qty))
     cart = pg.locator("#cart")
     cart.locator("select").nth(0).select_option(label=customer)
-    cart.locator("select").nth(1).select_option("debt")
+    cart.locator('[data-pay="debt"]').click()
     cart.locator("text=إتمام البيع").click(); pg.wait_for_timeout(800)
     no = pg.locator(".modal h2").inner_text()
     pg.click(".modal >> text=تم"); return no
@@ -85,7 +86,7 @@ with sync_playwright() as p:
     print("A sync box:", A.locator("section", has_text="المزامنة بين الأجهزة").locator(".alert").all_inner_texts())
     print("B sync box:", B.locator("section", has_text="المزامنة بين الأجهزة").locator(".alert").all_inner_texts())
     print("after delete A", snapshot(A)["customers"], "B", snapshot(B)["customers"])
-    B.evaluate("location.hash='pos'"); B.wait_for_timeout(500); B.click("text=الفواتير والمرتجعات"); B.wait_for_timeout(500)
+    B.evaluate("location.hash='pos'"); B.wait_for_timeout(500); B.click('[data-tour="pos-more"]'); B.click('[data-tour="pos-history"]'); B.wait_for_timeout(500)
     B.screenshot(path="/home/claude/shots/sync-B-history.jpg", type="jpeg", quality=70)
     A.evaluate("location.hash='home'"); A.wait_for_timeout(800); A.screenshot(path="/home/claude/shots/sync-A-home.jpg", type="jpeg", quality=70)
     b.close()

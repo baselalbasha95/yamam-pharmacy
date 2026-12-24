@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { db, uid, audit, commitPurchase, recordPayment, stockSplit, type Supplier, type PurchaseLine, type Item, type PayMethod } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
+import { markSent } from '../orderSent';
 import { useNav } from '../App';
 import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, PAY_METHODS, payLabel, Qty, useOnce } from '../components/ui';
 import { addDays, fmtDate, fullName, imageToDataURL, norm, startOfDay, today } from '../util';
@@ -214,7 +215,7 @@ function OrderSuggest({ suppliers }: { suppliers: Supplier[] }) {
       <div className="row">
         <select className="in" style={{ width: 220 }} value={sup} onChange={(e) => setSup(e.target.value)} aria-label={L('المورد', 'Supplier')}><option value="">{L('اختار مورد', 'Choose supplier')}</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         {sup && <label className="check small" data-tour="order-mine"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />{L('بس اللي هو أرخص فيهن', 'Only what they sell cheapest')} (<span className="num">{cheapHere.length}</span>)</label>}
-        <a className={'btn' + (phone ? '' : ' disabled')} href={phone ? `https://wa.me/${waNumber(phone)}?text=${text}` : undefined} target="_blank" rel="noreferrer" aria-disabled={!phone}>{L('ابعت الطلبية واتساب', 'Send order on WhatsApp')}</a>
+        <a className={'btn' + (phone ? '' : ' disabled')} href={phone ? `https://wa.me/${waNumber(phone)}?text=${text}` : undefined} target="_blank" rel="noreferrer" aria-disabled={!phone} onClick={() => { if (phone) void markSent(mine ? sup : 'all'); }}>{L('ابعت الطلبية واتساب', 'Send order on WhatsApp')}</a>
         <button className="btn" onClick={ask} disabled={busy}>{busy ? <span className="spin" /> : <Icon n="spark" />}{L('خلي الذكاء الاصطناعي يراجعها', 'Let AI review it')}</button>
       </div>
       {ai && <div className="alert g" style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{ai}</div>}

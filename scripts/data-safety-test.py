@@ -51,8 +51,8 @@ with sync_playwright() as p:
     def sell(pg, name, qty, customer, paid=None):
         nav(pg, 'pos'); pg.fill('input.in >> nth=0', name); pg.wait_for_timeout(400); pg.click('.prod >> nth=0'); pg.wait_for_timeout(300)
         pg.fill('.qty input', str(qty)); cart = pg.locator('#cart'); cart.locator('select').nth(0).select_option(label=customer)
-        if paid is None: cart.locator('select').nth(1).select_option('debt')
-        else: cart.locator('label.field', has_text='المدفوع').locator('input').fill(paid)
+        if paid is None: cart.locator('[data-pay="debt"]').click()
+        else: cart.locator('[data-paid="other"]').click(); cart.locator('label.field', has_text='المدفوع').locator('input').fill(paid)
         cart.locator('button:has-text("إتمام البيع")').click(); pg.wait_for_timeout(1200)
         if pg.locator('.modal').count(): pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
         return max(rows(pg, 'sales'), key=lambda s: s['at'])
@@ -82,7 +82,7 @@ with sync_playwright() as p:
             check(f'the rest of {typed} went on the account', cust(a, 'أم أحمد')['balance'] == before + s['total'] - n, cust(a, 'أم أحمد'))
         nav(a, 'pos'); a.fill('input.in >> nth=0', 'سيناروي'); a.wait_for_timeout(400); a.click('.prod >> nth=0'); q = a.locator('.qty input'); q.fill('٣'); a.wait_for_timeout(200)
         check('quantity ٣ is 3', q.input_value() == '3'); q.fill(''); a.wait_for_timeout(200); check('the quantity box can be emptied', q.input_value() == '')
-        a.locator('#cart button:text-is("إلغاء")').last.click(); a.wait_for_timeout(400)
+        a.locator('[data-tour="pos-clear"]').click(); a.wait_for_timeout(400)
         nav(a, 'customers'); a.click('td:has-text("أم أحمد")'); a.wait_for_timeout(500); before = cust(a, 'أم أحمد')['balance']
         a.locator('.modal input[inputmode=decimal]').last.fill('١٬٠٠٠'); a.locator('.modal button:has-text("سجّل")').last.click(); a.wait_for_timeout(800)
         check('customer payment ١٬٠٠٠', cust(a, 'أم أحمد')['balance'] == before - 1000, (before, cust(a, 'أم أحمد')['balance'])); a.keyboard.press('Escape')

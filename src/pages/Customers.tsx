@@ -1,7 +1,7 @@
 import { readAmount, typeAmount } from '../prices';
 import { MedSheet } from '../components/MedSheet';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { db, uid, recordPayment, type Customer, type PayMethod, type Sale, type Payment } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
@@ -26,6 +26,7 @@ export default function Customers() {
   const dueN = dueRefills(all, s.refillDaysBefore).length;
   const [q, setQ] = useState(''); const [onlyDebt, setOnlyDebt] = useState(false);
   const [edit, setEdit] = useState<Customer | 'new' | null>(null);
+  useEffect(() => { if (param?.startsWith('edit:')) void db.customers.get(param.slice(5)).then((c) => c && setEdit(c)); }, [param]); // from the search on the home page
   const list = (useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || []).filter((c) => matches(q, c.name, c.phone, cardCode(c.id)) && (!onlyDebt || c.balance > 0));
   const totalDebt = list.reduce((a, c) => a + Math.max(0, c.balance), 0);
   return (

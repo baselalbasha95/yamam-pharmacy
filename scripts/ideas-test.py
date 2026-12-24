@@ -40,7 +40,7 @@ with sync_playwright() as p:
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
         pg.route('**/generativelanguage.googleapis.com/**', gemini); return pg
     a = page(1366, 860); a.goto(B); a.wait_for_timeout(3000)
-    ins = a.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); a.check("input[type=checkbox]"); a.click("button.btn.pri"); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
+    a.evaluate("localStorage.homeMore = '1'"); ins = a.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); a.check("input[type=checkbox]"); a.click("button.btn.pri"); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
     items = a.evaluate(READ, 'items'); NAMES += [i['name'] for i in items]; SHELF = [i['name'] + ' ' + i['strength'] for i in items[:2]]
     check('setup: sample items', len(items) > 20, len(items))
     # admin (AI settings) + a fake key
@@ -54,7 +54,7 @@ with sync_playwright() as p:
     # --- barcode in item details (Sell and Medicines)
     def t_barcode():
         nav(a, 'pos'); a.fill('[data-tour="pos-search"] input', with_bc['name']); a.wait_for_timeout(600)
-        a.locator('.prod', has_text=with_bc['name']).first.locator('.prod-info').click(); a.wait_for_timeout(500)
+        a.locator('.prod', has_text=with_bc['name']).first.click(button='right'); a.wait_for_timeout(500)
         check('sell: "i" opens details with barcode bars', a.locator('.modal [data-tour="item-barcode"] svg').count() == 1)
         close_modals(a)
         nav(a, 'items'); a.fill('input.in >> nth=0', with_bc['name']); a.wait_for_timeout(500)

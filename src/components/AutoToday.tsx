@@ -1,6 +1,6 @@
 // "جاهز لحالو": what the app prepared by itself today (src/auto.ts), each with one button to act.
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { db, uid, audit, setItemPrice } from '../db';
 import { useSettings } from '../settings';
 import { useAuth } from '../auth';
@@ -8,12 +8,14 @@ import { useNav } from '../App';
 import { Money, useOnce } from './ui';
 import { Help } from './Help';
 import { anomalies, costRises, expiringSlow, orderText, reorderBySupplier } from '../auto';
+import { markSent } from '../orderSent';
 import { dollarChanges, getRate } from '../dollar';
 import { fullName, today } from '../util';
 
 const wa = (p?: string) => (p || '').replace(/[^\d]/g, '').replace(/^0/, '963');
 
-export function AutoToday() {
+/** `onCount`: how many kinds of suggestions there are besides today's order (the home page points at them). */
+export function AutoToday({ onCount }: { onCount?: (n: number) => void }) {
   const { L, s } = useSettings();
   const { can, user } = useAuth();
   const { go } = useNav();
@@ -25,6 +27,8 @@ export function AutoToday() {
     odd: can('settings') ? await anomalies() : [],
     usd: can('items.edit') ? await getRate().then(async (r) => (r ? { rate: r.rate, list: dollarChanges(await db.items.filter((i) => !!i.usd).toArray(), r.rate, s.currency.decimals) } : null)) : null,
   }), [user?.role, s.currency.decimals]);
+  const kinds = d ? [d.slow, d.rises, d.odd, d.usd?.list || []].filter((x) => x.length).length : 0;
+  useEffect(() => { if (d) onCount?.(kinds); }, [d, kinds]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d) return null;
   const items = d.orders.reduce((a, o) => a + o.lines.length, 0);
   if (!items && !d.slow.length && !d.rises.length && !d.odd.length && !d.usd?.list.length) return null;
@@ -47,8 +51,8 @@ export function AutoToday() {
           <div key={o.supplierId || 'none'} className="spread small" style={{ gap: 8, flexWrap: 'wrap' }}>
             <span>{o.name || L('بلا مورد معروف', 'No known supplier')} · <span className="num">{o.lines.length}</span> {L('صنف', 'items')}</span>
             <div className="row" style={{ gap: 6 }}>
-              {o.phone ? <a className="btn sm pri" target="_blank" rel="noreferrer" href={`https://wa.me/${wa(o.phone)}?text=${encodeURIComponent(orderText(o, s.pharmacyName, L))}`}>{L('ابعتها واتساب', 'Send on WhatsApp')}</a>
-                : <a className="btn sm" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(orderText(o, s.pharmacyName, L))}`}>{L('واتساب', 'WhatsApp')}</a>}
+              {o.phone ? <a className="btn sm pri" target="_blank" rel="noreferrer" onClick={() => void markSent(o.supplierId || 'none')} href={`https://wa.me/${wa(o.phone)}?text=${encodeURIComponent(orderText(o, s.pharmacyName, L))}`}>{L('ابعتها واتساب', 'Send on WhatsApp')}</a>
+                : <a className="btn sm" target="_blank" rel="noreferrer" onClick={() => void markSent(o.supplierId || 'none')} href={`https://wa.me/?text=${encodeURIComponent(orderText(o, s.pharmacyName, L))}`}>{L('واتساب', 'WhatsApp')}</a>}
             </div>
           </div>))}
         <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => go('suppliers', 'order')}>{L('شوف التفاصيل وعدّلها', 'See and edit details')}</button>

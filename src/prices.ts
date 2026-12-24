@@ -26,3 +26,10 @@ export function typeAmount(next: string, prev: string): string {
   const t = next.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[−–]/g, '-').replace(/٬/g, ',').replace(/٫/g, '.').replace(/[^\d.,-]/g, '').replace(/(\d)[.,-]+$/, (m) => m.slice(0, 2));
   return t === '' || t === '-' || Number.isFinite(readAmount(t)) || /^-?[.,]$/.test(t) ? t : prev;
 }
+/** Notes a customer is likely to hand over for `due`: the next round amounts above it (2,550 → 2,600, 3,000, 5,000). */
+export function quickPaid(due: number): number[] {
+  if (!(due > 0)) return [];
+  const base = Math.max(1, 10 ** (Math.floor(Math.log10(due) + 1e-9) - 1)), out: number[] = [];
+  for (const k of [1, 5, 10, 50, 100]) { const v = Math.ceil(due / (base * k) - 1e-9) * base * k; if (v > due + 1e-9 && !out.includes(v)) out.push(v); }
+  return out.slice(0, 3);
+}

@@ -52,7 +52,7 @@ with sync_playwright() as p:
         pg = br.new_context(viewport={'width': w, 'height': h}, has_touch=touch, is_mobile=touch).new_page()
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept()); pg.route('**/generativelanguage.googleapis.com/**', gemini); return pg
     a = page(390, 844, True); a.goto(B); a.wait_for_timeout(3000)  # the phone
-    ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
+    a.evaluate("localStorage.homeMore = '1'"); ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
     a.evaluate(PUT, ['items', ITEMS]); a.evaluate(PUT, ['batches', [batch(i, *v) for i, v in Q.items()]]); a.evaluate(PUT, ['moves', [move(i, v[0]) for i, v in Q.items()]])
     a.evaluate(PUT, ['customers', [{'id': 't-cust', 'name': 'زبون تجربة', 'phone': '0944123456', 'allergies': 'بنسلين', 'balance': 0, 'createdAt': 1, 'refills': [{'itemId': 't-a', 'name': 'Testadol', 'everyDays': 30}]}]])
     app = next((x for x in a.evaluate(READ, 'shared') if x['key'] == 'app'), {'key': 'app', 'value': {}}); app['value'] = {**app['value'], 'ai': {'provider': 'gemini', 'apiKey': 'x', 'model': 'gemini-3.5-flash-lite', 'baseUrl': ''}}
@@ -153,7 +153,7 @@ with sync_playwright() as p:
             if len(c.evaluate(READ, 'shelfpics')) == 2 and len(c.evaluate(READ, 'temps')) == 2: break
             c.wait_for_timeout(3000)
         check('PC received the shelf photos and the readings', len(c.evaluate(READ, 'shelfpics')) == 2 and len(c.evaluate(READ, 'temps')) == 2)
-        nav(c, 'pos'); c.fill('[data-tour="pos-search"] input', 'Paramax'); c.wait_for_timeout(600); c.locator('.prod', has_text='Paramax').first.locator('.prod-info').click(); c.wait_for_timeout(800); shot(c, 'pc-spot')
+        nav(c, 'pos'); c.fill('[data-tour="pos-search"] input', 'Paramax'); c.wait_for_timeout(600); c.locator('.prod', has_text='Paramax').first.click(button='right'); c.wait_for_timeout(800); shot(c, 'pc-spot')
         check('PC: the medicine window shows its box on the photo', c.locator('[data-tour="shelf-spot"] .shelf-box.on').count() == 1 and c.locator('[data-tour="shelf-spot"] img').evaluate('(i) => i.naturalWidth > 0'))
         x = {k: next((y.get('meds') for y in pg.evaluate(READ, 'customers') if y['id'] == 't-cust'), 0) for k, pg in (('phone', a), ('pc', c))}; check('PC has the medicine sheet', bool(x['pc']) and x['phone'] == x['pc'], x)
     section('phone → PC', t_pc)

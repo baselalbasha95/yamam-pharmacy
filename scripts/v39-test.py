@@ -38,7 +38,7 @@ with sync_playwright() as p:
         pg.reload(); pg.wait_for_timeout(1500)
         if pg.locator('button:text-is("OK")').count(): pg.keyboard.type('1234'); pg.keyboard.press('Enter')
         pg.wait_for_timeout(2000); close_tours(pg); pg.wait_for_timeout(700); close_tours(pg)
-    pg.goto(B); pg.wait_for_timeout(2500); ins = pg.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); pg.click('button.btn.pri'); close_tours(pg); pg.wait_for_timeout(1200)
+    pg.goto(B); pg.wait_for_timeout(2500); pg.evaluate("localStorage.homeMore = '1'"); ins = pg.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); pg.click('button.btn.pri'); close_tours(pg); pg.wait_for_timeout(1200)
     pg.evaluate(PUT, SEED); start()
 
     # 2: the bonus and who is cheaper
@@ -53,7 +53,7 @@ with sync_playwright() as p:
     pg.locator('.modal-foot button:has-text("حفظ")').first.click(); pg.wait_for_timeout(700); c = one('customers', 'k'); check('limit and note saved', c.get('debtLimit') == 20000 and c.get('care') == 'pregnant', c); close()
     nav('pos'); pg.locator('.prod:has-text("ألفادول")').first.click(); pg.wait_for_timeout(300); sel = pg.locator('#cart select').filter(has=pg.locator('option:has-text("سعاد")')); sel.first.select_option('k') if sel.count() else (pg.locator('#cart input').first.fill('سعاد'), pg.locator('text=سعاد التجربة').first.click()); pg.wait_for_timeout(700)
     check('the pregnancy note is on the invoice', pg.locator('[data-tour="pos-care"], [data-safety="care"]').count() > 0, flat('#cart')); shot('pos', '#cart')
-    paid = pg.locator('#cart label:has-text("المدفوع") input, #cart .field:has-text("المدفوع") input'); check('paid box found', paid.count() > 0, pg.locator('#cart').inner_text())
+    pg.click('[data-paid="other"]'); paid = pg.locator('#cart label:has-text("المدفوع") input, #cart .field:has-text("المدفوع") input'); check('paid box found', paid.count() > 0, pg.locator('#cart').inner_text())
     if paid.count():
         paid.first.fill('0'); n = len(rows('sales')); asked.clear(); say[0] = False; pg.click('#cart button:text-is("إتمام البيع")'); pg.wait_for_timeout(800)
         check('over the limit: asks, and No sells nothing', len(asked) == 1 and '20' in asked[0] and len(rows('sales')) == n, asked); say[0] = True; pg.click('#cart button:text-is("إتمام البيع")'); pg.wait_for_timeout(1200)

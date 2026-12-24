@@ -1,5 +1,6 @@
 // Selling by the strip, opening hours with duty nights, reading a dollar rate (no browser):  node scripts/parts-test.mjs   (Node 24)
 import { boxesAnd, differ, lineQty, partLine, partPrice, plainQty, qtyText, ratioFor, shownQty, snap, wholeUp } from '../src/parts.ts';
+import { quickPaid } from '../src/prices.ts';
 import { comingNights, openNow } from '../src/duty.ts';
 import { findRates, RATE_SITES } from '../worker/rate.ts';
 let bad = 0, n = 0;
@@ -49,4 +50,5 @@ eq('LiraScope: market and central bank, not its mixed list', [lira({ effectiveRa
 const real = {"disclaimer":"Disclaimer: LiraScope displays exchange rates \"as is\" from external sources (Central Bank of Syria and market sources).","timestampUtc":"2026-12-24T16:40:30.6364865Z","cbsRates":[{"currency":"USD","buy":134.000000,"sell":135.000000,"mid":134.500000,"timestampUtc":"2026-12-24T08:21:48.808523Z","isManualOverride":false,"isCalculated":false}],"marketRates":[{"currency":"USD","buy":142.000000,"sell":144.000000,"mid":143.000000,"timestampUtc":"2026-12-24T07:43:41.874684Z","isManualOverride":false,"isCalculated":false}],"effectiveRates":[{"currency":"USD","buy":142.000000,"sell":144.000000,"mid":143.000000,"timestampUtc":"2026-12-24T07:43:41.874684Z","isManualOverride":false,"isCalculated":false}]}; // a real answer of the site
 eq('LiraScope: a real answer, with the date of each rate', RATE_SITES[0].read(real).map((x) => [x.kind, x.rate, x.date]), [['market', 144, '2026-12-24T07:43:41.874684Z'], ['official', 135, '2026-12-24T08:21:48.808523Z']]);
 eq('its date', findRates({ updated_at: '2026-12-24', market: { sell: 144 } })[0].date, '2026-12-24'); eq('other currency', R({ rates: [{ currency: 'EUR', buy: 1, sell: 2 }] }), []); eq('nonsense', [R(null), R('x'), R({ sell: 'n/a' })], [[], [], []]);
+eq('amounts a customer is likely to give', [2550, 3000, 450, 95000, 12, 1.1, 0].map(quickPaid), [[2600, 3000, 5000], [5000, 10000], [500, 1000], [100000], [15, 20, 50], [2, 5, 10], []]);
 console.log(`${n - bad}/${n} ok`); process.exit(bad ? 1 : 0);

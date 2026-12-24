@@ -591,7 +591,7 @@ const DEVICE_SETTINGS = ['sync', 'syncSince', 'syncSeen', 'joining', 'unlinked',
 export async function exportAll() {
   const out: Record<string, unknown[]> = {};
   for (const t of BACKUP_TABLES) out[t] = await db.table(t).toArray();
-  out.settings = (out.settings as Setting[]).filter((x) => !['sync', 'syncSince', 'syncSeen', 'joining', 'unlinked'].includes(x.key)); // the sync key opens the whole pharmacy: not for a file
+  out.settings = (out.settings as Setting[]).filter((x) => !['sync', 'syncSince', 'syncSeen', 'joining', 'unlinked', 'held'].includes(x.key)); // the sync key opens the whole pharmacy: not for a file
   return { app: 'pharmacy', version: 2, exportedAt: new Date().toISOString(), data: out };
 }
 /** Go back to a backup. The restored rows are new edits, so they win on every device. A row that is not in the file is

@@ -44,7 +44,7 @@ with sync_playwright() as p:
         pg.route('**/generativelanguage.googleapis.com/**', gemini); return pg
     # ---- 1. first device: owner + sample data → claims the site
     a = page(1366, 860); a.goto(B); a.wait_for_timeout(3000)
-    ins = a.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); a.check("input[type=checkbox]"); a.click("button.btn.pri"); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
+    a.evaluate("localStorage.homeMore = '1'"); ins = a.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); a.check("input[type=checkbox]"); a.click("button.btn.pri"); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
     for _ in range(15):
         site = a.evaluate("fetch('./api/site').then(r=>r.json())")
         if site.get('users'): break
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     ask('أبو محمد دفع ألف'); a.locator('.action-card button:has-text("تأكيد")').last.click(); a.wait_for_timeout(1200)
     abu1 = [c for c in a.evaluate(READ, 'customers') if c['name'] == 'أبو محمد'][0]['balance']
     check('payment from assistant lowers debt by 1000', abu0 - abu1 == 1000, (abu0, abu1))
-    SELL[0] = a.evaluate(READ, 'items')[0]['name']
+    ns = [i['name'] for i in a.evaluate(READ, 'items')]; SELL[0] = next(n for n in ns if not any(n in m or m in n for m in ns if m is not n))  # one pack only: with two, the assistant asks which
     ask('بيع حبتين ' + SELL[0]); a.wait_for_timeout(1500)
     a.screenshot(path='/tmp/nf-sell.png')
     check('sell via assistant opens till with item', a.evaluate("location.hash") == '#pos' and SELL[0] in a.locator('.main').inner_text(), (a.evaluate("location.hash"), a.locator('.main').inner_text()[:200]))
@@ -92,10 +92,10 @@ with sync_playwright() as p:
     a.locator('[data-tour="wallet-qr"] input[type=file]').first.set_input_files('public/icon-192.png'); a.wait_for_timeout(700)
     a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1000)
     nav(a, 'pos')
-    if not a.locator('select:has(option[value="shamcash"])').count():  # cart emptied: add the item again
-        a.locator('.main input').first.fill(SELL[0]); a.wait_for_timeout(700); a.locator('.main b', has_text=SELL[0]).first.click(); a.wait_for_timeout(700)
+    if not a.locator('[data-pay="shamcash"]').count():  # cart emptied: add the item again
+        a.locator('.main input').first.fill(SELL[0]); a.wait_for_timeout(700); a.locator('.prod', has_text=SELL[0]).first.click(); a.wait_for_timeout(700)
     a.screenshot(path='/tmp/nf-pos.png')
-    a.locator('select:has(option[value="shamcash"])').first.select_option('shamcash', timeout=5000); a.wait_for_timeout(500)
+    a.locator('[data-pay="shamcash"]').click(timeout=5000); a.wait_for_timeout(500)
     check('wallet QR shows at the till', a.locator('[data-tour="pos-qr"] img').count() == 1)
     a.locator('button:has-text("إتمام البيع")').first.click(); a.wait_for_timeout(1500)
     rc = a.locator('.modal').inner_text() if a.locator('.modal').count() else ''
@@ -268,11 +268,11 @@ with sync_playwright() as p:
     nav(a, 'settings')
     check('original files listed in settings', 'nf-items.csv' in a.locator('[data-tour="settings-docs"]').inner_text())
     # ---- grouped menu, getting started on its own page
-    check('side menu in groups', a.locator('.side .nav-head').count() >= 4)
+    check('side menu is short, the rest behind More', a.locator('.side .nav').count() == 8 and a.locator('.side [data-tour="nav-more"]').count() == 1, a.locator('.side').inner_text())
     nav(a, 'start'); check('getting started is its own page', a.locator('[data-tour="getting-started"] li').count() >= 8)
     nav(a, 'home'); check('home has no getting-started list', a.locator('[data-tour="getting-started"]').count() == 0)
     b.locator('.bottom .nav').last.click(); b.wait_for_timeout(600)
-    check('phone "More" shows the groups', b.locator('.modal .more-tile').count() >= 5 and b.locator('.modal .nav-head').count() >= 3)
+    check('phone "More" shows every other page', b.locator('.modal .more-tile').count() >= 7, b.locator('.modal').inner_text())
     b.keyboard.press('Escape')
     # ---- 7d. v0.20.1: a separate (old test) device is cleared and must sign in with an account of the site's pharmacy
     e = page(390, 844, True); e.goto(B); e.wait_for_timeout(4000)

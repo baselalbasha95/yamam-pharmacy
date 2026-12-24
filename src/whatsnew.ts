@@ -16,6 +16,18 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-24g', steps: [
+    { route: 'home', sel: '[data-tour="home-todo"]', t: ['الرئيسية: شو لازم ينعمل هلق', 'Home: what needs doing now'], b: ['أول ما تفتحي التطبيق بتشوفي شو ناطرك، وجنب كل شغلة زرها. اللي بتخلص بتنشطب لحالها، والمستعجل بيطلع أول.', 'The app opens on what is waiting for you, each job with its button. Finished ones are crossed out by themselves; urgent ones come first.'] },
+    { route: 'home', sel: '[data-tour="home-nums"]', t: ['الأرقام والمخطط', 'Numbers and chart'], b: ['أرقام اليوم هون. والمخطط والديون والاقتراحات وكل البطاقات القديمة موجودين: اكبسي «التفاصيل والمخطط».', 'Today\'s numbers are here. The chart, debts, suggestions and all the earlier cards are still there: tap "Details and chart".'] },
+    { route: 'home', sel: '[data-tour="home-find"]', topic: 'home.find' },
+    { route: 'home', sel: '[data-tour="nav-more"]', topic: 'menu' },
+    { route: 'pos', sel: 'button.prod', t: ['البيع أهدى', 'Calmer selling'], b: ['كبسة عالبطاقة بتبيع، وكبسة مطوّلة بتفتح التفاصيل ومكان الدوا بالمحل 3D. الرقم الملوّن هو قديش متوفر.', 'Tap a card to sell; hold it for the details and its place in the 3D shop. The coloured number is the stock.'] },
+    { route: 'pos', sel: '[data-tour="pos-more"]', t: ['وين راحت الفواتير والمرتجعات؟', 'Where are invoices and returns?'], b: ['ورا هالزر: الفواتير والمرتجعات، ترتيب الأدوية، وشاشة الزبون.', 'Behind this button: invoices and returns, the order of medicines, and the customer display.'] },
+    { route: 'pos', sel: '[data-tour="pos-held"]', topic: 'pos.hold' },
+    { route: 'pos', sel: '[data-tour="pos-customer"]', topic: 'pos.again' },
+    { route: 'pos', sel: '[data-tour="pos-cart"]', topic: 'pos.payment' },
+    { route: 'pos', sel: '[data-tour="topbar-menu"]', t: ['الملاحظات بصفحة البيع', 'Notes on the sell page'], b: ['زر الملاحظات العايم ما عاد يغطي شي بصفحة البيع: صار بقائمة دائرة اسمك «اكتبي ملاحظة عن هالصفحة». بباقي الصفحات ضل مكانو.', 'The floating notes button no longer covers anything on the sell page: it is in your circle\'s menu. On other pages it stays where it was.'] },
+  ] },
   { id: '2026-12-24f', steps: [
     { route: 'settings', sel: '[data-tour="settings-backup"]', t: ['حفظ الملفات من تطبيق الأندرويد', 'Saving files from the Android app'], b: ['كان زر «نزّل نسخة احتياطية» ما يعمل شي بتطبيق الأندرويد. هلق التلفون بيسألك وين تحفظي الملف. إذا التطبيق عندك قديم بيطلعلك تنزيل النسخة الجديدة: ثبّتيها فوق القديمة، والبيانات بتضل.', 'The backup button did nothing in the Android app. Now the phone asks where to keep the file. If your installed app is old, it offers the new version: install it over the old one; your data stays.'] },
   ] },
@@ -55,8 +67,8 @@ export const WHATS_NEW: News[] = [
     { route: 'shop', sel: '[data-tour="shop3d-shelfcam"]', topic: 'items.shelfbox' },
   ] },
   { id: '2026-12-20d', steps: [
-    { route: 'home', sel: '[data-tour="home-arrange"]', t: ['رتّبي الرئيسية على كيفك', 'Arrange Home your way'], b: ['«رتّبي البطاقات» وبعدها اسحبي أي بطاقة لمكانها. وطلبات الزبائن صارت توصل خلال ثواني بلا ما تسكّري الصفحة.', 'Arrange cards, then drag any card. Customer orders now arrive within seconds without reopening.'] },
-    { route: 'pos', sel: '[data-tour="pos-sort"]', t: ['ترتيب الأدوية بالبيع', 'Order of medicines'], b: ['اختاري الترتيب، أو «رتّبي بالسحب» وامسكي بطاقة الدوا وحطّيها بمكانها. بيطلع على كل الأجهزة.', 'Choose the order, or drag the cards. Shared with every device.'] },
+    { route: 'home', sel: '[data-tour="home-arrange"]', click: 'التفاصيل والمخطط', t: ['رتّبي الرئيسية على كيفك', 'Arrange Home your way'], b: ['«رتّبي البطاقات» وبعدها اسحبي أي بطاقة لمكانها. وطلبات الزبائن صارت توصل خلال ثواني بلا ما تسكّري الصفحة.', 'Arrange cards, then drag any card. Customer orders now arrive within seconds without reopening.'] },
+    { route: 'pos', sel: '[data-tour="pos-sort"]', click: 'خيارات البيع', t: ['ترتيب الأدوية بالبيع', 'Order of medicines'], b: ['اختاري الترتيب، أو «رتّبي بالسحب» وامسكي بطاقة الدوا وحطّيها بمكانها. بيطلع على كل الأجهزة.', 'Choose the order, or drag the cards. Shared with every device.'] },
     { route: 'rx', t: ['ضيفي زبون الطلب بكبسة', 'Add the customer in one tap'], b: ['بالطلب الأونلاين زر «+ ضيفيه عالزبائن»: اسمو ورقمو بينحفظوا لحالهن. وبصفحة الزبائن «طلباتي» صارت فوق الأدوية وبتنفتح وبتتسكّر.', 'Online orders have "+ Add to customers". On the customer page "My orders" is above the medicines and folds.'] },
   ] },
   { id: '2026-12-20c', steps: [
@@ -73,8 +85,8 @@ export const WHATS_NEW: News[] = [
   ] },
   { id: '2026-12-19d', steps: [
     { route: 'home', t: ['١٤ شغلة جديدة 🎉', '14 new things 🎉'], b: ['الشعار صار اليمامة وبقلبها إشارة الصيدلية. ورح نفرجيكي الجديد بالبيع والوصفات والتقارير والإعدادات.', 'The logo is now the dove with the pharmacy cross. Here is what is new.'] },
-    { route: 'pos', sel: '[data-tour="pos-item-info"]', t: ['تفاصيل الدوا والباركود', 'Medicine details & barcode'], b: ['الـ «i» على بطاقة الدوا بتفتح تفاصيلو مع الباركود مرسوم. وبنافذة الدوا بالأدوية كمان.', 'The "i" opens the details with the barcode drawn.'] },
-    { route: 'pos', sel: '[data-tour="pos-display"]', t: ['شاشة الزبون', 'Customer display'], b: ['تابلت تاني وجهو للزبون بيفرجيه الأصناف والمجموع وانتي عم تبيعي. وبطاقة الزبون (من نافذة الزبون) بتنمسح هون فبينختار لحالو.', 'A second tablet shows the customer the items and total. Customer cards scan here too.'] },
+    { route: 'pos', sel: 'button.prod', t: ['تفاصيل الدوا والباركود', 'Medicine details & barcode'], b: ['الـ «i» على بطاقة الدوا بتفتح تفاصيلو مع الباركود مرسوم. وبنافذة الدوا بالأدوية كمان.', 'The "i" opens the details with the barcode drawn.'] },
+    { route: 'pos', sel: '[data-tour="pos-display"]', click: 'خيارات البيع', t: ['شاشة الزبون', 'Customer display'], b: ['تابلت تاني وجهو للزبون بيفرجيه الأصناف والمجموع وانتي عم تبيعي. وبطاقة الزبون (من نافذة الزبون) بتنمسح هون فبينختار لحالو.', 'A second tablet shows the customer the items and total. Customer cards scan here too.'] },
     { route: 'rx', sel: '[data-tour="rx-tab-delivery"]', t: ['توصيل، مخدّرات، وحقن', 'Delivery, controlled drugs, injections'], b: ['تبويبات جديدة: طلبات التوصيل، سجل الأدوية المخدّرة (علّمي الدوا «مخدّر» من نافذتو، وما بينباع إلا بوصفة مسجّلة)، وسجل الحقن.', 'New tabs: delivery orders, the controlled drugs log, and the injections log.'] },
     { route: 'reports', sel: '[data-tour="rep-suppliers"]', t: ['الربح حسب المورد', 'Profit by supplier'], b: ['مين المستودع اللي بتربحي من بضاعتو أكتر. وبالإعدادات جنب كل موظف فواتيرو ومبيعو.', 'Which supplier earns you most. Staff sales are in Settings.'] },
     { route: 'settings', sel: '[data-tour="settings-delivery"]', t: ['التوصيل وعروض الأسبوع', 'Delivery and weekly offers'], b: ['شغّلي التوصيل وحطي الأجرة. وعروضك بتطلع لحالها بصفحة الزبائن، وتذكير الدوا المزمن فيه رابط «جهّزيلي ياه».', 'Turn on delivery and set the fee. Your offers appear on the customer page by themselves.'] },
@@ -110,8 +122,8 @@ export const WHATS_NEW: News[] = [
     { route: 'guide', t: ['المساعدة وسجل النشاط', 'Help and the activity log'], b: ['صفحة المساعدة بتفتح على «ملاحظاتي» أول شي. وسجل النشاط صار يكتب شو اللي ترجّع بالمرتجع وأي إعدادات تغيّرت.', 'Help now opens on "My notes" first. The activity log now says what was returned and which settings changed.'] },
   ] },
   { id: '2026-12-17d', steps: [
-    { route: 'home', sel: '[data-tour="home-time"]', t: ['شريط الأيام', 'Days timeline'], b: ['جديد بالرئيسية: اسحبي على يوم قديم وكل أرقام المبيعات والمخطط بتصير لهداك اليوم. "رجوع لليوم" بيرجّعك.', 'New on Home: drag to an earlier day and the sales numbers and chart show that day. "Back to today" returns.'] },
-    { route: 'home', sel: '[data-tour="home-online"]', t: ['مين أونلاين هلق', 'Who is online now'], b: ['للمالك: مين فاتح التطبيق هلق وبأي صفحة، ومين سكّر من شوي.', 'For the owner: who has the app open now and on which page, and who left recently.'] },
+    { route: 'home', sel: '[data-tour="home-time"]', click: 'التفاصيل والمخطط', t: ['شريط الأيام', 'Days timeline'], b: ['جديد بالرئيسية: اسحبي على يوم قديم وكل أرقام المبيعات والمخطط بتصير لهداك اليوم. "رجوع لليوم" بيرجّعك.', 'New on Home: drag to an earlier day and the sales numbers and chart show that day. "Back to today" returns.'] },
+    { route: 'home', sel: '[data-tour="home-online"]', click: 'التفاصيل والمخطط', t: ['مين أونلاين هلق', 'Who is online now'], b: ['للمالك: مين فاتح التطبيق هلق وبأي صفحة، ومين سكّر من شوي.', 'For the owner: who has the app open now and on which page, and who left recently.'] },
     { route: 'home', sel: '[data-tour="topbar-menu"]', t: ['فاتح / غامق بكبسة', 'Light / dark in one tap'], b: ['زر القمر فوق بيقلب اللون، والجديد بينفرش من مكان الزر. والأرقام صارت تعدّ، والمخطط بينرسم، ونافذة الزبون والصنف بتفتح عالجنب عالشاشات العريضة.', 'The moon button switches the look, spreading from the button. Numbers now roll, the chart draws itself, and the customer and item windows open at the side on wide screens.'] },
   ] },
   { id: '2026-12-17c', steps: [
@@ -184,13 +196,13 @@ export const WHATS_NEW: News[] = [
     { sel: '[data-tour="shop3d"]', route: 'shop', t: ['المحل 3D صار أقرب للحقيقة', 'The 3D shop looks closer to the real one'], b: ['الحيطان صارت مكسية خشب سنديان فاتح (متل العينة)، أرض رخام فاتح، واجهة قزاز، وسقيفة فوق الحمّام عليها خزان المي. وطاولة البيع انتقلت لمقابيل الواجهة الكبيرة (جهة الباب) والرفوف وراها.', 'Walls are now clad in light oak (like the sample), light marble floor, glass front, the mezzanine over the WC with the water tank. The counter moved to face the big front (door side) with shelves behind it.'] },
   ] },
   { id: '2026-12-15b', steps: [
-    { sel: '[data-tour="nav-shop"], .bottom .nav:last-child', route: 'shop', t: ['جديد: المحل 3D', 'New: the shop in 3D'], b: ['صفحة جديدة بمجموعة الإدارة: مجسّم للصيدلية بالقياسات الحقيقية من المخطط، مفروش (رفوف معبّاية أدوية، طاولة البيع، اللابتوب، وإنتي وراها) أو فاضي. لفّيه، كبّريه، وابعتيه واتساب.', 'A new page under Management: the pharmacy in 3D with its real measurements, furnished or empty. Turn it, zoom it, send it on WhatsApp.'] },
+    { sel: '[data-tour="nav-more"]', route: 'shop', t: ['جديد: المحل 3D', 'New: the shop in 3D'], b: ['صفحة جديدة بمجموعة الإدارة: مجسّم للصيدلية بالقياسات الحقيقية من المخطط، مفروش (رفوف معبّاية أدوية، طاولة البيع، اللابتوب، وإنتي وراها) أو فاضي. لفّيه، كبّريه، وابعتيه واتساب.', 'A new page under Management: the pharmacy in 3D with its real measurements, furnished or empty. Turn it, zoom it, send it on WhatsApp.'] },
     { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن: واجهة أكبر', 'Customer page: a bigger front'], b: ['فوق بصفحة الزبائن صرتي أكبر، ووراكي مجسّم المحل الحقيقي بالـ 3D. افتحي الصفحة من هون وشوفيها.', 'On the customer page you are bigger, with the real shop in 3D behind you.'] },
     { sel: '[data-tour="nav-ai"]', route: 'ai', t: ['المساعد: شاشة شات', 'Assistant: a chat screen'], b: ['صفحة المساعد صارت شاشة محادثة: الرسائل بتتمرّر لحالها وخانة الكتابة ثابتة تحت (كانت تطلع لنص الشاشة عالتلفون).', 'The assistant page is a chat screen now: messages scroll on their own and the input stays at the bottom.'] },
   ] },
   { id: '2026-12-15a', steps: [
-    { sel: '[data-tour="home-period"]', route: 'home', t: ['الرئيسية: اختاري الفترة', 'Home: pick the period'], b: ['أرقام المبيعات والربح والمقبوض صارت بتتغيّر حسب الفترة: اليوم، أمس، آخر ٧ أيام، أو آخر ٣٠ يوم. والمخطط انتقل للتقارير (فيه أي تاريخ بدك ياه)، وزر "كل التقارير والمخططات" بياخدك لهنيك.', 'Sales, profit and collected follow the period you pick. The chart lives in Reports now.'] },
-    { sel: '[data-tour="navg-app"], .bottom .nav:last-child', route: 'home', t: ['القائمة أقصر', 'A shorter menu'], b: ['صاروا أربع مجموعات: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، والإدارة (التقارير، المساعد، الإعدادات، المساعدة).', 'Four groups now: daily work, medicines & suppliers, customers & prescriptions, and management.'] },
+    { sel: '[data-tour="home-period"]', click: 'التفاصيل والمخطط', route: 'home', t: ['الرئيسية: اختاري الفترة', 'Home: pick the period'], b: ['أرقام المبيعات والربح والمقبوض صارت بتتغيّر حسب الفترة: اليوم، أمس، آخر ٧ أيام، أو آخر ٣٠ يوم. والمخطط انتقل للتقارير (فيه أي تاريخ بدك ياه)، وزر "كل التقارير والمخططات" بياخدك لهنيك.', 'Sales, profit and collected follow the period you pick. The chart lives in Reports now.'] },
+    { sel: '[data-tour="nav-more"]', route: 'home', t: ['القائمة أقصر', 'A shorter menu'], b: ['صاروا أربع مجموعات: الشغل اليومي، الأدوية والموردين، الزبائن والوصفات، والإدارة (التقارير، المساعد، الإعدادات، المساعدة).', 'Four groups now: daily work, medicines & suppliers, customers & prescriptions, and management.'] },
     { sel: '[data-tour="help-tabs"]', route: 'guide', t: ['المساعدة بصفحة وحدة', 'Help in one page'], b: ['دليل الاستخدام، "كيف تبلّشي"، وملاحظاتك صاروا تبويبات بصفحة وحدة اسمها "المساعدة".', 'The user guide, getting started and your notes are tabs of one Help page.'] },
   ] },
   { id: '2026-12-14a', steps: [
@@ -227,8 +239,8 @@ export const WHATS_NEW: News[] = [
     { sel: '[data-tour="settings-docs"]', route: 'settings', topic: 'docs' },
   ] },
   { id: '2026-12-12h', steps: [
-    { sel: '[data-tour="nav-guide"], .bottom .nav:last-child', route: 'home', t: ['"كيف تبلّشي" صارت صفحة لحالها', '"Getting started" is its own page'], b: ['ما عادت تطلع بالرئيسية. لما تكونوا جاهزين للشغل الحقيقي، افتحيها من القائمة (الإعدادات والمساعدة).', 'No longer on Home; open it from the menu when you are ready.'] },
-    { sel: '[data-tour="navg-day"], .bottom .nav:last-child', route: 'home', topic: 'menu' },
+    { sel: '[data-tour="nav-more"]', route: 'home', t: ['"كيف تبلّشي" صارت صفحة لحالها', '"Getting started" is its own page'], b: ['ما عادت تطلع بالرئيسية. لما تكونوا جاهزين للشغل الحقيقي، افتحيها من القائمة (الإعدادات والمساعدة).', 'No longer on Home; open it from the menu when you are ready.'] },
+    { sel: '[data-tour="nav-more"]', route: 'home', topic: 'menu' },
   ] },
   { id: '2026-12-12g', steps: [
     { route: 'rx', topic: 'rx.answer' },
@@ -238,15 +250,15 @@ export const WHATS_NEW: News[] = [
     { route: 'settings', t: ['صفحة الزبائن صارت تطبيق', 'The customer page is now an app'], b: ['الزبون أول ما يفتح صفحة الصيدلية بيطلعلو "ثبّت التطبيق"، وبكبسة بتصير أيقونة صيدليتك على تلفونو. وإذا حط بالسلة دوا بوصفة، بيطلعلو تنبيه يبعت صورة الوصفة.', 'Customers see "Install the app" on the customer page; one tap puts your pharmacy on their phone. A prescription-only item in the basket reminds them to send the prescription.'] },
   ] },
   { id: '2026-12-12f', steps: [
-    { sel: '[data-tour="auto-today"]', route: 'home', topic: 'home.auto' },
+    { sel: '[data-tour="auto-today"]', click: 'التفاصيل والمخطط', route: 'home', topic: 'home.auto' },
     { route: 'home', t: ['نصيحة اليوم لحالها', 'The daily briefing writes itself'], b: ['كل صبح المساعد بيكتب نصيحة اليوم لحالو (ما عاد في داعي تكبسي)، وبيجيكي إشعار واحد بشو جاهز: الطلبية، النصيحة، وإذا في شي غريب.', 'Every morning the assistant writes the briefing by itself, with one notification about what is ready.'] },
     { route: 'cash', topic: 'cash.summary' },
     { route: 'rx', t: ['الطلبات الأونلاين بتجهز لحالها', 'Online orders prepare themselves'], b: ['لما يوصل طلب فيه صورة وصفة، الذكاء الاصطناعي بيقراها لحالو وبيطابق الأدوية مع أصنافك، فبتلاقيها جاهزة لـ "اصرف للبيع". راجعيها قبل الصرف.', 'A prescription photo in an online order is read by the AI as it arrives and matched to your items, ready to dispense. Check it first.'] },
     { route: 'settings', t: ['"اسأل الصيدلية" بصفحة الزبائن', '"Ask the pharmacy" on the customer page'], b: ['الزبون بيكتب "عندكن أوغمنتين؟" وبيجاوبو التطبيق إذا موجود وسعرو والبدائل، وبيضيفو للسلة. هيك أسئلة الواتساب بتخف.', 'Customers ask "Do you have…?" and get availability, price and alternatives, then add to the basket. Fewer WhatsApp questions.'] },
   ] },
   { id: '2026-12-12e', steps: [
-    { sel: '[data-tour="nav-guide"], .bottom .nav:last-child', route: 'home', topic: 'start' },
-    { sel: '[data-tour="smart-alerts"]', route: 'home', topic: 'home.smart' },
+    { sel: '[data-tour="nav-more"]', route: 'home', topic: 'start' },
+    { sel: '[data-tour="smart-alerts"]', click: 'التفاصيل والمخطط', route: 'home', topic: 'home.smart' },
     { route: 'ai', t: ['المساعد صار يعمل أكتر', 'The assistant does more'], b: ['صار يدوّر بالبيانات لحالو ويجاوب بالأرقام الدقيقة (مبيع أي فترة، زبون معيّن، مورد، صلاحية…). وفيكي تقوليلو: "أبو أحمد دفع 50 ألف" فبيسجّل الدفعة بعد تأكيدك، أو "ابعت ملاحظة لباسل إنو…" فبيكتبها ويبعتها بعد ما تكبسي "ابعتها".', 'It now looks things up itself and answers with exact numbers (any period, one customer, a supplier, expiry…). Say "Abu Ahmad paid 50,000" to record a payment after you confirm, or "send Basel a note that…" to write and send a note.'] },
     { sel: '[data-tour="wallet-qr"]', route: 'settings', topic: 'settings.qr' },
     { route: 'rx', t: ['حالة الطلب للزبون', 'Order state for the customer'], b: ['بالطلب الأونلاين صار في "جاهز للاستلام" و"مش متوفر". الزبون بيشوف حالة طلبو بصفحة الزبائن بقسم "طلباتي"، وبيجيه إشعار لما يجهز. وصفحة الزبائن صار فيها شرح صغير أول مرة، وزر "؟".', 'Online orders now have "Ready" and "Not available". Customers see it under "My orders" and get a notification. The customer page also has a short first-visit guide and a "?" button.'] },

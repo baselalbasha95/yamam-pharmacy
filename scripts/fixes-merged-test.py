@@ -46,7 +46,7 @@ with sync_playwright() as p:
     a = br.new_context(viewport={'width': 1366, 'height': 900}).new_page()
     a.on('pageerror', lambda e: errs.append(str(e))); a.on('dialog', lambda d: d.accept()); a.route('**/generativelanguage.googleapis.com/**', gemini)
     a.goto(B); a.wait_for_timeout(2500)
-    ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(5000); close_tours(a)
+    a.evaluate("localStorage.homeMore = '1'"); ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(5000); close_tours(a)
     bs = [{'id': f'b{n}', 'itemId': i, 'qty': q, 'expiry': e, 'cost': c, 'createdAt': at, **S} for n, (i, q, e, c, at) in enumerate(BATCHES)]
     app = next((x for x in rows(a, 'shared') if x['key'] == 'app'), {'key': 'app', 'value': {}}); app['value'] = {**app['value'], 'ai': {'provider': 'gemini', 'apiKey': 'x', 'model': 'gemini-3.5-flash-lite', 'baseUrl': ''}, 'currency': {'code': 'SYP', 'symbol': 'ل.س', 'decimals': 2, 'symbolAfter': True}}
     for t, r in (('items', ITEMS), ('batches', bs), ('moves', [{'id': 'm' + b['id'], 'at': 1, 'batchId': b['id'], 'itemId': b['itemId'], 'delta': b['qty'], 'ref': 'opening', **S} for b in bs]), ('prescriptions', RX), ('requests', REQ), ('shared', [{**app, **S}])): a.evaluate(PUT, [t, r])
@@ -100,13 +100,13 @@ with sync_playwright() as p:
         a.evaluate(PUT, ['insurers', [{'id': 'ins', 'name': 'تأمين تجربة', 'coverPct': 80, 'balance': 0, 'createdAt': 1, **S}]]); a.evaluate(WAKE); nav(a, 'pos')
         paid = a.locator('#cart label.field', has_text='المدفوع').locator('input')
         for _ in range(3): add('سنتيمول')
-        n = len(rows(a, 'sales')); paid.fill('3.3'); pay.click(); a.wait_for_timeout(900); x = newest(); check('3 × 1.10 paid with 3.3 is paid in full', len(rows(a, 'sales')) == n + 1 and x['total'] == 3.3 and x['paid'] == 3.3, x); a.keyboard.press('Escape')
-        add('سنتيمول'); a.locator('#cart select').filter(has=a.locator('option[value="ins"]')).select_option('ins'); a.wait_for_timeout(300); pay.click(); a.wait_for_timeout(900); x = newest(); check('the insurer pays 0.88 of 1.10', x.get('insurerShare') == 0.88 and x['paid'] == 0.22, x); a.keyboard.press('Escape')
+        n = len(rows(a, 'sales')); a.click('[data-paid="other"]'); paid.fill('3.3'); pay.click(); a.wait_for_timeout(900); x = newest(); check('3 × 1.10 paid with 3.3 is paid in full', len(rows(a, 'sales')) == n + 1 and x['total'] == 3.3 and x['paid'] == 3.3, x); a.keyboard.press('Escape')
+        add('سنتيمول'); a.click('[data-tour="pos-insurance"]'); a.locator('#cart select').filter(has=a.locator('option[value="ins"]')).select_option('ins'); a.wait_for_timeout(300); pay.click(); a.wait_for_timeout(900); x = newest(); check('the insurer pays 0.88 of 1.10', x.get('insurerShare') == 0.88 and x['paid'] == 0.22, x); a.keyboard.press('Escape')
     section('small', small)
 
     def converted():  # another device converts while an invoice is open here
         nav(a, 'pos'); a.evaluate(PUT, ['items', [item('big', 'مليونول', price=50000)]]); a.evaluate(WAKE); a.wait_for_timeout(500); add('مليونول')
-        a.locator('#cart label.field', has_text='خصم').first.locator('input').fill('2000'); a.wait_for_timeout(300); was = a.locator('#cart').inner_text()
+        a.click('[data-tour="pos-discount"]'); a.locator('#cart label.field', has_text='خصم').first.locator('input').fill('2000'); a.wait_for_timeout(300); was = a.locator('#cart').inner_text()
         mark = {'device': 'other', 'factor': 0.01, 'total': 0.01, 'at': int(time.time() * 1000)}
         a.evaluate(PUT, ['shared', [{'key': 'convert', 'value': mark, **S}]]); a.evaluate(WAKE); a.wait_for_timeout(600); n = len(rows(a, 'sales')); pay.click(); a.wait_for_timeout(600); check('no sale while the amounts are being converted', len(rows(a, 'sales')) == n)
         a.evaluate(PUT, ['items', [item('big', 'مليونول', price=500)]]); a.evaluate(PUT, ['shared', [{'key': 'convert', 'value': {**mark, 'done': True, 'at': mark['at'] + 500}, **S}]]); a.evaluate(WAKE); a.wait_for_timeout(1200)

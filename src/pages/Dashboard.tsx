@@ -14,6 +14,7 @@ import { dueRefills } from './Refills';
 import { fridgeState } from '../fridge';
 import { dailyState } from '../dailyCount';
 import { AutoToday } from '../components/AutoToday';
+import { TodayList } from '../components/TodayList';
 import { dailyBriefing } from '../auto';
 import { ONLINE_MS, myPresenceId, useOnline } from '../presence';
 import { Count, Timeline } from '../components/Timeline';
@@ -106,6 +107,9 @@ export default function Dashboard() {
   const [period, setPeriod] = useState<Period>('today');
   // the cards can be put in the order the pharmacist likes (saved for the whole pharmacy)
   const [arrange, setArrange] = useState(false);
+  const [open, setOpenState] = useState(() => { try { return localStorage.getItem('homeMore') === '1'; } catch { return false; } }); // the numbers, chart and cards under the to-do list
+  const setOpen = (v: boolean) => { setOpenState(v); if (!v) setArrange(false); try { localStorage.setItem('homeMore', v ? '1' : '0'); } catch { /* private mode */ } };
+  const [autoN, setAutoN] = useState(0);
   const sideSaved = useSavedOrder('homeSide'), mainSaved = useSavedOrder('homeMain');
   const sideOrd = useDragOrder('home-side', sideSaved.sort(SIDE_IDS), sideSaved.save);
   const mainOrd = useDragOrder('home-main', mainSaved.sort(MAIN_IDS), mainSaved.save);
@@ -126,6 +130,7 @@ export default function Dashboard() {
     const sum = (l: typeof live) => ({ total: l.reduce((a, x) => a + x.total, 0), count: l.length, profit: l.reduce((a, x) => a + x.total - x.lines.reduce((c, y) => c + y.cost * y.qty, 0), 0), cash: l.reduce((a, x) => a + (x.method === 'debt' ? 0 : x.paid), 0) });
     const n = span === 1 ? 24 : span, step = span === 1 ? DAY / 24 : DAY; // one day: by hour; longer: by day
     const bucket = (l: typeof live, start: number) => { const v = Array(n).fill(0) as number[]; for (const x of l) { const k = Math.floor((x.at - start) / step); if (k >= 0 && k < n) v[k] += x.total; } return v; };
+    const n0 = startOfDay(now), today0 = sum(live.filter((x) => x.at >= n0));
     const methods = new Map<string, number>(); for (const x of tod) methods.set(x.method, (methods.get(x.method) || 0) + x.total);
     const first = addDays(now, -59), f0 = startOfDay(first), days = Array(60).fill(0) as number[];
     for (const x of live) { const k = Math.floor((x.at - f0) / DAY); if (k >= 0 && k < 60) days[k] += x.total; }
@@ -137,7 +142,7 @@ export default function Dashboard() {
     }
     const low = items.filter((i) => (stock.get(i.id) || 0) <= i.minStock);
     return {
-      days, first,
+      days, first, today0,
       cur: sum(tod), prev: sum(prev), series: bucket(tod, from), prevSeries: bucket(prev, from - span * DAY), from, span,
       methods: [...methods].sort((a, b) => b[1] - a[1]),
       lowTop: low.map((i) => ({ id: i.id, name: [i.name, i.strength].filter(Boolean).join(' '), qty: plainQty(stock.get(i.id) || 0), min: i.minStock })).sort((a, b) => a.qty - b.qty).slice(0, 4),
@@ -230,7 +235,7 @@ export default function Dashboard() {
       </div>
     ),
     auto: (
-<AutoToday />
+<AutoToday onCount={setAutoN} />
     ),
     smart: (data.smart.runOut.length + data.smart.oldDebts.length + data.smart.oldEx.length) > 0 && <div className="card col" data-tour="smart-alerts">
         <h2>{L('انتبهي لهدول', 'Worth a look')}<Help id="home.smart" /></h2>
@@ -252,16 +257,27 @@ export default function Dashboard() {
         {shown ? <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{shown}</div> : <div className="muted small">{L('بيقرأ المخزون والمبيعات والديون وبيقلك شو لازم تعمل اليوم.', 'Reads stock, sales and debts and tells you what to do today.')}</div>}
       </div>,
   };
+  const smartN = [data.smart.runOut, data.smart.oldDebts, data.smart.oldEx].filter((x) => x.length).length;
+  const showExtra = () => { setOpen(true); setTimeout(() => (document.querySelector('[data-tour="auto-today"]') || document.querySelector('[data-tour="smart-alerts"]'))?.scrollIntoView({ block: 'start' }), 150); };
   return (
     <>
-      <div className="head dash-head"><div><h1>{hello}{user?.name ? L('، ', ', ') + user.name : ''}<Help id="home" /></h1><div className="muted"><span className="dash-dot" />{s.pharmacyName} · <span className="num">{day || today()}</span></div></div>
-        <div className="row"><button className={'btn' + (arrange ? ' on' : '')} data-tour="home-arrange" onClick={() => setArrange(!arrange)}><Icon n="move" />{arrange ? L('خلصت الترتيب', 'Done arranging') : L('رتّبي البطاقات', 'Arrange cards')}</button>{arrange && (sideSaved.has || mainSaved.has) && <button className="btn ghost" onClick={() => { void sideSaved.reset(); void mainSaved.reset(); }}>{L('رجّعي الترتيب الأصلي', 'Reset order')}</button>}<button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>{can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}</div>
+      <h1 className="home-hi">{hello}{user?.name ? L('، ', ', ') + user.name : ''}<Help id="home" /></h1>
+      <div className="home-quick" data-tour="home-quick">
+        <button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>
+        {can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}
+        <button className="btn" onClick={() => go('rx', 'new')}><Icon n="file" />{L('وصفة جديدة', 'New prescription')}</button>
       </div>
-      {data.sample && <div className="alert g small">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
-      {mainOrd.ids.map((id) => mainCards[id] && <div key={id} className={'sort-item sec' + (arrange ? ' arr' : '') + (mainOrd.dragging === id ? ' drag' : '')} data-sort-group="home-main" data-sort-id={id}>
+      <TodayList tick={tick} extra={autoN + smartN} onExtra={showExtra} />
+      <div className="card home-nums" data-tour="home-nums">
+        <div className="spread"><b>{L('أرقام اليوم', "Today's numbers")}</b><button className={'home-more' + (open ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? L('خبّي التفاصيل', 'Hide the details') : L('التفاصيل والمخطط', 'Details and chart')}<Icon n="down" /></button></div>
+        <div className="home-ks"><div><small>{L('المبيعات', 'Sales')}</small><strong><Money v={data.today0.total} /></strong></div><div><small>{L('الفواتير', 'Invoices')}</small><strong><Num v={data.today0.count} /></strong></div><div><small>{L('المقبوض', 'Collected')}</small><strong><Money v={data.today0.cash} /></strong></div></div>
+      </div>
+      {open && <div className="row"><button className={'btn sm' + (arrange ? ' on' : '')} data-tour="home-arrange" onClick={() => setArrange(!arrange)}><Icon n="move" />{arrange ? L('خلصت الترتيب', 'Done arranging') : L('رتّبي البطاقات', 'Arrange cards')}</button>{arrange && (sideSaved.has || mainSaved.has) && <button className="btn sm ghost" onClick={() => { void sideSaved.reset(); void mainSaved.reset(); }}>{L('رجّعي الترتيب الأصلي', 'Reset order')}</button>}{day && <span className="dash-past num">{day}</span>}</div>}
+      <div className="home-details" hidden={!open}>{mainOrd.ids.map((id) => mainCards[id] && <div key={id} className={'sort-item sec' + (arrange ? ' arr' : '') + (mainOrd.dragging === id ? ' drag' : '')} data-sort-group="home-main" data-sort-id={id}>
         {arrange && <Grip label={L('اسحبي لتغيّري المكان', 'Drag to move')} {...mainOrd.handle(id)} />}
         {mainCards[id]}
-      </div>)}
+      </div>)}</div>
+      {data.sample && <div className="small muted">{L('هذه بيانات تجريبية للتجربة فقط. احذفها من الإعدادات قبل البدء الفعلي.', 'This is sample data for trying the app. Delete it in Settings before real use.')}</div>}
     </>
   );
 }

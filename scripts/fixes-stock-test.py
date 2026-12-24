@@ -56,7 +56,7 @@ with sync_playwright() as p:
     a = br.new_context(viewport={'width': 1366, 'height': 900}).new_page()
     a.on('pageerror', lambda e: errs.append(str(e))); a.on('dialog', lambda d: d.accept()); a.route('**/generativelanguage.googleapis.com/**', gemini)
     a.goto(B); a.wait_for_timeout(2500)
-    ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(5000); close_tours(a)
+    a.evaluate("localStorage.homeMore = '1'"); ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.check('input[type=checkbox]'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(5000); close_tours(a)
     a.evaluate(PUT, ['items', ITEMS])
     bs = [{'id': f'b{n}', 'itemId': i, 'qty': q, 'expiry': e, 'cost': c, 'createdAt': at, 'updatedAt': NOW, '_dirty': 1} for n, (i, q, e, c, at) in enumerate(BATCHES)]
     a.evaluate(PUT, ['batches', bs]); a.evaluate(PUT, ['moves', [{'id': 'm' + b['id'], 'at': 1, 'batchId': b['id'], 'itemId': b['itemId'], 'delta': b['qty'], 'ref': 'opening', 'updatedAt': NOW, '_dirty': 1} for b in bs]])

@@ -38,10 +38,10 @@ export function FeedbackFab({ route, onList }: { route: string; onList: () => vo
   const { L, s } = useSettings();
   const [open, setOpen] = useState(false);
   const newCount = useLiveQuery(() => db.feedback.where('status').equals('new').count(), []) || 0;
-  if (!s.feedbackButton || route === 'feedback') return null;
+  if (!s.feedbackButton || route === 'feedback' || route === 'pos') return null;
   return (
     <>
-      <button className={'fab' + (route === 'pos' ? ' low' : route === 'ai' ? ' lift' : '')} onClick={() => setOpen(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')}>
+      <button className={'fab' + (route === 'ai' ? ' lift' : '')} onClick={() => setOpen(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v4M12 14h.01" /></svg>
         {newCount > 0 && <span className="fab-badge num">{newCount}</span>}
       </button>

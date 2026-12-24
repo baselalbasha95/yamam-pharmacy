@@ -16,7 +16,8 @@ import { ControlledLog, InjectionLog } from './RxExtras';
 export default function Prescriptions() {
   const { L } = useSettings();
   const [tab, setTab] = useState<'open' | 'dispensed' | 'doctors' | 'controlled' | 'injections' | 'delivery'>(() => (['controlled', 'injections', 'delivery'].includes(location.hash.split('/')[1] || '') ? location.hash.split('/')[1] : 'open') as 'open');
-  const [edit, setEdit] = useState<Prescription | 'new' | null>(null);
+  const { param } = useNav();
+  const [edit, setEdit] = useState<Prescription | 'new' | null>(param === 'new' ? 'new' : null);
   const list = useLiveQuery((): Promise<Prescription[]> => (tab === 'doctors' || tab === 'controlled' || tab === 'injections' ? Promise.resolve([]) : tab === 'delivery' ? db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).reverse().sortBy('at') : db.prescriptions.where('status').equals(tab).reverse().sortBy('at')), [tab]) || [];
   const customers = useLiveQuery(() => db.customers.toArray(), []) || [];
   const deliveries = useLiveQuery(() => db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).count(), []) || 0;

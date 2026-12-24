@@ -48,7 +48,7 @@ export interface Shift extends Synced { id: string; device: string; userId?: str
 export interface RxLine { name: string; dose?: string; qty?: number; itemId?: string; refused?: boolean; reason?: string; }
 export interface Prescription extends Synced { id: string; at: number; customerId?: string; patient?: string; doctor?: string; lines: RxLine[]; image?: string; notes?: string; status: 'open' | 'dispensed'; userId?: string; phone?: string; source?: 'online'; webState?: 'received' | 'ready' | 'done' | 'unavailable'; webStateSent?: string; webReason?: string /* the pharmacy's answer, sent to the customer encrypted */; webKey?: string /* the customer's per-order secret, to encrypt that answer */; delivery?: { address: string; fee: number; area?: string; time?: string; done?: boolean } /* home delivery asked from the customer page (idea 8) */; }
 export interface PurchaseLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchNo?: string; }
-export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; image?: string; userId?: string; docId?: string /* the original invoice file (photo/PDF) */; }
+export interface Purchase extends Synced { id: string; at: number; supplierId?: string; invoiceNo?: string; lines: PurchaseLine[]; total: number; paid: number; /** how `paid` was paid, and on which device: cash comes off that drawer. Older purchases have neither. */ method?: PayMethod; device?: string; image?: string; userId?: string; docId?: string /* the original invoice file (photo/PDF) */; }
 /** Exchange with a supplier: what we gave (usually near expiry) and what came back (same item with a later date, or another item). */
 export interface ExLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchId?: string; batchNo?: string; at?: number }
 export interface Exchange extends Synced { id: string; at: number; supplierId: string; kind?: 'exchange' | 'return' /* return = goods back to the supplier for credit, closed at once */; purchaseId?: string /* the invoice it came from */; status: 'open' | 'closed'; out: ExLine[]; back: ExLine[]; note?: string; settled?: number /* difference put on the supplier balance at closing */; closedAt?: number; userId?: string; }
@@ -233,7 +233,7 @@ export async function recomputeCaches() {
 // ---------- business operations ----------
 /** Take qty from batches, earliest expiry first (FEFO), skipping expired ones unless nothing else is left. Returns average unit cost. */
 async function takeFEFO(itemId: string, qty: number, ref: string): Promise<number> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   const all = (await db.batches.where('itemId').equals(itemId).toArray()).sort((a, b) => a.expiry.localeCompare(b.expiry));
   const pos = all.filter((b) => b.qty > 0);
   const order = [...pos.filter((b) => b.expiry >= today), ...pos.filter((b) => b.expiry < today)];
@@ -298,21 +298,30 @@ export async function returnSale(id: string) {
     if (s.customerId && s.pointsEarned) await ledgerAdd('points', s.customerId, -s.pointsEarned, 'return:' + id);
     if (s.customerId && s.pointsUsed) await ledgerAdd('points', s.customerId, s.pointsUsed, 'return:' + id);
     if (s.insurerId && s.insurerShare) await ledgerAdd('insurer', s.insurerId, -s.insurerShare, 'return:' + id);
-    for (const l of s.lines) {
-      // put it back into the batch with the latest expiry of that item, or a new batch
+    const sold = new Map<string, SaleLine>();
+    for (const l of s.lines) sold.set(l.itemId, { ...l, qty: l.qty + (sold.get(l.itemId)?.qty || 0) });
+    for (const l of sold.values()) {
+      // back into the very batches it was taken from (their expiry and cost), as recorded by the sale's own moves
+      let rest = l.qty;
+      for (const m of await db.moves.where('itemId').equals(l.itemId).filter((x) => x.ref === 'sale:' + id && x.delta < 0).toArray()) {
+        const b = await db.batches.get(m.batchId);
+        if (b) { await move(b, -m.delta, 'return:' + id); rest += m.delta; }
+      }
+      if (rest <= 0) continue;
+      // no record of the batch (or it was deleted): the batch with the latest expiry of that item, or a new batch
       const bs = (await db.batches.where('itemId').equals(l.itemId).toArray()).sort((a, b) => b.expiry.localeCompare(a.expiry));
-      if (bs[0]) await move(bs[0], l.qty, 'return:' + id);
-      else await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: '9999-12-31', batchNo: 'RET-' + s.no }, 'return:' + id);
+      if (bs[0]) await move(bs[0], rest, 'return:' + id);
+      else await addBatch({ itemId: l.itemId, qty: rest, cost: l.cost, expiry: '9999-12-31', batchNo: 'RET-' + s.no }, 'return:' + id);
     }
     if (s.customerId) await ledgerAdd('customer', s.customerId, -(s.total - s.paid - (s.insurerShare || 0)), 'return:' + id);
     await db.sales.update(id, { returned: true, returnedAt: Date.now(), returnDevice: deviceId() });
   }).then(async () => { const s = await db.sales.get(id); if (s) await audit('return', `#${s.no} · ${s.total} · ${s.lines.map((l) => l.qty + '× ' + l.name).join('، ')}`.slice(0, 300)); });
 }
 
-export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId'>) {
+export async function commitPurchase(p: Omit<Purchase, 'id' | 'at' | 'userId' | 'device'>) {
   finite(p.total, p.paid, ...p.lines.flatMap((l) => [l.qty, l.cost]));
   return db.transaction('rw', [db.purchases, db.batches, db.moves, db.suppliers, db.ledger, db.requests], async () => {
-    const pur: Purchase = { ...p, id: uid(), at: Date.now(), userId: currentUserId };
+    const pur: Purchase = { ...p, id: uid(), at: Date.now(), userId: currentUserId, device: deviceId() };
     await db.purchases.add(pur);
     for (const l of p.lines) await addBatch({ itemId: l.itemId, qty: l.qty, cost: l.cost, expiry: l.expiry, batchNo: l.batchNo, supplierId: p.supplierId, purchaseId: pur.id }, 'purchase:' + pur.id);
     if (p.supplierId) await ledgerAdd('supplier', p.supplierId, p.total - p.paid, 'purchase:' + pur.id);
@@ -399,7 +408,7 @@ export const exchangeValues = (e: Exchange) => ({ out: exValue(e.out), back: exV
 /** Write off every expired unit of an item. */
 export async function disposeExpired(itemId: string) {
   audit('dispose', (await db.items.get(itemId))?.name || itemId);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   return db.transaction('rw', [db.batches, db.moves, db.adjusts], async () => {
     for (const b of await db.batches.where('itemId').equals(itemId).toArray()) {
       if (b.qty > 0 && b.expiry < today) {
@@ -522,10 +531,12 @@ export interface ShiftSummary { opening: number; cashSales: number; walletSales:
 export async function shiftSummary(s: Shift): Promise<ShiftSummary> {
   const end = s.closedAt || Date.now();
   const inRange = (t?: number) => !!t && t >= s.openedAt && t <= end;
-  const [sales, pays, exps] = await Promise.all([
+  const [sales, pays, exps, buys, backs] = await Promise.all([
     db.sales.where('at').between(s.openedAt - 864e5 * 30, end, true, true).toArray(),
     db.payments.where('at').between(s.openedAt, end, true, true).toArray(),
     db.expenses.where('at').between(s.openedAt, end, true, true).toArray(),
+    db.purchases.where('at').between(s.openedAt, end, true, true).toArray(),
+    db.moves.where('at').between(s.openedAt, end, true, true).filter((m) => m.ref.startsWith('return:')).toArray(),
   ]);
   const mine = sales.filter((x) => x.device === s.device && inRange(x.at));
   const r: ShiftSummary = { opening: s.openingCash, cashSales: 0, walletSales: {}, debtSales: 0, refunds: 0, collections: 0, supplierPaid: 0, expenses: 0, expected: 0, count: mine.length };
@@ -534,9 +545,13 @@ export async function shiftSummary(s: Shift): Promise<ShiftSummary> {
     else if (x.method !== 'debt') r.walletSales[x.method] = (r.walletSales[x.method] || 0) + x.paid;
     r.debtSales += x.total - x.paid - (x.insurerShare || 0);
   }
-  // refunds paid back in cash from this drawer (the sale may be older than the shift)
-  for (const x of sales) if (x.returned && x.returnDevice === s.device && inRange(x.returnedAt) && x.method === 'cash') r.refunds += x.paid;
+  // refunds paid back in cash from this drawer. The sale may be much older than the shift: the return's stock moves lead to it
+  const seen = new Set(sales.map((x) => x.id));
+  const older = await db.sales.bulkGet([...new Set(backs.map((m) => m.ref.slice(7)))].filter((id) => !seen.has(id)));
+  for (const x of [...sales, ...older]) if (x?.returned && x.returnDevice === s.device && inRange(x.returnedAt) && x.method === 'cash') r.refunds += x.paid;
   for (const p of pays) if (p.device === s.device && p.method === 'cash') { if (p.customerId) r.collections += p.amount; if (p.supplierId) r.supplierPaid += p.amount; }
+  // paid to the supplier from the drawer while receiving goods
+  for (const p of buys) if (p.device === s.device && p.method === 'cash') r.supplierPaid += p.paid;
   for (const e of exps) if (e.device === s.device) r.expenses += e.amount;
   r.expected = r.opening + r.cashSales + r.collections - r.refunds - r.supplierPaid - r.expenses;
   return r;

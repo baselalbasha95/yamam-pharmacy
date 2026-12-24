@@ -5,6 +5,7 @@ import { ItemPic } from './ItemPic';
 import { useSettings } from '../settings';
 import { SHELF_PLACES } from '../shop3d/packs';
 import type { Item } from '../db';
+import { fullName } from '../util';
 import { ShelfSpot } from './ShelfPicture';
 
 /** The barcode as bars with its number under it; nothing when the item has no barcode. */
@@ -20,7 +21,7 @@ export function ItemBarcode({ code, small }: { code?: string; small?: boolean })
 }
 
 /** Details of one medicine (opened from the "i" on a sell card). */
-export function ItemInfoModal({ item, stock, onClose, onAdd, on3D, onSubs }: { onSubs?: () => void; item: Item; stock: number; onClose: () => void; onAdd: () => void; on3D: () => void }) {
+export function ItemInfoModal({ item, stock, expired = 0, onClose, onAdd, on3D, onSubs }: { onSubs?: () => void; item: Item; /** can be sold (not expired) */ stock: number; expired?: number; onClose: () => void; onAdd: () => void; on3D: () => void }) {
   const { L } = useSettings();
   const place = SHELF_PLACES.find((p) => p[0] === item.shelf);
   const rows: [string, string | undefined][] = [
@@ -28,7 +29,7 @@ export function ItemInfoModal({ item, stock, onClose, onAdd, on3D, onSubs }: { o
     [L('الشركة', 'Company'), item.company], [L('التصنيف', 'Category'), item.category], [L('مكانه', 'Shelf'), place ? L(place[1], place[2]) : undefined],
   ];
   return (
-    <Modal title={item.name} onClose={onClose} footer={<>
+    <Modal title={fullName(item)} onClose={onClose} footer={<>
       <button className="btn" onClick={on3D}>3D</button>
       <button className="btn pri" onClick={onAdd}>{L('أضف للفاتورة', 'Add to invoice')}</button>
     </>}>
@@ -36,7 +37,7 @@ export function ItemInfoModal({ item, stock, onClose, onAdd, on3D, onSubs }: { o
         <ItemPic item={item} size={64} />
         <div className="col" style={{ gap: 4, flex: 1 }}>
           {item.nameEn && <span className="muted" dir="ltr">{item.nameEn}</span>}
-          <span className="row" style={{ gap: 8 }}><Money v={item.price} /><span className={'pill ' + (stock <= 0 ? 'r' : stock <= item.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{stock}</span></span>
+          <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Money v={item.price} /><span className={'pill ' + (stock <= 0 ? 'r' : stock <= item.minStock ? 'a' : 'g')}>{L('متوفر', 'Stock')} <span className="num">{stock}</span></span>{expired > 0 && <span className="pill r">{L('منتهي', 'Expired')} <span className="num">{expired}</span></span>}
             {item.rx && <span className="pill a">{L('بوصفة', 'Rx')}</span>}{item.controlled && <span className="pill r">{L('مخدّر', 'Controlled')}</span>}</span>
         </div>
       </div>

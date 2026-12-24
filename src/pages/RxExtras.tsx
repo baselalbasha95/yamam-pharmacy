@@ -1,27 +1,37 @@
 // Controlled drugs (idea 12) and the injection log (idea 14).
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { db, uid, audit, getCurrentUser, type Injection, type Item } from '../db';
+import { db, uid, audit, getCurrentUser, type Injection, type Item, type Prescription } from '../db';
 import { useSettings } from '../settings';
-import { Empty, Field, Icon, Modal, PhotoPick } from '../components/ui';
-import { fmtDate, fmtTime, imageToDataURL } from '../util';
+import { Empty, Field, Icon, Modal, PhotoPick, useOnce } from '../components/ui';
+import { fmtDate, fmtTime, fullName, imageToDataURL } from '../util';
+
+/** This prescription is enough to sell these controlled drugs: doctor, patient, photo, and every one of them is on it. */
+export const rxCovers = (rx: Prescription | undefined, items: Item[]) => !!(rx && rx.doctor?.trim() && rx.patient?.trim() && rx.image && items.every((i) => rx.lines.some((l) => l.itemId === i.id && !l.refused)));
 
 /** Asked when an invoice holds a controlled drug: the doctor, the patient and a photo of the prescription are required.
- *  It saves a dispensed prescription and gives its id back; the sale is linked to it (sale.prescriptionId). */
-export function ControlledModal({ items, patient: p0, customerId, onClose, onDone }: { items: { item: Item; qty: number }[]; patient?: string; customerId?: string; onClose: () => void; onDone: (rxId: string) => void }) {
+ *  `rx` = the prescription or online order the invoice came from: the window opens filled from it, and what was missing is saved on it.
+ *  Without one (or when she photographs another paper) a dispensed prescription is added. Its id goes back; the sale is linked to it. */
+export function ControlledModal({ items, rx, patient: p0, customerId, onClose, onDone }: { items: { item: Item; qty: number }[]; rx?: Prescription; patient?: string; customerId?: string; onClose: () => void; onDone: (rxId: string) => Promise<void> | void }) {
   const { L } = useSettings();
-  const [doctor, setDoctor] = useState(''); const [patient, setPatient] = useState(p0 || ''); const [image, setImage] = useState(''); const [rxNo, setRxNo] = useState('');
-  const [err, setErr] = useState('');
+  const [doctor, setDoctor] = useState(rx?.doctor || ''); const [patient, setPatient] = useState(rx?.patient || p0 || ''); const [image, setImage] = useState(rx?.image || ''); const [rxNo, setRxNo] = useState('');
+  const [err, setErr] = useState(''); const [busy, once] = useOnce();
   async function save() {
     if (!doctor.trim() || !patient.trim() || !image) { setErr(L('لازم اسم الطبيب واسم المريض وصورة الوصفة.', 'The doctor, the patient and a photo of the prescription are required.')); return; }
-    const id = uid();
-    await db.prescriptions.add({ id, at: Date.now(), customerId, patient: patient.trim(), doctor: doctor.trim(), image, status: 'dispensed', userId: getCurrentUser(), notes: L('دوا مخدّر', 'Controlled drug') + (rxNo.trim() ? ` · ${L('رقم الوصفة', 'Prescription no.')} ${rxNo.trim()}` : ''), lines: items.map((x) => ({ name: x.item.name, itemId: x.item.id, qty: x.qty })) });
-    audit('controlled', `${items.map((x) => `${x.qty}× ${x.item.name}`).join('، ')} · ${patient.trim()} · ${doctor.trim()}`);
-    onDone(id);
+    const who = { patient: patient.trim(), doctor: doctor.trim(), image };
+    const note = L('دوا مخدّر', 'Controlled drug') + (rxNo.trim() ? ` · ${L('رقم الوصفة', 'Prescription no.')} ${rxNo.trim()}` : '');
+    const lines = items.map((x) => ({ name: fullName(x.item), itemId: x.item.id, qty: x.qty }));
+    let id = uid();
+    if (rx && (!rx.image || rx.image === image)) {
+      id = rx.id; // the same paper: complete it, so an online order closes with the sale
+      await db.prescriptions.update(id, { ...who, notes: [rx.notes, note].filter(Boolean).join(' · '), lines: [...rx.lines, ...lines.filter((n) => !rx.lines.some((l) => l.itemId === n.itemId && !l.refused))] });
+    } else await db.prescriptions.add({ id, at: Date.now(), customerId, ...who, status: 'dispensed', userId: getCurrentUser(), notes: note, lines });
+    audit('controlled', `${items.map((x) => `${x.qty}× ${fullName(x.item)}`).join('، ')} · ${patient.trim()} · ${doctor.trim()}`);
+    await onDone(id);
   }
   return (
-    <Modal title={L('دوا مخدّر: سجّلي الوصفة', 'Controlled drug: record the prescription')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('سجّلي وكمّلي البيع', 'Record and finish the sale')}</button></>}>
-      <div className="alert r small" data-tour="pos-controlled">{L('بالفاتورة دوا مخدّر: ', 'This invoice has a controlled drug: ')}<b>{items.map((x) => x.item.name).join('، ')}</b>. {L('ما بينباع إلا مع وصفة مسجّلة، وبيبين بسجل المخدّرات بالوصفات.', 'It is sold only with a recorded prescription, and shows in the controlled-drugs log under Prescriptions.')}</div>
+    <Modal title={L('دوا مخدّر: سجّلي الوصفة', 'Controlled drug: record the prescription')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={busy} onClick={() => once(save)}>{L('سجّلي وكمّلي البيع', 'Record and finish the sale')}</button></>}>
+      <div className="alert r small" data-tour="pos-controlled">{L('بالفاتورة دوا مخدّر: ', 'This invoice has a controlled drug: ')}<b>{items.map((x) => fullName(x.item)).join('، ')}</b>. {L('ما بينباع إلا مع وصفة مسجّلة، وبيبين بسجل المخدّرات بالوصفات.', 'It is sold only with a recorded prescription, and shows in the controlled-drugs log under Prescriptions.')}</div>
       <div className="form">
         <Field label={L('اسم الطبيب', 'Doctor')}><input className="in" value={doctor} onChange={(e) => setDoctor(e.target.value)} /></Field>
         <Field label={L('اسم المريض', 'Patient')}><input className="in" value={patient} onChange={(e) => setPatient(e.target.value)} /></Field>
@@ -98,7 +108,7 @@ function InjectionModal({ inj, onClose }: { inj: Injection | null; onClose: () =
     <Modal title={inj ? L('حقنة', 'Injection') : L('حقنة جديدة', 'New injection')} onClose={onClose} footer={<>{inj && <button className="btn danger" onClick={del}>{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={save}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('المريض', 'Patient')}><input className="in" list="inj-cust" value={d.patient} onChange={(e) => { const c = customers.find((x) => x.name === e.target.value); set({ patient: e.target.value, customerId: c?.id }); }} /><datalist id="inj-cust">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist></Field>
-        <Field label={L('الدوا', 'Medicine')}><input className="in" list="inj-items" value={d.medicine} onChange={(e) => { const it = items.find((x) => x.name === e.target.value); set({ medicine: e.target.value, itemId: it?.id }); }} /><datalist id="inj-items">{items.filter((i) => /amp|inj|حقن|أمبول|ابر|إبر/i.test(`${i.form || ''} ${i.name}`)).concat(items).slice(0, 400).map((i) => <option key={i.id} value={i.name} />)}</datalist></Field>
+        <Field label={L('الدوا', 'Medicine')}><input className="in" list="inj-items" value={d.medicine} onChange={(e) => { const it = items.find((x) => fullName(x) === e.target.value); set({ medicine: e.target.value, itemId: it?.id }); }} /><datalist id="inj-items">{items.filter((i) => /amp|inj|حقن|أمبول|ابر|إبر/i.test(`${i.form || ''} ${i.name}`)).concat(items).slice(0, 400).map((i) => <option key={i.id} value={fullName(i)} />)}</datalist></Field>
         <Field label={L('الجرعة', 'Dose')}><input className="in" value={d.dose || ''} onChange={(e) => set({ dose: e.target.value })} /></Field>
         <Field label={L('الطريقة', 'Route')}><select className="in" value={d.route} onChange={(e) => set({ route: e.target.value as Injection['route'] })}>{ROUTES.map(([k, a, b]) => <option key={k} value={k}>{L(a, b)}</option>)}</select></Field>
         <Field label={L('المكان (مثلاً العضلة اليمين)', 'Site (e.g. right arm)')}><input className="in" value={d.site || ''} onChange={(e) => set({ site: e.target.value })} /></Field>

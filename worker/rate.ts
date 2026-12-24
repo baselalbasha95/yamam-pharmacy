@@ -16,7 +16,7 @@ export function findRates(j: unknown): { kind: 'market' | 'official'; rate: numb
   const walk = (o: unknown, path: string, date?: string, deep = 0) => {
     if (!o || typeof o !== 'object' || deep > 8) return;
     const e = Object.entries(o as Record<string, unknown>), has = (re: RegExp) => e.find(([k]) => re.test(k))?.[1];
-    const when = has(/^(date|time|timestamp|as_?of|.*(updated|fetched|created|captured|published).*)$/i), d = typeof when === 'string' ? when : typeof when === 'number' ? new Date(when > 1e12 ? when : when * 1000).toISOString() : date;
+    const when = has(/^(date|time|timestamp(_?utc)?|as_?of|.*(updated|fetched|created|captured|published).*)$/i), d = typeof when === 'string' ? when : typeof when === 'number' ? new Date(when > 1e12 ? when : when * 1000).toISOString() : date;
     const words = path + ' ' + e.filter(([k, v]) => typeof v === 'string' && !/note|description|disclaimer|url/i.test(k)).map(([, v]) => v).join(' ');
     const rate = Math.max(num(has(/^(sell|ask|selling)(_?(price|rate))?$/i)), num(has(/^(buy|bid|buying)(_?(price|rate))?$/i))) || num(has(/^(mid|rate|price|value)$/i)); // the higher one: sites do not agree on whose buying is meant
     if (rate && !/\b(EUR|TRY|SAR|AED|GBP)\b/.test(words)) out.push({ kind: /official|central|cbs|bank|رسمي|مركزي/i.test(words) ? 'official' : 'market', rate, date: d });

@@ -6,6 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { ConvertMark } from '../convert';
 import { flyToCart } from '../fx';
 import { ItemPic } from '../components/ItemPic';
+import { lookPack } from '../lookPacks';
 import { takeCart } from '../cartQueue';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSavedOrder, useDragOrder } from '../components/Sortable';
@@ -158,6 +159,7 @@ export default function POS() {
     return items;
   }, [items, sortMode, posOrder.order, sold30]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = useDragOrder('pos-items', sorted.map((i) => i.id), (ids) => { void posOrder.save(ids); void setSortMode('mine'); });
+  const inCart = new Map(cart.map((l) => [l.item.id, shownQty(l)])); // how many are on the invoice, marked on the tile
   const results = useMemo(() => {
     if (arrange) { const by = new Map(items.map((i) => [i.id, i])); return drag.ids.map((id) => by.get(id)!).filter(Boolean); }
     return q ? sorted.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : sorted.slice(0, 18);
@@ -395,10 +397,10 @@ export default function POS() {
             {arrange && <div className="alert g small spread"><span>{L('امسكي بطاقة الدوا واسحبيها لمكانها (عالتلفون: كبسة مطوّلة شوي وبعدين اسحبي). الترتيب بيطلع على كل الأجهزة.', 'Hold a card and drag it to its place (on a phone: press for a moment, then drag). The order shows on every device.')}</span><button className="btn sm pri" data-tour="pos-arrange-done" onClick={() => setArrange(false)}>{L('خلصت الترتيب', 'Done')}</button></div>}
             <div className="results">
               {results.map((i) => { const st = stock.get(i.id) || 0, old = expired.get(i.id) || 0; return (
-                <button key={i.id} className={'prod' + (arrange ? ' arr' : '') + (drag.dragging === i.id ? ' drag' : '')} data-sort-group="pos-items" data-sort-id={i.id} {...(arrange ? drag.handle(i.id, true) : { ...pressOn(i), onClick: (e: React.MouseEvent<HTMLButtonElement>) => { if (press.current.hit && e.detail) return; flyToCart(e.currentTarget); add(i); } })}>
+                <button key={i.id} data-in={inCart.get(i.id)} data-tone={lookPack(i).color} className={'prod' + (st <= 0 ? ' none' : '') + (arrange ? ' arr' : '') + (drag.dragging === i.id ? ' drag' : '')} data-sort-group="pos-items" data-sort-id={i.id} {...(arrange ? drag.handle(i.id, true) : { ...pressOn(i), onClick: (e: React.MouseEvent<HTMLButtonElement>) => { if (press.current.hit && e.detail) return; flyToCart(e.currentTarget); add(i); } })}>
                   <ItemPic item={i} size={42} />
                   <span className="prod-t"><b>{i.name}</b><span className="small muted">{i.strength || i.generic}</span></span>
-                  <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')} aria-label={L('متوفر', 'Stock')} title={L('متوفر', 'Stock')}><Qty v={st} i={i} /></span></span>
+                  <span className="spread"><Money v={i.price} /><span className={'pill ' + (st <= 0 ? 'r' : st <= i.minStock ? 'a' : 'g')} aria-label={L('متوفر', 'Stock')} title={L('متوفر', 'Stock')}><i className="st-w">{L('باقي', 'left')}</i><Qty v={st} i={i} /></span></span>
                   {splits(i) > 0 && !arrange && <span role="button" tabIndex={0} className="prod-sub prod-part" data-tour="pos-strip" onClick={(e) => { e.stopPropagation(); flyToCart(e.currentTarget); add(i, true); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); add(i, true); } }}>+ {L(...partWord(i.partName))} <Money v={partPrice(i)} /></span>}
                   {old > 0 && <span className="pill r" data-tour="pos-expired" style={{ gridColumn: '1 / -1', justifySelf: 'start', marginTop: 5 }}>{L('منتهي الصلاحية', 'Expired')} <Qty v={old} i={i} /></span>}
                   {(subCount.get(i.id) || 0) > 0 && <span role="button" tabIndex={0} className="prod-sub" data-tour="pos-substitute" onClick={(e) => { e.stopPropagation(); setSubs({ item: i, swap: false }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setSubs({ item: i, swap: false }); } }}>{L('في بديل عندك', 'Substitute in stock')} (<span className="num">{subCount.get(i.id)}</span>)</span>}
@@ -462,6 +464,7 @@ export default function POS() {
               {canRedeem && <label className="check small"><input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />{L('استعمل نقاط الولاء', 'Use loyalty points')} (<span className="num">{cust!.points}</span> = <Money v={(cust!.points || 0) * lo.pointValue} />)</label>}
               {pointsDisc > 0 && <div className="spread small" style={{ color: 'var(--green)' }}><span>{L('نقاط', 'Points')} <span className="num">{pointsUsed}</span></span><span>−<Money v={pointsDisc} /></span></div>}
               {(fee > 0 || rxId) && <div className="spread small" data-tour="pos-fee"><span className="muted">{L('أجرة التوصيل', 'Delivery fee')}</span><span className="row" style={{ gap: 6 }}><AmountInput dir="ltr" style={{ width: 100 }} placeholder="0" value={fee} onValue={(n) => setFee(Math.max(0, n))} />{fee > 0 && <button className="btn ghost sm" onClick={() => setFee(0)} aria-label={L('بلا أجرة', 'No fee')}>×</button>}</span></div>}
+              <div className="pay-slab">
               <div className="spread"><span className="muted">{L('المجموع', 'Total')}</span><span className="total tick" key={total}><Money v={total} /></span></div>
               {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
               <div className="pay-m" data-tour="pos-method" role="group" aria-label={L('طريقة الدفع', 'Payment')}>
@@ -482,6 +485,7 @@ export default function POS() {
               {lo.enabled && cust && <div className="small muted">{L('رح يكسب', 'Will earn')} <span className="num">{Math.floor(Math.min(paid, due) / lo.earnPer)}</span> {L('نقطة', 'points')} · {L('رصيده', 'balance')} <span className="num">{cust.points || 0}</span></div>}
               {safety.hits.some((h) => h.level === 'high') && <div className="small" style={{ color: 'var(--red)', fontWeight: 700 }}>{L('في تحذير عالفاتورة فوق: اقريه قبل ما تكمّلي.', 'There is a warning above: read it before you complete the sale.')}</div>}
               <div className="pos-end">{method !== 'debt' && paidStr !== '' && Math.abs(change) > 1e-9 && <div className={'pay-back' + (change < 0 ? ' debt' : '')} data-tour="pos-change"><span>{change > 0 ? L('رجّعيلو', 'Give back') : L('يُسجّل ديناً', 'Goes on account')}</span><strong><Money v={Math.abs(change)} /></strong></div>}<button className="btn pri" disabled={busy} onClick={() => checkout()}>{L('إتمام البيع', 'Complete sale')}</button></div>
+              </div>
               <div id="cart-end" style={{ height: 1, scrollMarginBottom: 110 }} />
             </>}
           </div>

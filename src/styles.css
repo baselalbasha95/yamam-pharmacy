@@ -573,7 +573,7 @@ html[data-fx=off] .callbar{background:rgba(15,79,59,.86)}
 }
 
 /* ================= Colour themes + light/dark choice (v0.9.1) =================
-   html[data-theme] = accent palette (shared setting), html[data-scheme] = auto|light|dark (this device). */
+   html[data-theme] = accent palette (this device), html[data-scheme] = auto|light|dark (this device). */
 :root{color-scheme:light dark}
 html[data-scheme=light]{color-scheme:light}
 html[data-scheme=dark]{color-scheme:dark;--bg:#0c1411;--card:#14201b;--ink:#e6efe9;--muted:#9bb0a6;--line:#21302a;--green:#3fbf8f;--green-2:#173328;--red:#ff8a80;--red-2:#3a1714;--amber:#ffc266;--amber-2:#3a2a0e;--blue:#8ab4ff;--shadow:none;--seg:#18241f;--glass:rgba(20,32,27,.6);--glass-line:rgba(255,255,255,.08);--soft:0 1px 2px rgba(0,0,0,.4),0 2px 8px -2px rgba(0,0,0,.4);--lift:0 2px 4px rgba(0,0,0,.4),0 16px 30px -12px rgba(0,0,0,.7);--depth:var(--soft)}
@@ -1653,3 +1653,19 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 @media (max-width:1000px){.pos{grid-template-columns:1fr}.btn.cartbar{min-height:58px;border-radius:16px;font-size:17px}}
 @media (min-width:861px){.fab.lift{bottom:150px}} /* the assistant page: off its photo button */
 .pos-end .pay-back{margin-bottom:8px}
+
+/* ---------- looks (v0.41, src/looks.ts): what the base look needs; each extra look has its own file in src/looks ---------- */
+.todo-n,.st-w{display:none}
+.pay-slab{display:contents}
+.look-pick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.look-pick button,.top-menu .look-pick button{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:12px;font-weight:700;line-height:1.3;text-align:center;cursor:pointer;min-height:0}
+.look-pick button>span{min-height:2.6em;display:block}
+.look-mini{display:grid;grid-template-columns:2fr 3fr;grid-template-rows:1fr 1fr 1fr;gap:3px;padding:5px;height:52px;border-radius:12px;background:#f3f6f4;border:1px solid rgba(20,30,40,.18);overflow:hidden}
+.look-mini u{display:block;border-radius:3px;background:#fff}.look-mini u:first-child{grid-row:1/4}
+.look-mini.classic u:first-child{background:#0f6b4f}
+.look-mini.color{background:#ffcc1f}.look-mini.color u:nth-child(1){background:#1bd46f}.look-mini.color u:nth-child(2){background:#7a4bff}.look-mini.color u:nth-child(3){background:#ff6b2c}.look-mini.color u:nth-child(4){background:#17113b}
+.look-mini.shop{background:#f1f3fa}.look-mini.shop u:nth-child(1){background:#2438f5}.look-mini.shop u:nth-child(n+2){border-radius:2px 2px 0 0;border-bottom:4px solid #b88a5a}
+.look-mini.night{background:linear-gradient(135deg,#14645d,#052625)}.look-mini.night u{background:rgba(255,255,255,.18)}.look-mini.night u:first-child{background:#d8f6e8}
+.look-pick .on .look-mini{outline:3px solid var(--green);outline-offset:2px}
+.settings-looks{max-width:520px}
+@media (max-width:420px){.look-pick{gap:6px}.look-pick button{font-size:11.5px}}

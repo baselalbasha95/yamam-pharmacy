@@ -18,6 +18,8 @@ import { btAvailable, choosePrinter, forgetPrinter, savedPrinter } from '../btPr
 import { isInstalled } from '../install';
 import { buildStoreCard, publishStore, storeUrl, type PublishState } from '../storePublish';
 import { ensureOrderKey } from '../orders';
+import { LookPicker } from '../components/LookPicker';
+import { LOOKS } from '../looks';
 import { useSettings, THEME_COLORS, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
 import { LANG_CHOICES } from '../i18n';
 import { Field, Icon, Money } from '../components/ui';
@@ -41,7 +43,7 @@ export default function Settings() {
   const setAI = (p: Partial<AppSettings['ai']>) => setD({ ...d, ai: { ...d.ai, ...p } });
 
   // what was changed, by name only (no values: a key or a photo must not land in the log)
-  const NAMES: Record<string, [string, string]> = { pharmacyName: ['اسم الصيدلية', 'pharmacy name'], address: ['العنوان', 'address'], phone: ['الهاتف', 'phone'], currency: ['العملة', 'currency'], lang: ['اللغة', 'language'], theme: ['لون التطبيق', 'app colour'], scheme: ['فاتح/غامق', 'light/dark'], effects: ['المؤثرات', 'effects'], expiryWarnDays: ['تنبيه الصلاحية', 'expiry warning'], receiptFooter: ['تذييل الفاتورة', 'receipt footer'], ai: ['الذكاء الاصطناعي', 'AI'], refillMsg: ['رسالة التذكير', 'refill message'], refillDaysBefore: ['أيام التذكير', 'refill days'], loyalty: ['نقاط الولاء', 'loyalty points'], feedbackPhone: ['رقم الملاحظات', 'notes number'], feedbackButton: ['زر الملاحظات', 'notes button'], store: ['صفحة الزبائن', 'customer page'], walletQR: ['QR المحافظ', 'wallet QR'], autoLockMin: ['القفل التلقائي', 'auto lock'], morning: ['إشعار الصبح', 'morning notice'] };
+  const NAMES: Record<string, [string, string]> = { pharmacyName: ['اسم الصيدلية', 'pharmacy name'], address: ['العنوان', 'address'], phone: ['الهاتف', 'phone'], currency: ['العملة', 'currency'], lang: ['اللغة', 'language'], theme: ['لون التطبيق', 'app colour'], scheme: ['فاتح/غامق', 'light/dark'], look: ['شكل التطبيق', 'app look'], effects: ['المؤثرات', 'effects'], expiryWarnDays: ['تنبيه الصلاحية', 'expiry warning'], receiptFooter: ['تذييل الفاتورة', 'receipt footer'], ai: ['الذكاء الاصطناعي', 'AI'], refillMsg: ['رسالة التذكير', 'refill message'], refillDaysBefore: ['أيام التذكير', 'refill days'], loyalty: ['نقاط الولاء', 'loyalty points'], feedbackPhone: ['رقم الملاحظات', 'notes number'], feedbackButton: ['زر الملاحظات', 'notes button'], store: ['صفحة الزبائن', 'customer page'], walletQR: ['QR المحافظ', 'wallet QR'], autoLockMin: ['القفل التلقائي', 'auto lock'], morning: ['إشعار الصبح', 'morning notice'] };
   const changedKeys = (Object.keys(d) as (keyof AppSettings)[]).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(s[k]));
   const dirty = changedKeys.length > 0;
   async function doSave() { const what = changedKeys.map((k) => { const n = NAMES[k as string]; return n ? L(n[0], n[1]) : String(k); }); await save(d); void publishStore(d).then(setPub); audit('settings', what.length ? what.join(L('، ', ', ')) : L('حفظ بلا تغيير', 'Saved, nothing changed')); setMsg(L('انحفظت الإعدادات', 'Settings saved')); setTimeout(() => setMsg(''), 2500); }
@@ -95,10 +97,13 @@ export default function Settings() {
         </div></section>
 
       <section className="card col" data-tour="settings-look"><h2>{L('الألوان والمظهر', 'Colours & look')}</h2>
+        <div data-tour="settings-looks"><LookPicker onPicked={(look) => setD((o) => ({ ...o, look }))} /></div>
+        <span className="small muted">{L(...LOOKS.find((l) => l.k === s.look)!.hint)}. {L('الشكل بيتغيّر فوراً وعلى هالجهاز بس.', 'The look changes at once, on this device only.')}</span>
+        {s.look !== 'classic' ? <span className="small muted">{L('هالشكل إلو ألوانو. لتختاري لون أو فاتح/غامق ارجعي لـ «الأساسي».', 'This look has its own colours. To choose a colour or light/dark, go back to Classic.')}</span> : <>
         <Swatches label={L('لون التطبيق', 'App colour')} value={d.theme} onPick={(k) => { set({ theme: k }); document.documentElement.dataset.theme = k; }} />
         <div className="form">
           <Field label={L('فاتح أو غامق (هالجهاز)', 'Light or dark (this device)')}><select className="in" value={d.scheme} onChange={(e) => { const v = e.target.value as 'auto' | 'light' | 'dark'; set({ scheme: v }); document.documentElement.dataset.scheme = v; }}><option value="auto">{L('حسب التلفون', 'Follow the device')}</option><option value="light">{L('فاتح', 'Light')}</option><option value="dark">{L('غامق', 'Dark')}</option></select></Field>
-        </div>
+        </div></>}
         <span className="small muted">{L('اللون والفاتح والغامق لهالجهاز بس، وكل جهاز بيختار لحالو. لون صفحة الزبائن بقسمها تحت.', 'Colour and light/dark are for this device only; each device picks its own. The customer page has its own colour, in its section below.')}</span>
       </section>
 

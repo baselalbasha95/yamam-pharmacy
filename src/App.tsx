@@ -9,6 +9,7 @@ import { morningAuto } from './auto';
 import { Tour } from './components/Help';
 import { db } from './db';
 import { THEME_COLORS, useSettings } from './settings';
+import { LookPicker } from './components/LookPicker';
 import { Icon, Modal } from './components/ui';
 import { FindAll } from './components/FindAll';
 import { StartPage } from './components/GettingStarted';
@@ -136,9 +137,12 @@ export default function App() {
                 <div className="top-menu-me"><b>{user.name}</b><span className="small muted">{roleLabel(user.role, L)}</span></div>
                 {PAGE_TOURS[route] && <button role="menuitem" onClick={() => setPageTour(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>{L('جولة على هالصفحة', 'Tour of this page')}</button>}
                 <div className="top-menu-look" data-tour="topbar-look" onClick={(e) => e.stopPropagation()}>
+                  <span className="small muted">{L('شكل التطبيق (هالجهاز بس)', 'App look (this device only)')}</span><LookPicker />
+                  {s.look === 'classic' && <>
                   {(() => { const dark = s.scheme === 'dark' || (s.scheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const setScheme = (v: 'light' | 'dark', e: React.MouseEvent) => { if ((v === 'dark') === dark) return; revealChange(() => { document.documentElement.dataset.scheme = v; void save({ scheme: v }); }, e.clientX, e.clientY); }; return <div className="seg"><button className={!dark ? 'on' : ''} onClick={(e) => setScheme('light', e)}>{L('فاتح', 'Light')}</button><button className={dark ? 'on' : ''} onClick={(e) => setScheme('dark', e)}>{L('غامق', 'Dark')}</button></div>; })()}
                   <span className="small muted">{L('لون التطبيق (هالجهاز بس)', 'App colour (this device only)')}</span>
                     <div className="top-menu-colors" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>{THEME_COLORS.map(([k, n, c]) => <button key={k} role="radio" aria-checked={s.theme === k} title={L(n[0], n[1])} aria-label={L(n[0], n[1])} className={s.theme === k ? 'on' : ''} style={{ background: c }} onClick={(e) => revealChange(() => { document.documentElement.dataset.theme = k; void save({ theme: k }); }, e.clientX, e.clientY)} />)}</div>
+                  </>}
                 </div>
                 {!inNativeApp() && (/Android/i.test(navigator.userAgent) || !isInstalled()) && <div className="top-menu-install" data-tour="topbar-install" onClick={(e) => e.stopPropagation()}>
                   {/Android/i.test(navigator.userAgent) ? <a className="btn pri" href={APK_URL}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>{L('نزّلي تطبيق الأندرويد', 'Download the Android app')}</a> : <InstallButton />}

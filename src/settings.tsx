@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { applyFx } from './fx';
+import { applyLook, knownLook, loadLook, type Look } from './looks';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EXTRA_LANGS } from './i18n';
@@ -21,6 +22,7 @@ export interface AppSettings {
   autoLockMin: number;          // 0 = never
   effects: 'auto' | 'on' | 'off'; // glass + motion on this device (auto: off on weak phones / reduced motion)
   scheme: 'auto' | 'light' | 'dark'; // light/dark on this device
+  look: Look;                   // the whole look of the app, on this device only (looks.ts)
   theme: 'green' | 'rose' | 'blue' | 'violet' | 'amber' | 'teal' | 'navy' | 'olive' | 'burgundy' | 'plum' | 'charcoal'; // accent colour, on this device only (the customer page has its own: store.theme)
   refillMsg: string;            // WhatsApp refill reminder; {name} {med} {pharmacy} {date}
   refillDaysBefore: number;     // remind this many days before the medicine runs out
@@ -62,6 +64,7 @@ export const DEFAULTS: AppSettings = {
   autoLockMin: 15,
   effects: 'auto',
   scheme: 'auto',
+  look: 'classic',
   theme: 'green',
   refillMsg: 'مرحباً {name}، معك {pharmacy}. حسب حساباتنا دواءك {med} قرب يخلص (تقريباً {date}). بتحب نحضّرلك ياه؟ نتمنالك دوام الصحة.',
   refillDaysBefore: 3,
@@ -106,10 +109,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<Partial<AppSettings> | null>(null);
   useEffect(() => { setPending(null); }, [sharedDb]);
   const shared = sharedDb && pending ? { ...sharedDb, ...pending } : sharedDb;
-  useEffect(() => { db.settings.get('app').then((r) => setLocal((r?.value as Partial<AppSettings> | undefined) ?? {})); }, []);
+  const [lookOk, setLookOk] = useState(true); // false: this device's look could not be downloaded, so the base look shows until the next opening
+  useEffect(() => { db.settings.get('app').then(async (r) => {
+    const v = (r?.value as Partial<AppSettings> | undefined) ?? {};
+    if (knownLook(v.look) !== 'classic') setLookOk(await Promise.race([loadLook(knownLook(v.look)), new Promise<boolean>((ok) => setTimeout(() => ok(false), 6000))])); // before the first paint, so the base look does not flash
+    setLocal(v);
+  }); }, []);
   // Until v0.40 the colour was shared: that old value (kept as it was, never written again) is where a device, and the customer page, start.
   const oldTheme = (shared as Partial<AppSettings> | undefined)?.theme || DEFAULTS.theme;
-  const s: AppSettings | null = local && shared ? { ...DEFAULTS, ...local, ...shared, theme: local.theme || oldTheme, ai: fixModel({ ...DEFAULTS.ai, ...local.ai, ...shared.ai }), store: { ...DEFAULTS.store, theme: oldTheme, ...(shared.store as Partial<StoreInfo> | undefined) } } : null;
+  const s: AppSettings | null = local && shared ? { ...DEFAULTS, ...local, ...shared, look: lookOk ? knownLook(local.look) : 'classic', theme: local.theme || oldTheme, ai: fixModel({ ...DEFAULTS.ai, ...local.ai, ...shared.ai }), store: { ...DEFAULTS.store, theme: oldTheme, ...(shared.store as Partial<StoreInfo> | undefined) } } : null;
   const dir: 'rtl' | 'ltr' = s && !RTL.includes(s.lang) ? 'ltr' : 'rtl';
   useEffect(() => {
     if (!s) return;
@@ -117,8 +125,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     document.documentElement.dir = dir;
     document.title = s.pharmacyName;
     applyFx(s.effects);
-    document.documentElement.dataset.theme = s.theme;
-    document.documentElement.dataset.scheme = s.scheme;
+    applyLook(s.look, s.theme, s.scheme);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#0f6b4f');
   }, [s, dir]);
   if (!s) return null;
@@ -130,6 +137,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const sharedChanged = JSON.stringify(sh) !== JSON.stringify(Object.fromEntries(SHARED_KEYS.map((k) => [k, s[k]])));
     if (shared?.theme) sh.theme = shared.theme;
     if (next.theme === s.theme && !local?.theme) delete lo.theme; // not chosen here yet
+    if (patch.look && patch.look !== s.look) setLookOk(true); else if (!lookOk && local?.look) lo.look = local.look; // not downloaded now is not "changed back"
     if (sharedChanged) setPending(sh as Partial<AppSettings>);
     setLocal(lo as Partial<AppSettings>);
     await db.settings.put({ key: 'app', value: lo });

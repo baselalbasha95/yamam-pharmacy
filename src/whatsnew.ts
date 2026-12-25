@@ -16,9 +16,12 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
-  { id: '2026-12-25b', steps: [
+  { id: '2026-12-25c', steps: [
     { route: 'home', sel: '[data-tour="topbar-menu"]', t: ['٣ أشكال جديدة للتطبيق', 'Three new looks for the app'], b: ['اكبسي على دائرة اسمك واختاري: «ألوان جريئة»، «المحل الحي»، أو «العمق والضو». الشكل اللي بتعرفيه اسمو «الأساسي» وبيضل متل ما هو إذا ما غيّرتي. الأزرار بنفس مكانها بكل الأشكال.', 'Tap your name circle and choose: Bold colours, Living shop, or Depth and light. The one you know is called Classic and stays as it is unless you change it. Buttons keep their places in every look.'] },
     { route: 'settings', sel: '[data-tour="settings-looks"]', t: ['لهالجهاز بس', 'This device only'], b: ['ومن الإعدادات كمان. كل جهاز بشكلو: إذا غيّرتي هون ما بيتغيّر عند غيرك، ولا بصفحة الزبائن.', 'Also in Settings. Each device has its own look: changing it here changes nothing for others, or on the customer page.'] },
+  ] },
+  { id: '2026-12-25b', steps: [
+    { route: 'home', sel: '[data-tour="home-nums"]', t: ['بطاقة الطلبات بالفاتح', 'Orders card in light mode'], b: ['بطاقة «طلبات أونلاين بانتظارك» كانت تطلع فاضية بالوضع الفاتح لما يكون في طلب. هلق بتبين خضرا مع العدد. بتلاقيها بـ «التفاصيل والمخطط».', 'The "Online orders waiting" card looked empty in light mode when an order was waiting. It now shows green with the count, under "Details and chart".'] },
   ] },
   { id: '2026-12-25a', steps: [
     { route: 'settings', sel: '[data-tour="settings-look"]', t: ['كل جهاز بلونو', 'Each device its own colour'], b: ['لون التطبيق صار لهالجهاز بس: غيّريه متل ما بدك وما بيتغيّر عند غيرك. وكمان من قائمة دائرة اسمك.', 'The app colour is now for this device only: change it as you like, nobody else is affected. It is also in the menu of your name circle.'] },

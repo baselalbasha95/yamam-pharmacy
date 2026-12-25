@@ -97,3 +97,5 @@ html.lk[data-look=night] .pos-end .btn{min-height:60px;border-radius:20px;font-s
   html.lk[data-look=night] .prod::before{inset-inline:auto;inset-inline-start:4px;width:80px;height:80px;top:0}
 }
 }
+
+@media screen{html.lk[data-look=night] :is(.alert.r,.dash-delta.down .num){color:#ffc4c4!important}}

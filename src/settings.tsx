@@ -8,7 +8,7 @@ import { DEMO_AI_KEY, DEMO_FEEDBACK_PHONE } from './demo';
 export type AIProvider = 'gemini' | 'openai' | 'anthropic' | 'ollama' | 'none';
 
 import type { DutyNight } from './duty';
-export interface StoreInfo { about: string; opens: string; closes: string; closedDay: number; hoursNote: string; mapUrl: string; whatsapp: string; services: string; shopPhoto?: string; ownerPhoto?: string; ownerCut?: string; ownerName?: string; ownerTitle?: string; ownerNote?: string; showProducts?: boolean; showPrices?: boolean; deliveryOn?: boolean /* home delivery offered on the customer page (idea 8) */; deliveryFee?: number /* 0 = free */; duty?: DutyNight[] /* nights on duty */; }
+export interface StoreInfo { about: string; opens: string; closes: string; closedDay: number; hoursNote: string; mapUrl: string; whatsapp: string; services: string; shopPhoto?: string; ownerPhoto?: string; ownerCut?: string; ownerName?: string; ownerTitle?: string; ownerNote?: string; showProducts?: boolean; showPrices?: boolean; deliveryOn?: boolean /* home delivery offered on the customer page (idea 8) */; deliveryFee?: number /* 0 = free */; duty?: DutyNight[] /* nights on duty */; theme?: AppSettings['theme'] /* the customer page's own colour */; }
 
 export interface AppSettings {
   pharmacyName: string;
@@ -21,7 +21,7 @@ export interface AppSettings {
   autoLockMin: number;          // 0 = never
   effects: 'auto' | 'on' | 'off'; // glass + motion on this device (auto: off on weak phones / reduced motion)
   scheme: 'auto' | 'light' | 'dark'; // light/dark on this device
-  theme: 'green' | 'rose' | 'blue' | 'violet' | 'amber' | 'teal' | 'navy' | 'olive' | 'burgundy' | 'plum' | 'charcoal'; // accent colours, shared by all devices and the customer page
+  theme: 'green' | 'rose' | 'blue' | 'violet' | 'amber' | 'teal' | 'navy' | 'olive' | 'burgundy' | 'plum' | 'charcoal'; // accent colour, on this device only (the customer page has its own: store.theme)
   refillMsg: string;            // WhatsApp refill reminder; {name} {med} {pharmacy} {date}
   refillDaysBefore: number;     // remind this many days before the medicine runs out
   feedbackPhone: string;        // WhatsApp number that receives in-app feedback (the developer)
@@ -93,9 +93,9 @@ function fixModel(ai: AppSettings['ai']): AppSettings['ai'] {
 }
 
 // Shared by every device through sync (db.shared 'app'); the rest stays on this device (db.settings 'app').
-const SHARED_KEYS = ['pharmacyName', 'address', 'phone', 'currency', 'expiryWarnDays', 'receiptFooter', 'ai', 'refillMsg', 'refillDaysBefore', 'loyalty', 'feedbackPhone', 'feedbackButton', 'store', 'theme', 'walletQR'] as const; // ai: the owner sets the key once for every device
+const SHARED_KEYS = ['pharmacyName', 'address', 'phone', 'currency', 'expiryWarnDays', 'receiptFooter', 'ai', 'refillMsg', 'refillDaysBefore', 'loyalty', 'feedbackPhone', 'feedbackButton', 'store', 'walletQR'] as const; // ai: the owner sets the key once for every device
 
-/** The app's accent colours (shared by every device and the customer page): key, [Arabic, English] name, swatch. */
+/** The accent colours, for the app (each device its own) and for the customer page (store.theme): key, [Arabic, English] name, swatch. */
 export const THEME_COLORS: [AppSettings['theme'], [string, string], string][] = [['green', ['أخضر', 'Green'], '#0f6b4f'], ['rose', ['زهري', 'Rose'], '#d63a74'], ['blue', ['أزرق', 'Blue'], '#1f6fd1'], ['violet', ['بنفسجي', 'Violet'], '#6d4bd8'], ['amber', ['عسلي', 'Amber'], '#b26a00'], ['teal', ['فيروزي', 'Teal'], '#0e7c7b'], ['navy', ['كحلي', 'Navy'], '#1e3a6e'], ['olive', ['زيتي', 'Olive'], '#4d6b2f'], ['burgundy', ['خمري', 'Burgundy'], '#8e2a3b'], ['plum', ['برقوقي', 'Plum'], '#6a2c70'], ['charcoal', ['فحمي', 'Charcoal'], '#37474f']];
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
@@ -107,7 +107,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => { setPending(null); }, [sharedDb]);
   const shared = sharedDb && pending ? { ...sharedDb, ...pending } : sharedDb;
   useEffect(() => { db.settings.get('app').then((r) => setLocal((r?.value as Partial<AppSettings> | undefined) ?? {})); }, []);
-  const s: AppSettings | null = local && shared ? { ...DEFAULTS, ...local, ...shared, ai: fixModel({ ...DEFAULTS.ai, ...local.ai, ...shared.ai }), store: { ...DEFAULTS.store, ...(shared.store as Partial<StoreInfo> | undefined) } } : null;
+  // Until v0.40 the colour was shared: that old value (kept as it was, never written again) is where a device, and the customer page, start.
+  const oldTheme = (shared as Partial<AppSettings> | undefined)?.theme || DEFAULTS.theme;
+  const s: AppSettings | null = local && shared ? { ...DEFAULTS, ...local, ...shared, theme: local.theme || oldTheme, ai: fixModel({ ...DEFAULTS.ai, ...local.ai, ...shared.ai }), store: { ...DEFAULTS.store, theme: oldTheme, ...(shared.store as Partial<StoreInfo> | undefined) } } : null;
   const dir: 'rtl' | 'ltr' = s && !RTL.includes(s.lang) ? 'ltr' : 'rtl';
   useEffect(() => {
     if (!s) return;
@@ -126,6 +128,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const sh: Record<string, unknown> = {}, lo: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(next)) ((SHARED_KEYS as readonly string[]).includes(k) ? sh : lo)[k] = v;
     const sharedChanged = JSON.stringify(sh) !== JSON.stringify(Object.fromEntries(SHARED_KEYS.map((k) => [k, s[k]])));
+    if (shared?.theme) sh.theme = shared.theme;
+    if (next.theme === s.theme && !local?.theme) delete lo.theme; // not chosen here yet
     if (sharedChanged) setPending(sh as Partial<AppSettings>);
     setLocal(lo as Partial<AppSettings>);
     await db.settings.put({ key: 'app', value: lo });

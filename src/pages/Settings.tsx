@@ -18,7 +18,7 @@ import { btAvailable, choosePrinter, forgetPrinter, savedPrinter } from '../btPr
 import { isInstalled } from '../install';
 import { buildStoreCard, publishStore, storeUrl, type PublishState } from '../storePublish';
 import { ensureOrderKey } from '../orders';
-import { useSettings, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
+import { useSettings, THEME_COLORS, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
 import { LANG_CHOICES } from '../i18n';
 import { Field, Icon, Money } from '../components/ui';
 import { Help } from '../components/Help';
@@ -95,19 +95,17 @@ export default function Settings() {
         </div></section>
 
       <section className="card col" data-tour="settings-look"><h2>{L('الألوان والمظهر', 'Colours & look')}</h2>
-        <div className="theme-swatches" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>
-          {([['green', L('أخضر', 'Green'), '#0f6b4f'], ['rose', L('زهري', 'Rose'), '#d63a74'], ['blue', L('أزرق', 'Blue'), '#1f6fd1'], ['violet', L('بنفسجي', 'Violet'), '#6d4bd8'], ['amber', L('عسلي', 'Amber'), '#b26a00'], ['teal', L('فيروزي', 'Teal'), '#0e7c7b'], ['navy', L('كحلي', 'Navy'), '#1e3a6e'], ['olive', L('زيتي', 'Olive'), '#4d6b2f'], ['burgundy', L('خمري', 'Burgundy'), '#8e2a3b'], ['plum', L('برقوقي', 'Plum'), '#6a2c70'], ['charcoal', L('فحمي', 'Charcoal'), '#37474f']] as const).map(([k, t, c]) => (
-            <button key={k} type="button" role="radio" aria-checked={d.theme === k} className={'theme-sw' + (d.theme === k ? ' on' : '')} onClick={() => { set({ theme: k }); document.documentElement.dataset.theme = k; }}><i style={{ background: c }} />{t}</button>
-          ))}
-        </div>
+        <Swatches label={L('لون التطبيق', 'App colour')} value={d.theme} onPick={(k) => { set({ theme: k }); document.documentElement.dataset.theme = k; }} />
         <div className="form">
           <Field label={L('فاتح أو غامق (هالجهاز)', 'Light or dark (this device)')}><select className="in" value={d.scheme} onChange={(e) => { const v = e.target.value as 'auto' | 'light' | 'dark'; set({ scheme: v }); document.documentElement.dataset.scheme = v; }}><option value="auto">{L('حسب التلفون', 'Follow the device')}</option><option value="light">{L('فاتح', 'Light')}</option><option value="dark">{L('غامق', 'Dark')}</option></select></Field>
         </div>
-        <span className="small muted">{L('اللون بيتطبّق على كل أجهزة الصيدلية وعلى صفحة الزبائن بعد "حفظ". الفاتح والغامق لهالجهاز بس.', 'The colour applies to every device and the customer page after Save. Light/dark is for this device only.')}</span>
+        <span className="small muted">{L('اللون والفاتح والغامق لهالجهاز بس، وكل جهاز بيختار لحالو. لون صفحة الزبائن بقسمها تحت.', 'Colour and light/dark are for this device only; each device picks its own. The customer page has its own colour, in its section below.')}</span>
       </section>
 
       <section className="card col" data-tour="settings-store"><h2>{L('صفحة الزبائن', 'Customer page')}<Help id="settings.store" /></h2>
         <p className="small muted" style={{ margin: 0 }}>{L('صفحة حلوة للمرضى فيها اسم الصيدلية وعنوانها وتلفونها وأوقات الدوام والخدمات، مع أزرار اتصل وواتساب والموقع. بتفتح على أي تلفون بدون تسجيل دخول. الرابط ثابت: لما تحفظي أي تغيير، الصفحة بتتحدّث لحالها وما في داعي تبعتيه من جديد.', 'A page for patients with your name, address, phone, hours and services, plus Call / WhatsApp / Directions. It opens on any phone without login. The link stays the same: when you save a change the page updates by itself, so there is no need to send it again.')}</p>
+        <div className="col" style={{ gap: 6 }} data-tour="settings-store-colour"><b className="small">{L('لون صفحة الزبائن', 'Customer page colour')}</b>
+          <Swatches label={L('لون صفحة الزبائن', 'Customer page colour')} value={d.store.theme || 'green'} onPick={(k) => set({ store: { ...d.store, theme: k } })} /></div>
         <div className="form">
           <Field label={L('عنّا (كم سطر)', 'About (a few lines)')} wide><textarea className="in" value={d.store.about} onChange={(e) => set({ store: { ...d.store, about: e.target.value } })} /></Field>
           <Field label={L('بتفتح الساعة', 'Opens at')}><input className="in" type="time" value={d.store.opens} onChange={(e) => set({ store: { ...d.store, opens: e.target.value } })} /></Field>
@@ -267,6 +265,13 @@ export default function Settings() {
 }
 
 /** Multiply every stored amount by one number (src/convert.ts): shows what will change, then does it once for all devices. */
+function Swatches({ label, value, onPick }: { label: string; value: AppSettings['theme']; onPick: (k: AppSettings['theme']) => void }) {
+  const { L } = useSettings();
+  return <div className="theme-swatches" role="radiogroup" aria-label={label}>
+    {THEME_COLORS.map(([k, n, c]) => <button key={k} type="button" role="radio" aria-checked={value === k} className={'theme-sw' + (value === k ? ' on' : '')} onClick={() => onPick(k)}><i style={{ background: c }} />{L(n[0], n[1])}</button>)}
+  </div>;
+}
+
 function ConvertBox({ dirty, decimals, onDone }: { dirty: boolean; decimals: number; onDone: () => Promise<void> }) {
   const { L } = useSettings();
   const [factor, setFactor] = useState(''); const [view, setView] = useState<ConvertPreview | null>(null);

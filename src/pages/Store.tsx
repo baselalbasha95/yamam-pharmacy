@@ -190,7 +190,7 @@ const phoneOk = (p: string) => p.replace(/[^\d]/g, '').length >= 7;
 
 /** What the customer link carries. Everything travels inside the link, so the page works on any phone with no server and no login. */
 export interface StoreProduct { id: string; name: string; generic?: string; form?: string; strength?: string; cat?: string; price?: number; rx?: boolean; inStock: boolean; pic?: string; ai?: boolean }
-export interface StoreCard extends StoreInfo { name: string; address: string; phone: string; lang: string; cur?: { symbol: string; decimals: number; after: boolean }; products?: StoreProduct[]; updated?: string; theme?: string; orderKey?: string; offers?: StoreOffer[]; delivery?: { fee: number }; }
+export interface StoreCard extends StoreInfo { name: string; address: string; phone: string; lang: string; cur?: { symbol: string; decimals: number; after: boolean }; products?: StoreProduct[]; updated?: string; orderKey?: string; offers?: StoreOffer[]; delivery?: { fee: number }; }
 export interface StoreOffer { name: string; type: 'bxgy' | 'pct'; pct?: number; buy?: number; free?: number; to?: string; ids: string[]; cat?: string; items: string[] }
 
 const enc = (o: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

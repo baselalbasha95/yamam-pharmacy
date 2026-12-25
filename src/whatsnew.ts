@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-25a', steps: [
+    { route: 'settings', sel: '[data-tour="settings-look"]', t: ['كل جهاز بلونو', 'Each device its own colour'], b: ['لون التطبيق صار لهالجهاز بس: غيّريه متل ما بدك وما بيتغيّر عند غيرك. وكمان من قائمة دائرة اسمك.', 'The app colour is now for this device only: change it as you like, nobody else is affected. It is also in the menu of your name circle.'] },
+    { route: 'settings', sel: '[data-tour="settings-store-colour"]', t: ['لون صفحة الزبائن لحالو', 'The customer page has its own colour'], b: ['اختاري هون اللون اللي بيشوفو الزبون، واكبسي «حفظ». لون التطبيق ما عاد يأثّر عليه.', 'Pick the colour customers see here and press Save. The app colour no longer affects it.'] },
+  ] },
   { id: '2026-12-24g', steps: [
     { route: 'home', sel: '[data-tour="home-todo"]', t: ['الرئيسية: شو لازم ينعمل هلق', 'Home: what needs doing now'], b: ['أول ما تفتحي التطبيق بتشوفي شو ناطرك، وجنب كل شغلة زرها. اللي بتخلص بتنشطب لحالها، والمستعجل بيطلع أول.', 'The app opens on what is waiting for you, each job with its button. Finished ones are crossed out by themselves; urgent ones come first.'] },
     { route: 'home', sel: '[data-tour="home-nums"]', t: ['الأرقام والمخطط', 'Numbers and chart'], b: ['أرقام اليوم هون. والمخطط والديون والاقتراحات وكل البطاقات القديمة موجودين: اكبسي «التفاصيل والمخطط».', 'Today\'s numbers are here. The chart, debts, suggestions and all the earlier cards are still there: tap "Details and chart".'] },

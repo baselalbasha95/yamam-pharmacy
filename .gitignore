@@ -33,3 +33,8 @@ android/app/src/main/assets/public
 .wrangler
 
 public/ort
+
+# the pharmacy PC package (npm run pc:package) and what the server makes
+server/package
+server/backups
+server/sync-key.txt

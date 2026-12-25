@@ -101,6 +101,7 @@ export function Skeleton({ kind = 'list' }: { kind?: 'dash' | 'list' }) {
 export function Empty({ children }: { children: ReactNode }) { return <div className="empty">{children}</div>; }
 
 const P: Record<string, string> = {
+  pc: 'M3 4h18v12H3zM8 20h8M12 16v4',
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   cart: 'M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6.2M9 20.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1zm9 0a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z',
   pill: 'M10.5 20.5a5 5 0 0 1-7-7l7-7a5 5 0 0 1 7 7zM8.5 8.5l7 7',

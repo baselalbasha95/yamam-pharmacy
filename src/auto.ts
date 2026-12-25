@@ -124,7 +124,7 @@ export async function anomalies(): Promise<Anomaly[]> {
 export async function dailyBriefing(s: AppSettings, canData: boolean, force = false): Promise<string | null> {
   const prev = (await db.settings.get('briefing'))?.value as { date: string; text: string } | undefined;
   if (!force && prev?.date === today()) return prev.text;
-  if (!canData || s.ai.provider === 'none' || (s.ai.provider !== 'ollama' && !s.ai.apiKey) || !navigator.onLine) return prev?.date === today() ? prev.text : null;
+  if (!canData || s.ai.provider === 'none' || (s.ai.provider !== 'ollama' && !s.ai.apiKey) || (s.ai.provider !== 'ollama' && !navigator.onLine)) return prev?.date === today() ? prev.text : null;
   if (!force && new Date().getHours() < 7) return null;
   if (!force) await db.settings.put({ key: 'briefing', value: { date: today(), text: '' } }); // one try a day
   try {
@@ -179,7 +179,7 @@ export async function daySummary(s: AppSettings, L: L, withProfit: boolean, extr
     n.toOrder ? `${L('لازم ينطلب بكرا', 'To order tomorrow')}: ${n.toOrder} ${L('صنف', 'items')}` : '',
   ].filter(Boolean);
   let text = lines.join('\n');
-  if (s.ai.provider !== 'none' && (s.ai.provider === 'ollama' || s.ai.apiKey) && navigator.onLine) {
+  if (s.ai.provider !== 'none' && (s.ai.provider === 'ollama' || (s.ai.apiKey && navigator.onLine))) {
     try {
       const ai = await aiChat(s.ai, `Write a very short end-of-day note for a pharmacy owner in ${s.lang === 'ar' ? 'Syrian Arabic' : s.lang}: 2 or 3 sentences after the numbers, e.g. how the day went compared to normal and one thing to do tomorrow. Do not change or repeat the numbers. No markdown.`,
         [{ role: 'user', text: text + '\n\n[last 30 days for comparison]\n' + JSON.stringify((await pharmacySnapshot(60, withProfit)).totals) }]);

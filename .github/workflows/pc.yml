@@ -1,0 +1,48 @@
+# The package for the pharmacy PC (server/, no internet needed there): built, tried on a real Windows, and from main published as the
+# release "pc": https://github.com/<owner>/<repo>/releases/download/pc/yamam-pc.zip (the link on the app's "pharmacy PC" page).
+name: Pharmacy PC package
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['server/**', 'src/**', 'public/**', 'scripts/pc-package.mjs', 'package.json', '.github/workflows/pc.yml']
+permissions:
+  contents: read
+concurrency: { group: 'pc-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run server:build
+      - run: npm run pc:package
+      - uses: actions/upload-artifact@v4
+        with: { name: yamam-pc, path: server/package/yamam-pc.zip, retention-days: 7, compression-level: 0 }
+  windows:
+    needs: build
+    runs-on: windows-latest
+    defaults: { run: { shell: powershell } } # Windows PowerShell 5.1, the one on every PC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: yamam-pc, path: '${{ runner.temp }}' }
+      - run: Expand-Archive "$env:RUNNER_TEMP\yamam-pc.zip" C:\
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pc-windows-test.ps1
+        timeout-minutes: 8
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: yamam-pc }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete pc --yes --cleanup-tag 2>/dev/null || true
+          gh release create pc yamam-pc.zip --target "$GITHUB_SHA" --title "Pharmacy PC package (build ${{ github.run_number }})" --notes "Runs the pharmacy from its own Windows PC, without internet. Unzip to C:\\ and open INSTRUCTIONS-Arabic.html."

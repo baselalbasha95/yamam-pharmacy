@@ -16,8 +16,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Only app files are cached. Never the sync API (/api/ when served by PocketBase), the PocketBase admin, the version check, or AI calls.
-  if (url.origin === location.origin && (url.pathname.includes('/api/') || url.pathname.includes('/_/') || url.pathname.endsWith('/version.json'))) return;
+  // Only app files are cached. Never the sync API (/api/ when served by PocketBase), the PocketBase admin, the version check, the pharmacy PC's addresses, or AI calls.
+  if (url.origin === location.origin && (url.pathname.includes('/api/') || url.pathname.includes('/_/') || url.pathname.endsWith('/version.json') || url.pathname.endsWith('/pc.json'))) return;
   if (url.origin !== location.origin && !url.host.includes('fonts.g')) return;
   // the customer page and its data always come fresh from the network (cache only as an offline fallback)
   if (/\/(store|shop)(\.html|\.json)?$/.test(url.pathname)) {

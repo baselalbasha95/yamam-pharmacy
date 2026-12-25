@@ -6,7 +6,7 @@ import { autoCloud } from './site';
 import { SettingsProvider } from './settings';
 import Dexie from 'dexie';
 import { db } from './db';
-import { installHooks, startSync, readJoinLink, saveConfig } from './sync';
+import { installHooks, startSync, readJoinLink, saveConfig, getConfig } from './sync';
 import { getSite } from './site';
 import { DEMO, demoResetIfNeeded } from './demo';
 import { loadSample, applySampleIcons } from './seed';
@@ -37,13 +37,15 @@ if (storeCard) {
   await demoResetIfNeeded(async () => { db.close(); await Dexie.delete('pharmacy'); await db.open(); });
   installHooks();
   // opened from "connect another device" link: take this pharmacy's data from the cloud instead of starting fresh
-  const join = readJoinLink();
-  if (join) {
+  // (the pharmacy PC opens such a link on every start: already connected = nothing to do)
+  const join = readJoinLink(), now = join && await getConfig();
+  if (join && now && now.enabled && now.key === join.k && now.url === join.u) history.replaceState(null, '', location.pathname + location.search);
+  else if (join) {
     const hasData = (await db.items.count()) > 0 || (await db.users.count()) > 0;
     const ok = !hasData || confirm('هالجهاز فيه بيانات. بدك تمسحها وتاخد بيانات الصيدلية من السحابة؟\nThis device has data. Replace it with the pharmacy data from the cloud?');
     if (ok) {
       if (hasData) { db.close(); await Dexie.delete('pharmacy'); await db.open(); }
-      await db.settings.bulkPut([{ key: 'sampleLoaded', value: true }, { key: 'joining', value: true }, { key: 'devicePrefix', value: 'BCDEFGHJKLMNPRSTUVWXYZ'[Math.floor(Math.random() * 22)] }]);
+      await db.settings.bulkPut([{ key: 'sampleLoaded', value: true }, { key: 'joining', value: true }, { key: 'devicePrefix', value: [0, 0].map(() => 'BCDEFGHJKLMNPRSTUVWXYZ'[Math.floor(Math.random() * 22)]).join('') }]); // two letters: hardly ever the same as another device's
       await saveConfig({ enabled: true, url: join.u, key: join.k, intervalSec: 20 });
     }
     history.replaceState(null, '', location.pathname + location.search);

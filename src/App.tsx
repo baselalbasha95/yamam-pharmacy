@@ -24,6 +24,7 @@ import Assistant from './pages/Assistant';
 import Settings from './pages/Settings';
 import Cash from './pages/Cash';
 import ShopView from './pages/ShopView';
+import PcSetup from './pages/PcSetup';
 import CustomerDisplay from './pages/CustomerDisplay';
 import FeedbackPage, { FeedbackFab, NoteModal } from './pages/Feedback';
 import Guide from './pages/Guide';
@@ -42,8 +43,8 @@ import { AIFab, CallProvider } from './components/AIChat';
 import { usePresenceBeat } from './presence';
 import { revealChange } from './fx';
 
-export type Route = 'display' | 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
-const ROUTES: Route[] = ['display', 'shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
+export type Route = 'pc' | 'display' | 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
+const ROUTES: Route[] = ['pc', 'display', 'shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
 
 interface Nav { go: (r: Route, param?: string) => void; param?: string; label?: (r: string) => string; /** the circle with her menu, for a page that has no top bar */ me?: ReactNode }
 const NavCtx = createContext<Nav>({ go: () => {} });
@@ -104,6 +105,7 @@ export default function App() {
     { r: 'ai', icon: 'spark', label: L('المساعد الذكي', 'Assistant') },
     { r: 'settings', icon: 'gear', label: L('الإعدادات', 'Settings') },
     { r: 'shop', icon: 'home', label: L('المحل 3D', 'Shop in 3D') },
+    { r: 'pc', icon: 'pc', label: L('كمبيوتر الصيدلية', 'The pharmacy PC'), perm: 'system' }, // admin only: running without internet
     { r: 'guide', icon: 'book', label: L('المساعدة', 'Help') },
     { r: 'feedback', icon: 'chat', label: L('ملاحظات التجربة', 'Test notes'), sub: true },
     { r: 'start', icon: 'home', label: L('كيف تبلّشي', 'Getting started'), perm: 'settings', sub: true },
@@ -119,7 +121,7 @@ export default function App() {
   const rest = () => menu.filter((i) => !(onPhone() ? mobile : [...wide, 'ai']).includes(i.r));
   const allowed = items.some((i) => i.r === route);
 
-  const Page = !allowed ? Dashboard : { display: CustomerDisplay, home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
+  const Page = !allowed ? Dashboard : { pc: PcSetup, display: CustomerDisplay, home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
   const syncDot = { off: '', idle: 'var(--green)', syncing: 'var(--amber)', error: 'var(--red)', offline: 'var(--muted)' }[sync.status];
   const syncText = { off: '', idle: L('متزامن', 'Synced'), syncing: L('عم يزامن…', 'Syncing…'), error: L('خطأ بالمزامنة', 'Sync error'), offline: L('بدون اتصال', 'Offline') }[sync.status];
   const UserBox = () => (

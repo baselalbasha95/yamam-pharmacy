@@ -1,9 +1,10 @@
 import { getSite, siteLogin, type SiteUser } from './site';
-import { onSyncState, saveConfig, syncNow, type SyncState } from './sync';
+import { getConfig, onSyncState, saveConfig, syncNow, type SyncState } from './sync';
+import { connectPc, onPc, pcInfo } from './pc';
 // Users, PIN login and role permissions.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, uid, setCurrentUser, type Role, type User } from './db';
+import { db, importAll, uid, setCurrentUser, type Role, type User } from './db';
 import { useSettings } from './settings';
 import { loadSample } from './seed';
 import { isTouch } from './util';
@@ -88,6 +89,10 @@ function Joining() {
   const { L } = useSettings();
   const [st, setSt] = useState<SyncState>({ status: 'syncing' });
   useEffect(() => onSyncState(setSt), []);
+  // still nobody a moment after a good sync: the server on the pharmacy PC is empty
+  const [empty, setEmpty] = useState(false);
+  useEffect(() => { if (!onPc() || !st.lastOk) return; const t = setTimeout(() => setEmpty(true), 1500); return () => clearTimeout(t); }, [st.lastOk]);
+  if (empty) return <PcEmpty />;
   return (
     <div className="lock"><div className="card col" style={{ gap: 12, maxWidth: 380, textAlign: 'center', alignItems: 'center' }}>
       <span className="spin" /><b>{L('عم نجيب بيانات الصيدلية…', 'Getting the pharmacy data…')}</b>
@@ -106,6 +111,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [site, setSite] = useState<Awaited<ReturnType<typeof getSite>> | undefined>(undefined);
   const empty = users !== undefined && !users.some((u) => u.active);
   useEffect(() => { if (empty && site === undefined) void getSite().then(setSite); }, [empty, site]);
+  // the ready-made package on the pharmacy PC, and this device is not connected to it yet
+  const [pc, setPc] = useState<boolean | undefined>(undefined);
+  useEffect(() => { if (empty && !joining) void Promise.all([pcInfo(), getConfig()]).then(([i, c]) => setPc(!!i && !c.enabled)); }, [empty, joining]);
   useEffect(() => { if (joining && users?.some((u) => u.active)) void db.settings.delete('joining'); }, [joining, users]);
   const [userId, setUserId] = useState<string | null>(() => { try { return sessionStorage.getItem('uid'); } catch { return null; } });
   const { s } = useSettings();
@@ -129,6 +137,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (!users.some((u) => u.active) && joining) return <Joining />;
   if (!users.some((u) => u.active) && site === undefined) return <Shell><span className="spin" /></Shell>;
   if (!users.some((u) => u.active) && site?.claimed) return <Shell><CloudLogin users={site.users} onDone={login} /></Shell>;
+  if (!users.some((u) => u.active) && pc === undefined) return <Shell><span className="spin" /></Shell>;
+  if (!users.some((u) => u.active) && pc) return <PcConnect />;
   if (!users.some((u) => u.active)) return <FirstOwner onDone={login} />;
   if (!user) return <LockScreen users={users.filter((u) => u.active)} onLogin={login} />;
   const can = (p: Perm) => (MATRIX[user.role] || []).includes(p);
@@ -139,6 +149,43 @@ function Shell({ children }: { children: ReactNode }) {
   return <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}><div className="card col" style={{ width: 'min(420px,100%)', gap: 16, padding: 24 }}>{children}</div></div>;
 }
 
+/** A device that opened the pharmacy PC's address without the code: connect it, so nobody starts a second pharmacy by mistake. */
+function PcConnect() {
+  const { L, s } = useSettings();
+  const [key, setKey] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true); setErr('');
+    try { if (!(await connectPc(key))) setErr(L('المفتاح غلط. انسخو متل ما هو من شاشة الكمبيوتر.', 'Wrong key. Copy it exactly from the PC\'s screen.')); }
+    catch { setErr(L('ما وصلنا للكمبيوتر. تأكد إنو شغّال والنافذة السودا مفتوحة.', 'The PC was not reached. Is it on, with the black window open?')); }
+    setBusy(false);
+  }
+  return <Shell><h1 style={{ margin: 0 }}>{s.pharmacyName}</h1>
+    <b>{L('اربط هالجهاز بكمبيوتر الصيدلية', 'Connect this device to the pharmacy PC')}</b>
+    <p className="muted" style={{ margin: 0 }}>{L('الأسهل: صوّر رمز الربط بكاميرا التلفون. بتلاقيه على الكمبيوتر: المزيد › كمبيوتر الصيدلية. أو اكتب مفتاح الربط المكتوب تحتو. وإذا هاد هو الكمبيوتر نفسو، افتح \u20682-START\u2069.', 'Easiest: scan the connect code with the phone\'s camera. It is on the PC: More › The pharmacy PC. Or type the connect key written under it. If this is the PC itself, open 2-START.')}</p>
+    <label className="field"><span>{L('مفتاح الربط', 'Connect key')}</span><input className="in" dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && key.trim() && void go()} /></label>
+    {err && <div className="alert r" role="alert">{err}</div>}
+    <button className="btn pri" disabled={busy || !key.trim()} onClick={() => void go()}>{busy ? <span className="spin" /> : L('اربط', 'Connect')}</button></Shell>;
+}
+/** The server works but holds no pharmacy yet: bring the data from a backup file, or start a new one. */
+function PcEmpty() {
+  const { L } = useSettings();
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const here = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  async function restore(f: File) {
+    setBusy(true); setErr('');
+    try { await importAll(JSON.parse(await f.text())); await syncNow(); location.reload(); }
+    catch (e) { setBusy(false); setErr(L('هالملف مش نسخة احتياطية من التطبيق. اختار ملف اسمو بيبلّش بـ pharmacy-backup.', 'This file is not a backup from the app. Choose the file whose name starts with pharmacy-backup.') + ' (' + (e as Error).message + ')'); }
+  }
+  return <Shell><h1 style={{ margin: 0 }}>{L('كمبيوتر الصيدلية جاهز ✓', 'The pharmacy PC is ready ✓')}</h1>
+    {here ? <>
+      <p className="muted" style={{ margin: 0 }}>{L('السيرفر شغّال، ولسا ما فيه بيانات. اختار ملف النسخة الاحتياطية اللي نزّلتو من التطبيق.', 'The server works and holds no data yet. Choose the backup file you downloaded from the app.')}</p>
+      <label className={'btn pri' + (busy ? ' busy' : '')}>{busy ? <span className="spin" /> : L('رجّع بيانات الصيدلية من ملف', 'Bring the data back from a file')}<input type="file" accept="application/json,.json" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void restore(f); e.target.value = ''; }} /></label>
+      {err && <div className="alert r" role="alert">{err}</div>}
+      <button className="btn ghost sm" disabled={busy} onClick={() => void db.settings.delete('joining')}>{L('ما عندي بيانات، بدي ابدأ صيدلية جديدة', 'I have no data, start a new pharmacy')}</button>
+    </> : <p className="muted" style={{ margin: 0 }}>{L('بس لسا ما فيه بيانات. كمّل على الكمبيوتر أول (رجّع البيانات من الملف)، وهالجهاز بيكمّل لحالو.', 'But it holds no data yet. Finish on the PC first (bring the data back from the file); this device then goes on by itself.')}</p>}
+  </Shell>;
+}
+
 function FirstOwner({ onDone }: { onDone: (id: string) => void }) {
   const { L, s } = useSettings();
   const [name, setName] = useState(''); const [pin, setPinV] = useState(''); const [pin2, setPin2] = useState(''); const [err, setErr] = useState(''); const [sample, setSample] = useState(DEMO);
@@ -146,7 +193,7 @@ function FirstOwner({ onDone }: { onDone: (id: string) => void }) {
     if (!name.trim()) return setErr(L('اكتب اسمك', 'Enter your name'));
     if (!/^\d{4,8}$/.test(pin)) return setErr(L('الرمز لازم يكون من ٤ لـ ٨ أرقام', 'PIN must be 4–8 digits'));
     if (pin !== pin2) return setErr(L('الرمزين مش متطابقين', 'PINs do not match'));
-    const u = await createUser(name.trim(), 'owner', pin); if (sample) await loadSample(); onDone(u.id);
+    const u = await createUser(name.trim(), (await pcInfo()) ? 'admin' : 'owner', pin); if (sample) await loadSample(); onDone(u.id);
   }
   return (
     <Shell>

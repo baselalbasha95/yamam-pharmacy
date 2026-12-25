@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "server:build": "node scripts/copy-ort.mjs && vite build && node -e \"const fs=require('fs');fs.rmSync('server/pb_public',{recursive:true,force:true});fs.cpSync('dist','server/pb_public',{recursive:true})\"",
+    "pc:package": "node scripts/pc-package.mjs",
     "android:sync": "node scripts/copy-ort.mjs && vite build && npx cap sync android",
     "android:open": "npx cap open android",
     "build:demo": "node scripts/copy-ort.mjs && vite build --mode demo"

@@ -12,6 +12,9 @@ function splitDataURL(d: string) {
   return m ? { mime: m[1], data: m[2] } : { mime: 'image/jpeg', data: d };
 }
 
+/** Where Ollama is. When the app itself comes from the pharmacy PC, the AI is on that same PC, whatever its address is today. */
+export const ollamaBase = (baseUrl = '') => (location.port === '8090' && (!baseUrl || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl)) ? `http://${location.hostname}:11434` : baseUrl || 'http://localhost:11434').replace(/\/$/, '');
+
 export class AIError extends Error {}
 
 export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg[], opts: { json?: boolean; signal?: AbortSignal } = {}): Promise<string> {
@@ -55,10 +58,10 @@ export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg
       return (j.content || []).map((c: { text?: string }) => c.text || '').join('');
     }
     // OpenAI and Ollama share the OpenAI chat-completions format
-    const base = baseUrl || (provider === 'ollama' ? 'http://localhost:11434' : 'https://api.openai.com');
+    const base = provider === 'ollama' ? ollamaBase(baseUrl) : baseUrl || 'https://api.openai.com';
     res = await fetch(`${base.replace(/\/$/, '')}/v1/chat/completions`, {
       method: 'POST', signal: opts.signal,
-      headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(apiKey && provider !== 'ollama' ? { Authorization: `Bearer ${apiKey}` } : {}) },
       body: JSON.stringify({
         model, temperature: 0.3,
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),

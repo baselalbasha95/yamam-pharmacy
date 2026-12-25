@@ -7,7 +7,7 @@ import { sendNote } from '../feedbackRemote';
 import { queueCart, type CartAdd } from '../cartQueue';
 import { partPrice, splits } from '../parts';
 import { useNav } from '../App';
-import { fullName } from '../util';
+import { fullName, today } from '../util';
 import { matchMedicine } from '../match';
 import { useSettings, type AppSettings as Settings } from '../settings';
 import { Icon, Money, useOnce } from './ui';
@@ -90,14 +90,15 @@ export async function resolveActions(msg: ChatMsg, ok: boolean, payer: Record<nu
 
 /** What the assistant got ready: the details, and one tap to do it (or not). */
 function DoCards({ msg }: { msg: ChatMsg }) {
-  const { L } = useSettings(); const { go } = useNav(); const { user } = useAuth();
+  const { L, dir } = useSettings(); const { go } = useNav(); const { user } = useAuth();
+  const now = (v: string) => (v.includes('←') ? <bdi className="do-v" dir={dir}>{dir === 'ltr' ? v.replace('←', '→') : v}</bdi> : <bdi className="do-v">{v}</bdi>); // old ← new, in reading order
   const [busy, once] = useOnce(); const [err, setErr] = useState(''), dos = msg.dos || [], waiting = dos.map((_, i) => i).filter((i) => dos[i].status === 'pending');
   const run = (is: number[], ok: boolean) => once(async () => { setErr(''); try { for (const i of is) { const d = await decide(msg.id, i, ok, MATRIX[user.role] || []); if (d?.link) window.open(d.link, '_blank', 'noopener'); if (ok && !d) break; } } catch (e) { setErr((e as Error).message); } });
   return <>
     {dos.map((d, i) => (
       <div key={i} className={'card col action-card do-card ' + d.status} data-act={d.act}>
         <div className="spread"><b>{d.title}</b><span className={'pill ' + (d.status === 'done' ? 'g' : d.status === 'pending' ? 'a' : '')}>{d.status === 'done' ? L('خلص ✓', 'Done ✓') : d.status === 'cancelled' ? L('انلغى', 'Cancelled') : d.status === 'running' ? L('عم ينحفظ…', 'Saving…') : L('بدو تأكيد', 'Needs confirming')}</span></div>
-        {d.rows.map((r, k) => <div key={k} className="spread do-row"><bdi>{r[0]}</bdi>{r[1] && <bdi className="do-v">{r[1]}</bdi>}</div>)}
+        {d.rows.map((r, k) => <div key={k} className="spread do-row"><bdi>{r[0]}</bdi>{r[1] && now(r[1])}</div>)}
         {d.status !== 'cancelled' && d.warn?.map((w, k) => <div key={k} className="alert r small"><bdi>{w}</bdi></div>)}
         {d.note && <span className="small muted">{d.note}</span>}
         {d.status === 'running' && Date.now() - d.at > 60_000 && <span className="small muted">{L('انقطع بالنص: تأكدي من الصفحة إذا انحفظ قبل ما تعيدي.', 'It was interrupted: check on its page whether it was saved before asking again.')}</span>}
@@ -188,7 +189,10 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   const prev = await db.chats.where('thread').anyOf(threadsFor(getCurrentUser(), who?.role)).sortBy('at');
   const history: AIMsg[] = prev.slice(-12).map((m) => ({ role: m.role, text: m.text }));
   const last = history[history.length - 1];
-  if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}] (a summary: top items only; use TOOLS for anything not in it)\n${JSON.stringify(await pharmacySnapshot(120, who.perms.includes('profit')))}`;
+  // A model on the pharmacy PC reads slowly: it gets no big summary, it looks things up with the tools. What it read stays in its memory between
+  // questions as long as the beginning does not change, so nothing that changes goes in the instructions.
+  if (s.ai.provider === 'ollama') last.text += `\n\n[NOW ${today()} ${new Date().toTimeString().slice(0, 5)}. No summary is attached: use the TOOLS for anything about the pharmacy's own data, never guess it.]`;
+  else if (who?.perms.includes('ai.data')) last.text = `${last.text}\n\n[PHARMACY DATA ${new Date().toISOString()}] (a summary: top items only; use TOOLS for anything not in it)\n${JSON.stringify(await pharmacySnapshot(120, who.perms.includes('profit')))}`;
   else { const [items, sm] = await Promise.all([db.items.toArray(), usableMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, ...(splits(i) ? { stripsPerBox: splits(i), stripPrice: partPrice(i) } : {}), inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
   const perms = who?.perms || [];

@@ -16,6 +16,10 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-25d', steps: [
+    { route: 'ai', sel: '.chat-input', t: ['المساعد صار يشتغل عنك', 'The assistant now does the work'], b: ['اطلبي منو أي شي بتعمليه بالكبسة: «اعملي فاتورة علبتين بنادول نقدي»، «افتحي الصندوق بـ 10 آلاف»، «سجّلي مصروف كهربا 5000»، «غيّري سعر الأوغمنتين»، «خلّي الدوام لـ 10 ونص». وبالمكالمة الصوتية كمان.', 'Ask for anything you do with a tap: "make an invoice, two Panadol, cash", "open the drawer with 10,000", "record 5,000 for electricity", "change the price of…", "we close at 22:30". Also in a voice call.'] },
+    { route: 'ai', t: ['إنتي بتأكدي', 'You confirm'], b: ['بتطلع بطاقة فيها كل التفاصيل والتنبيهات. ما بينحفظ شي قبل ما تكبسي «تأكيد» أو تقولي «أكد». وزر الملاحظات بهالصفحة صار بقائمة دائرة اسمك.', 'A card shows all details and warnings. Nothing is saved until you tap Confirm or say "yes". On this page the notes button is now in the menu of your name circle.'] },
+  ] },
   { id: '2026-12-25c', steps: [
     { route: 'home', sel: '[data-tour="topbar-menu"]', t: ['٣ أشكال جديدة للتطبيق', 'Three new looks for the app'], b: ['اكبسي على دائرة اسمك واختاري: «ألوان جريئة»، «المحل الحي»، أو «العمق والضو». الشكل اللي بتعرفيه اسمو «الأساسي» وبيضل متل ما هو إذا ما غيّرتي. الأزرار بنفس مكانها بكل الأشكال.', 'Tap your name circle and choose: Bold colours, Living shop, or Depth and light. The one you know is called Classic and stays as it is unless you change it. Buttons keep their places in every look.'] },
     { route: 'settings', sel: '[data-tour="settings-looks"]', t: ['لهالجهاز بس', 'This device only'], b: ['ومن الإعدادات كمان. كل جهاز بشكلو: إذا غيّرتي هون ما بيتغيّر عند غيرك، ولا بصفحة الزبائن.', 'Also in Settings. Each device has its own look: changing it here changes nothing for others, or on the customer page.'] },

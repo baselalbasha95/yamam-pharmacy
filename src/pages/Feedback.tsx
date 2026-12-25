@@ -38,7 +38,7 @@ export function FeedbackFab({ route, onList }: { route: string; onList: () => vo
   const { L, s } = useSettings();
   const [open, setOpen] = useState(false);
   const newCount = useLiveQuery(() => db.feedback.where('status').equals('new').count(), []) || 0;
-  if (!s.feedbackButton || route === 'feedback' || route === 'pos') return null;
+  if (!s.feedbackButton || route === 'feedback' || route === 'pos' || route === 'ai') return null; // there it covered buttons: it is in the menu of the name circle
   return (
     <>
       <button className={'fab' + (route === 'ai' ? ' lift' : '')} onClick={() => setOpen(true)} aria-label={L('اكتب ملاحظة عن هالصفحة', 'Write a note about this page')}>

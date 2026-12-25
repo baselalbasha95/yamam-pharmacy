@@ -11,7 +11,7 @@ if (-not (Test-Path $cli)) {
 }
 # Open to the pharmacy's own network (the firewall rule of 1-SETUP keeps everybody else out); only pages from this network may ask it.
 [Environment]::SetEnvironmentVariable('OLLAMA_HOST', '0.0.0.0', 'User')
-[Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', 'http://192.168.*,http://10.*,http://172.*', 'User')
+[Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', 'http://192.168.*:8090,http://10.*:8090,http://172.*:8090', 'User')
 [Environment]::SetEnvironmentVariable('OLLAMA_CONTEXT_LENGTH', '16384', 'User')   # the default (4096) cuts off the pharmacy's data
 [Environment]::SetEnvironmentVariable('OLLAMA_NO_CLOUD', '1', 'User')             # nothing leaves this PC
 foreach ($v in 'OLLAMA_HOST', 'OLLAMA_ORIGINS', 'OLLAMA_CONTEXT_LENGTH', 'OLLAMA_NO_CLOUD') { Set-Item "env:$v" ([Environment]::GetEnvironmentVariable($v, 'User')) }

@@ -231,11 +231,20 @@ export const PAGE_TOURS: Record<string, S[]> = {
   ai: [
     s('h1', ['المساعد الذكي', 'مساعد واحد لكل شي: بيعرف مين عم يحكي ودورك، وبيجاوب عن الصيدلية وعن الأدوية.'], ['AI assistant', 'One assistant for everything; it knows who you are and your role.']),
     s('.chip', ['أسئلة جاهزة', 'كبسة وحدة بتبعت السؤال.'], ['Ready questions', 'One tap sends the question.']),
-    s('textarea, .main input[type=text]', ['خانة السؤال', 'اكتبي سؤالك. فيكي تقولي "بيع حبتين بنادول" أو "سجّل دوا ناقص"، وهو بيجهّزها وإنتي بتأكدي.'], ['Question box', 'Ask anything, or say "sell two Panadol" and confirm the action.']),
+    s('textarea, .main input[type=text]', ['خانة السؤال', 'اكتبي سؤالك. فيكي تقولي "بيع حبتين بنادول" أو "سجّل دوا ناقص"، وهو بيجهّزها وإنتي بتأكدي. جرّبي: «افتحي الصندوق بـ 10 آلاف»، «اعملي فاتورة لأم سامر علبة بنادول بالدين»، «زيدي أسعار المسكنات 5%»، «خلّي الدوام لـ 10 ونص».'], ['Question box', 'Ask anything, or say what to do: "sell two Panadol", "open the drawer with 10,000", "raise painkiller prices 5%", "we close at 22:30". You confirm.']),
+    s('.do-card, .chat', ['بطاقة التأكيد', 'لما تطلبي شي بيغيّر المصاري أو المخزون أو الإعدادات، بتطلع بطاقة فيها كل التفاصيل. ما بينحفظ شي قبل ما تكبسي «تأكيد» (أو تقولي «أكد»). إذا في تنبيه بيطلع بالأحمر.'], ['Confirm card', 'When you ask for something that changes money, stock or settings, a card shows every detail. Nothing is saved until you tap Confirm (or say "yes"). Warnings are in red.']),
     tx('أرفق صورة', ['أرفق صورة', 'صورة علبة أو وصفة لتسألي عنها.'], ['Attach photo', 'A box or prescription photo to ask about.']),
     tx('احكي بدل ما تكتب', ['المايك', 'احكي سؤالك.'], ['Microphone', 'Speak your question.']),
     s('[data-tour="ai-call"]', ['مكالمة صوتية', 'بتحكي معو متل التلفون، وبيضل شريط صغير فوق وإنتي عم تتنقلي.'], ['Voice call', 'Talk like on the phone; a small bar stays on top.']),
     tx('إرسال', ['إرسال', 'بيبعت السؤال. الردود الطبية آخرها تنبيه: راجعي دايماً قبل الصرف.'], ['Send', 'Sends; medical answers end with a safety note.']),
+  ],
+  pc: [
+    s('h1', ['كمبيوتر الصيدلية', 'كل شي لتشغيل الصيدلية بلا نت، خطوة خطوة. هالصفحة للأدمن بس.'], ['The pharmacy PC', 'Everything to run the pharmacy without internet, step by step. Admin only.']),
+    s('[data-tour="pc-file"]', ['التعليمات كملف', 'نزّلها أو اطبعها، وعطيها للي رح يركّب إذا انت مش موجود.'], ['The steps as a file', 'Download or print them for whoever sets it up when you are not there.']),
+    s('[data-tour="pc-status"]', ['وين انت هلق', 'بيقول إذا هالجهاز على الموقع أو على كمبيوتر الصيدلية، وإذا مربوط.'], ['Where you are', 'Says whether this device is on the website or on the pharmacy PC, and connected.']),
+    s('[data-tour="pc-parts"]', ['الخطوات بالترتيب', 'افتح كل قسم، وعلّم ✓ على كل خطوة بتخلص. العلامات بتضل على هالجهاز.'], ['The steps in order', 'Open each part and tick what is done. Ticks stay on this device.']),
+    s('[data-tour="pc-code"]', ['رمز ربط الأجهزة', 'بيطلع بس لما تفتح الصفحة من كمبيوتر الصيدلية: التلفون بيصوّرو وبينربط.'], ['The connect code', 'Shows only on the pharmacy PC: a phone scans it and is connected.']),
+    s('[data-tour="pc-ai"]', ['الذكاء الاصطناعي المحلي', 'بيدوّر على النماذج اللي نزّلتها عالكمبيوتر وبيشغّل اللي بتختارو.'], ['The local AI', 'Finds the models downloaded on the PC and uses the one you choose.']),
   ],
   settings: [
     s('[data-tour="settings-save"]', ['حفظ عايم', 'أول ما تغيّري أي شي بيطلع شريط تحت فيه عدد التعديلات وزر «حفظ» و«تراجعي»، فما في داعي ترجعي لأول الصفحة.'], ['Floating Save', 'As soon as you change something a bar appears at the bottom with Save and Undo, so there is no need to scroll back up.']),

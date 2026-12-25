@@ -8,7 +8,7 @@ export default function Assistant() {
   const { go } = useNav();
   return (
     <>
-      <div className="head"><h1>{L('المساعد الذكي', 'AI assistant')}<Help id="ai" /></h1></div>
+      <div className="head"><h1>{L('المساعد الذكي', 'AI assistant')}<Help id="ai.do" /></h1></div>
       <ChatPanel onSettings={() => go('settings')} onShortages={() => go('customers', 'shortages')} />
     </>
   );

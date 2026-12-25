@@ -4,7 +4,7 @@
 import re, pathlib, sys
 src = pathlib.Path(__file__).resolve().parent.parent / 'src'
 # explained elsewhere: inside windows (each has a "?" help button) or before sign-in
-MODAL = {'pos-ask-hold': 'question while an invoice is open (help: pos.hold)', 'user-box': 'More window (help: login)', 'topbar-note': 'the user menu (help: topbar)', 'pos-ask-rx': 'question while an invoice is open (help: rx.dispense)', 'receive-method': 'receive window (help: suppliers.receive)', 'receive-printed': 'receive window (help: suppliers.receive)', 'shelf-choose': 'shelf photo window (help: items.shelfbox)',
+MODAL = {'ai-confirm': 'card under an answer (help: ai.do)', 'pos-ask-hold': 'question while an invoice is open (help: pos.hold)', 'user-box': 'More window (help: login)', 'topbar-note': 'the user menu (help: topbar)', 'pos-ask-rx': 'question while an invoice is open (help: rx.dispense)', 'receive-method': 'receive window (help: suppliers.receive)', 'receive-printed': 'receive window (help: suppliers.receive)', 'shelf-choose': 'shelf photo window (help: items.shelfbox)',
          'ai-pick-customer': 'assistant card (help: assistant)', 'ai-pick-item': 'assistant card (help: assistant)', 'convert-go': 'conversion window (help: settings.lang)', 'rx-delete': 'prescription window (help: rx.dispense)',
          'rx-photo-pending': 'order window (help: rx.online)', 'rx-strength': 'prescription window (help: rx.dispense)', 'rx-unsent': 'order window (help: rx.answer)',
          'labels-filter': 'labels window (help: items)', 'cloud-login': 'sign-in screen (help: login)', 'pur-all': 'purchase window (help: suppliers.exchange)', 'pur-exchange': 'purchase window', 'pur-return': 'purchase window',

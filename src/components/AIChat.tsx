@@ -231,7 +231,7 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   }
   raw = raw.replace(/<<\s*TOOL[\s\S]*?(>>|$)/g, '').trim();
   if (own.length && !/<<\s*ACTIONS/.test(raw)) raw += `\n<<ACTIONS ${JSON.stringify(own)}>>`;
-  const { text: out, actions } = splitActions(raw);
+  const { text: said1, actions } = splitActions(raw), out = said1.replace(/(?:[^\s(:]+:\s*)?#[0-9a-f]{8}-[0-9a-f-]{27}/gi, '').replace(/\(\s*[,،]?\s*\)/g, '').trim(); // the app's inner numbers are not for people
   if (actions?.some((a) => a.type === 'add_to_cart')) {
     const items = await db.items.toArray();
     const add: CartAdd[] = [];

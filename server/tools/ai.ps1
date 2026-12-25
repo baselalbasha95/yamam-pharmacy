@@ -25,15 +25,14 @@ if (-not $up) { Write-Host '  Ollama did not start. Restart the PC and open this
 $env:OLLAMA_HOST = '127.0.0.1'
 $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
 if (-not $Model) {
+  $Model = 'gemma4:e4b'   # the smallest one that handled real orders in Arabic; smaller ones made things up
   Write-Host ''; Write-Host "  This PC has $ram GB of memory." -ForegroundColor Cyan
-  if ($ram -lt 7) { Write-Host '  That is too little for AI: it would be extremely slow. The pharmacy works without it.' -ForegroundColor Yellow }
-  $best = if ($ram -ge 15) { '2' } else { '1' }
-  Write-Host '   1 = small model  (PC with 8 GB)'; Write-Host '   2 = bigger, better model (PC with 16 GB or more)'
-  $a = Read-Host "  Type 1 or 2, then Enter (for this PC: $best)"
-  if ($a -ne '1' -and $a -ne '2') { $a = $best }
-  $Model = if ($a -eq '2') { 'gemma4:e4b' } else { 'qwen3.5:4b' }
+  if ($ram -lt 15) {
+    Write-Host '  The AI needs 16 GB. On this PC it would be very slow or stop. The pharmacy works fully without it.' -ForegroundColor Yellow
+    if ((Read-Host '  Type YES to download it anyway, or just press Enter to stop') -ne 'YES') { exit 0 }
+  }
 }
-Write-Host "  Downloading $Model. Several GB: it can take hours. If it stops, open this file again and it goes on from there."
+Write-Host "  Downloading $Model. About 7 GB: it can take hours. If it stops, open this file again and it goes on from there."
 & $cli pull $Model
 if ($LASTEXITCODE -ne 0) { Write-Host '  The download did not finish. Check the internet and open this file again.' -ForegroundColor Red; Read-Host '  Press Enter to close'; exit 1 }
 Write-Host ''; Write-Host '  DONE. In the app: "The pharmacy PC" page, step "Local AI", choose the model.' -ForegroundColor Green

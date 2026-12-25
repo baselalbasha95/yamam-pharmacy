@@ -90,7 +90,7 @@ html.lk[data-look=color] .home-more{background:var(--ink);color:#fff;border-radi
 @media (min-width:861px){
   html.lk[data-look=color] .main.at-home{border-start-start-radius:44px;border-end-start-radius:44px}
   html.lk[data-look=color] .home-nums{display:flex;flex-direction:column;align-self:start!important}
-  html.lk[data-look=color] .home-nums::before{content:"";flex:none;height:clamp(230px,100dvh - 520px,380px);margin-bottom:14px;background:url(img/c-hosta.webp) 82% 16%/auto 62% no-repeat,url(img/c-panadol.webp) 0% 2%/auto 52% no-repeat,url(img/c-capsules.webp) 12% 96%/auto 56% no-repeat,radial-gradient(circle at 74% 38%,var(--orange) 34%,transparent 34.4%),radial-gradient(circle at 34% 74%,var(--pink) 21%,transparent 21.4%),radial-gradient(circle at 12% 46%,var(--cobalt) 30px,transparent 31px),radial-gradient(circle at 88% 88%,var(--lime) 18px,transparent 19px)}
+  html.lk[data-look=color] .home-nums::before{content:"";flex:none;height:clamp(230px,100dvh - 520px,380px);margin-bottom:14px;background:url(img/c-hosta.webp) 82% 16%/auto 62% no-repeat,url(img/c-panadol.webp) 0% 2%/auto 52% no-repeat,url(img/c-capsules.webp) 12% 96%/auto 56% no-repeat,radial-gradient(circle at 67% 38%,var(--orange) 34%,transparent 34.4%),radial-gradient(circle at 34% 74%,var(--pink) 21%,transparent 21.4%),radial-gradient(circle at 12% 46%,var(--cobalt) 30px,transparent 31px),radial-gradient(circle at 88% 88%,var(--lime) 18px,transparent 19px)}
 }
 /* selling */
 html.lk[data-look=color] .main.at-pos{background:#fff}

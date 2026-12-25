@@ -8,12 +8,16 @@ if (-not $To) {
 }
 $running = Test-Server
 if ($running) { Get-ServerProcess | Stop-Process -Force; Start-Sleep 2 }
-$err = $null; $zip = $null
-try { $zip = Save-Copy } catch { $err = $_.Exception.Message }
+$err = $null; $zip = $null; $dir = Join-Path $To 'pharmacy-backup'
+try {
+  $zip = Save-Copy
+  if ($zip) {
+    New-Item -ItemType Directory -Force $dir | Out-Null; $dst = Join-Path $dir (Split-Path -Leaf $zip); Copy-Item $zip $dst
+    if ((Get-FileHash $zip).Hash -ne (Get-FileHash $dst).Hash) { throw 'The copy on the USB stick is damaged. Try another stick.' }
+    [IO.File]::WriteAllText((Join-Path $Root 'backups\last-usb.txt'), (Get-Date -Format 'yyyy-MM-dd'))
+  }
+} catch { $err = $_.Exception.Message; $zip = $null }
 if ($running) { Start-Process (Join-Path $Root '2-START.bat') -ArgumentList '-NoBrowser' -WindowStyle Minimized }
 if (-not $zip) { Write-Host "  NOT COPIED. $err" -ForegroundColor Red; Read-Host '  Press Enter to close'; exit 1 }
-$dir = Join-Path $To 'pharmacy-backup'; New-Item -ItemType Directory -Force $dir | Out-Null
-$dst = Join-Path $dir (Split-Path -Leaf $zip); Copy-Item $zip $dst
-if ((Get-FileHash $zip).Hash -ne (Get-FileHash $dst).Hash) { Write-Host '  The copy on the USB stick is damaged. Try another stick.' -ForegroundColor Red; Read-Host '  Press Enter to close'; exit 1 }
 Write-Host ''; Write-Host "  DONE. Saved: $dst" -ForegroundColor Green
 if (-not $PSBoundParameters.ContainsKey('To')) { Read-Host '  Take the stick out and keep it at home. Press Enter to close' }

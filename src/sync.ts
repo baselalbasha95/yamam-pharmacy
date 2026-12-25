@@ -227,6 +227,13 @@ export async function testConnection(c: SyncConfig) {
   return true;
 }
 
+/** Which other devices sent something to this server since then (0 = ever), for the check on the pharmacy PC page. */
+export async function otherDevices(since = 0): Promise<number> {
+  const at = new Date(since).toISOString().replace('T', ' '), q = new URLSearchParams({ perPage: '500', skipTotal: '1', sort: '-updated', filter: `device!="${deviceId()}" && updated>="${at}"` });
+  const res = await api(await getConfig(), `/api/collections/records/records?${q}`); if (!res.ok) throw new Error(String(res.status));
+  return new Set(((await res.json()).items as { device: string }[]).map((r) => r.device).filter(Boolean)).size;
+}
+
 /** Forget the pull position so everything is downloaded again (e.g. a new device). */
 export async function resetPull() { await db.settings.bulkDelete(['syncSince', 'syncSeen']); }
 

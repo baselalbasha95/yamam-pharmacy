@@ -1672,16 +1672,23 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 
 /* The pharmacy PC page (v0.42): folded parts, steps with a tick, the connect code */
 .pc-parts{gap:10px}.pc-part{padding:0}
-.pc-head{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:12px 16px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.pc-head{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:12px 16px;border:0;background:none;color:inherit;font:inherit;text-align:start}button.pc-head{cursor:pointer}
 .pc-head b{flex:1;min-width:0}.pc-head svg{width:22px;height:22px;flex:none;color:var(--green)}
-.pc-head>svg:last-child{width:18px;height:18px;color:var(--muted);transition:transform .2s}.pc-head[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.pc-head>svg:last-child:not(:first-child){width:18px;height:18px;color:var(--muted);transition:transform .2s}.pc-head[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 .pc-part>.col{padding:0 16px 18px}
 .gs.pc-steps>li{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:14px;opacity:1}
 .gs.pc-steps>li.done{background:var(--green-2)}
-.pc-steps>li>.btn{align-self:flex-start}
-.pc-tick{display:flex;align-items:center;gap:10px;min-height:32px;cursor:pointer;font-size:1.05em}.pc-tick input{width:24px;height:24px;flex:none;accent-color:var(--green)}
-.pc-steps ul{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:6px;line-height:1.85}.pc-steps ul li{display:list-item}
-.pc-list{margin:0;display:flex;flex-direction:column;gap:14px;line-height:1.85}.pc-list dt{font-weight:800}.pc-list dd{margin:2px 0 0}
+.pc-row{display:flex;align-items:center;gap:10px}
+.pc-tick{width:44px;height:44px;flex:none;border-radius:50%;border:2px solid var(--line);background:var(--card);color:var(--muted);font:inherit;font-weight:800;display:grid;place-items:center;cursor:pointer}.pc-tick:hover{border-color:var(--green)}
+.pc-tick[aria-checked=true]{background:var(--green);border-color:var(--green);color:var(--on-green,#fff)}.pc-tick svg{width:22px;height:22px}
+.pc-title{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:4px 10px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;padding:0}.pc-title b{flex:1;min-width:0;line-height:1.5}
+.pc-title .ok-t{color:var(--green);font-weight:700}.pc-title svg,.pc-list summary svg{width:18px;height:18px;flex:none;color:var(--muted);transition:transform .2s}.pc-title[aria-expanded=true] svg,.pc-list details[open] summary svg{transform:rotate(180deg)}
+.pc-more{gap:10px;padding-inline-start:54px}.pc-more>.btn{align-self:flex-start}
+.pc-steps ul{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:6px;line-height:1.85}.pc-steps ul li{display:list-item;padding:0;border:0;border-radius:0;background:none}
+.pc-list{display:flex;flex-direction:column}.pc-list details+details{border-top:1px solid var(--line)}.pc-list summary{display:flex;align-items:center;gap:10px;min-height:46px;font-weight:700;cursor:pointer;list-style:none}.pc-list summary::-webkit-details-marker{display:none}.pc-list summary svg{margin-inline-start:auto}.pc-list p{margin:0 0 14px;line-height:1.85}
+.pc-now{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}.pc-now.ok{border-color:var(--green)}.pc-bar{display:flex;justify-content:space-between;align-items:baseline;font-size:1.1em}.pc-bar .num{font-weight:800;font-size:1.4em;color:var(--green)}
+.pc-line{height:10px;border-radius:6px;background:var(--green-2);overflow:hidden}.pc-line i{display:block;height:100%;border-radius:6px;background:var(--green);transition:inline-size .4s}
+@media(max-width:640px){.pc-title{flex-wrap:wrap}.pc-title b{flex:1 0 calc(100% - 30px)}.pc-title svg{order:1}.pc-title .small{order:2}.pc-more{padding-inline-start:0}.pc-now .spread{flex-wrap:wrap}}
 .pc-code{direction:ltr;unicode-bidi:isolate;font-family:ui-monospace,Consolas,monospace;font-size:.95em;word-break:break-all;user-select:all}
 .pc-qr{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:14px;border:1px solid var(--line);border-radius:14px}
 .pc-qr>svg{width:min(260px,100%);height:auto;border-radius:10px;flex:none}.pc-qr>.col{flex:1 1 220px}

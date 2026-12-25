@@ -15,10 +15,31 @@ function splitDataURL(d: string) {
 /** Where Ollama is. When the app itself comes from the pharmacy PC, the AI is on that same PC, whatever its address is today. */
 export const ollamaBase = (baseUrl = '') => (location.port === '8090' && (!baseUrl || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl)) ? `http://${location.hostname}:11434` : baseUrl || 'http://localhost:11434').replace(/\/$/, '');
 
+/** Jais (Arabic, runs on the pharmacy PC) is the second choice there: natural Arabic, slower, and it cannot see pictures, so photos go to a second local model. */
+export const isJais = (model: string) => /jais/i.test(model);
+export const LOCAL_EYES = 'gemma4:e4b';
+const plain = (t: string) => t.replace(/<\/?\|?ifm\|[^>]*>/g, ''); // text can never pose as another speaker
+
+/** Jais thinks for minutes before every answer unless its turn starts after the thinking, and Ollama's chat address has no way to say so. */
+async function jaisChat(base: string, model: string, system: string, msgs: AIMsg[], opts: { json?: boolean; maxTokens?: number; signal?: AbortSignal }) {
+  const turn = (role: string, t: string) => `<|ifm|im_start|>${role}\n${t}<|ifm|im_end|>`, noThink = '<ifm|think_faster>\n</ifm|think_faster>';
+  const res = await fetch(`${base}/api/generate`, {
+    method: 'POST', signal: opts.signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model, raw: true, stream: false, ...(opts.json ? { format: 'json' } : {}),
+      options: { temperature: 0.2, top_k: 20, stop: ['<|ifm|im_end|>'], num_predict: opts.maxTokens ?? 2000 },
+      prompt: turn('system', plain(system)) + msgs.map((m) => turn(m.role, (m.role === 'assistant' ? noThink : '') + plain(m.text))).join('') + '<|ifm|im_start|>assistant\n' + noThink,
+    }),
+  });
+  const j = await readJSON(res);
+  return String(j.response ?? '').trim();
+}
+
 export class AIError extends Error {}
 
 export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg[], opts: { json?: boolean; maxTokens?: number; signal?: AbortSignal } = {}): Promise<string> {
-  const { provider, apiKey, model, baseUrl } = cfg;
+  const { provider, apiKey, baseUrl } = cfg;
+  const jais = provider === 'ollama' && isJais(cfg.model), model = jais && msgs.some((m) => m.image) ? LOCAL_EYES : cfg.model;
   if (provider === 'none') throw new AIError('AI is turned off in settings');
   if (provider !== 'ollama' && !apiKey) throw new AIError('Missing API key in settings');
   if (provider === 'ollama' && msgs.some((m) => m.file)) throw new AIError('Ollama cannot read PDF files. Use Gemini or Claude for this, or save the price list as CSV.');
@@ -57,6 +78,7 @@ export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg
       const j = await readJSON(res);
       return (j.content || []).map((c: { text?: string }) => c.text || '').join('');
     }
+    if (jais && model === cfg.model) return await jaisChat(ollamaBase(baseUrl), model, system, msgs, opts);
     // OpenAI and Ollama share the OpenAI chat-completions format
     const base = provider === 'ollama' ? ollamaBase(baseUrl) : baseUrl || 'https://api.openai.com';
     res = await fetch(`${base.replace(/\/$/, '')}/v1/chat/completions`, {
@@ -85,7 +107,7 @@ async function readJSON(res: Response) {
   const text = await res.text();
   let j: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try { j = JSON.parse(text); } catch { throw new AIError(`AI service error ${res.status}: ${text.slice(0, 200)}`); }
-  if (!res.ok) throw new AIError(`AI service error ${res.status}: ${j.error?.message || j.message || text.slice(0, 200)}`);
+  if (!res.ok) throw new AIError(`AI service error ${res.status}: ${j.error?.message || (typeof j.error === 'string' && j.error) || j.message || text.slice(0, 200)}`);
   return j;
 }
 

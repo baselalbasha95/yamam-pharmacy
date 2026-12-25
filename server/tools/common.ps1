@@ -28,6 +28,25 @@ function Get-ServerProcess {
   return @(Get-Process pocketbase -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
 }
 
+function Write-PcInfo($ips) {
+  # What the app's "pharmacy PC" page needs to check the steps. Anyone on the network can read this file: never the key.
+  $setup = $false; $printer = $false; $ram = 0; $usb = ''
+  try { $setup = [bool](Get-NetFirewallRule -DisplayName 'Pharmacy server' -ErrorAction Stop) } catch { }
+  try { $printer = @(Get-CimInstance Win32_Printer | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' }).Count -gt 0 } catch { }
+  try { $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB) } catch { }
+  $f = Join-Path $Root 'backups\last-usb.txt'; if (Test-Path $f) { $usb = [IO.File]::ReadAllText($f).Trim() }
+  $j = [ordered]@{ ips = @($ips); setup = $setup; printer = $printer; ram = $ram; usb = $usb } | ConvertTo-Json -Compress
+  [IO.File]::WriteAllText((Join-Path $Root 'pb_public\pc.json'), $j)
+}
+
+function Copy-Models([string]$From, [string]$To) {
+  # The AI's files, from this PC to a stick or back. Files already there are left alone, so it can be run again.
+  New-Item -ItemType Directory -Force $To | Out-Null
+  & robocopy $From $To /E /R:1 /W:1 /NJH /NJS /NDL /XF '*-partial*' | Out-Host
+  $ok = $LASTEXITCODE -lt 8; $global:LASTEXITCODE = 0
+  return $ok
+}
+
 function Save-Copy {
   # A copy of the whole pharmacy as one zip. Only call it while the server is stopped. Keeps the last 30.
   $data = Join-Path $Root 'pb_data'

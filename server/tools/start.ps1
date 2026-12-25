@@ -22,8 +22,7 @@ try { $z = Save-Copy; if ($z) { Write-Host "  Copy of the data saved: $z" } } ca
 
 # The app shows these addresses to the other devices. The key is NOT in this file.
 $ips = @(Get-LanIPs)
-$list = ($ips | ForEach-Object { '"' + $_ + '"' }) -join ','
-[IO.File]::WriteAllText((Join-Path $Root 'pb_public\pc.json'), '{"ips":[' + $list + ']}')
+Write-PcInfo $ips
 
 Write-Host ''
 Write-Host '  ===========================================================' -ForegroundColor Green

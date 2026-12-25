@@ -39,8 +39,8 @@ try:
     A = ctx(1366, 900, accept_downloads=True) # the app as it is today, with its data
     A.goto('http://127.0.0.1:8942/'); A.wait_for_selector('input.in'); i = A.locator('input.in'); i.nth(0).fill('باسل'); i.nth(1).fill('1234'); i.nth(2).fill('1234'); A.check('input[type=checkbox]'); A.click('button.btn.pri'); A.wait_for_timeout(2500); tours(A)
     A.evaluate(ADMIN); A.reload(); A.wait_for_timeout(1500); A.evaluate("location.hash='pc'"); A.wait_for_timeout(500)
-    ok('on the website: the page, without the code', A.locator('.pc-part').count() == 11 and not A.locator('[data-tour=pc-code]').count()); shot(A, 'web')
-    with A.expect_download() as d: A.click('[data-tour=pc-file] .btn.pri')
+    ok('on the website: the page, without the code', A.locator('.pc-part').count() == 12 and not A.locator('[data-tour=pc-code]').count()); shot(A, 'web')
+    with A.expect_download() as d: A.click('[data-tour=pc-file] .btn >> nth=0')
     f = pathlib.Path(d.value.path()).read_text(); ok('instructions file', '<bdi>2-START</bdi>' in f and 'yamam-pc.zip' in f and key not in f and f.count('<article>') > 40)
     A.evaluate("location.hash='settings'"); A.wait_for_timeout(600)
     with A.expect_download() as d: A.click("[data-tour=settings-backup] .btn.pri")
@@ -62,7 +62,7 @@ try:
     ok('status: connected', P.locator('[data-tour=pc-status].g').count() == 1)
     P.click('[data-tour=pc-code] button'); P.wait_for_timeout(300); shot(P, 'pc-code')
     img = cv2.imdecode(np.frombuffer(P.locator('.pc-qr > svg').screenshot(), 'uint8'), 1); link = cv2.QRCodeDetector().detectAndDecode(img)[0]
-    ok('the code on the screen can be read', link.startswith(f'http://{ip}:8090/#join='))
+    P.click('[data-tour=pc-code] button:has-text("خبّيه")'); ok('the code on the screen can be read', link.startswith(f'http://{ip}:8090/#join='))
 
     F = ctx(390, 844, has_touch=True, is_mobile=True); F.goto(link); pin(F)
     ok('phone connected by the code alone', len(F.evaluate(READ, 'items')) == before[0]); shot(F, 'phone')
@@ -74,6 +74,21 @@ try:
         if n == before[1] + 1: break
     ok('a sale on the phone arrives on the PC', n == before[1] + 1)
     nos = [x['no'] for x in P.evaluate(READ, 'sales')]; ok('invoice numbers stay different', len(nos) == len(set(nos)))
+
+    # the page checks its own steps
+    DONE = lambda pg, i: pg.locator(f'[data-step={i}].done').count() == 1
+    ok('checks itself on opening: router, server, data', all(DONE(P, i) for i in ('router', 'unzip', 'start', 'restore')))
+    ok('only titles until one is pressed', P.locator('.pc-more').count() == 0 and P.locator('.pc-list details[open]').count() == 0)
+    ok('an older package is said, not passed', not DONE(P, 'setup')); P.locator('[data-step=setup] .pc-tick').click(); P.wait_for_timeout(800); ok('and says why', P.locator('[data-step=setup] .alert.r').count() == 1)
+    INFO = lambda **k: open(D + '/pb_public/pc.json', 'w').write(json.dumps({'ips': [ip], 'setup': True, 'printer': False, 'ram': 16, 'usb': '', **k}))
+    INFO(); P.locator('[data-tour=pc-now] button:has-text("افحص كل شي")').click(); P.wait_for_function("!document.querySelector('.pc-now .spin')", timeout=60000)
+    ok('set up, memory, a phone: found', all(DONE(P, i) for i in ('setup', 'ram', 'qr', 'try'))); ok('no stick copy, no printer, no AI: not passed', not any(DONE(P, i) for i in ('usb', 'printer', 'aiset', 'aipull', 'aiuse')))
+    ok('internet unplugged, a phone just worked: passed', DONE(P, 'offline'))
+    INFO(usb='2026-12-25', printer=True); P.locator('[data-step=usb] .pc-tick').click(); P.wait_for_timeout(900); ok('after the copy: passed', DONE(P, 'usb'))
+    for i in ('pins', 'backup', 'wifi', 'home', 'ip', 'clock', 'restart'):
+        if P.locator(f'[data-step={i}]').count(): P.locator(f'[data-step={i}] .pc-tick').click()
+    P.wait_for_timeout(300); ok('100% only when everything required is done: ' + P.locator('.pc-bar .num').inner_text(), P.locator('.pc-now.ok').count() == 1 and P.locator('.pc-bar .num').inner_text() == '100%'); shot(P, 'pc-100')
+    P.locator('[data-step=clock] .pc-tick').click(); P.wait_for_timeout(200); ok('one undone: not 100%', P.locator('.pc-now.ok').count() == 0)
 
     subprocess.run(['pkill', '-f', D + '/pocketbase'], check=False); subprocess.run(['pkill', '-x', 'pocketbase'], check=False); time.sleep(1) # the PC goes off
     F.click('.modal .btn:has-text("تم")') if F.locator('.modal').count() else None; F.evaluate("location.hash='home'"); F.wait_for_timeout(500); F.evaluate("location.hash='pos'"); F.wait_for_timeout(900); F.locator('.prod').first.click(); F.wait_for_timeout(400); F.locator('button:has-text("إتمام البيع")').first.click(); F.wait_for_timeout(1500)

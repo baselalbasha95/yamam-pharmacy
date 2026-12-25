@@ -4,9 +4,10 @@ import { saveConfig, testConnection } from './sync';
 
 export const onPc = () => location.port === '8090';
 /** Written by the server's start script (server/tools/start.ps1): the PC's addresses. null: not the ready-made package. */
-export async function pcInfo(): Promise<{ ips: string[] } | null> {
+export interface PcInfo { ips: string[]; setup?: boolean; printer?: boolean; ram?: number; usb?: string }
+export async function pcInfo(): Promise<PcInfo | null> {
   if (!onPc()) return null;
-  try { const j = await fetch('./pc.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)); return Array.isArray(j?.ips) ? { ips: (j.ips as unknown[]).map(String) } : null; } catch { return null; }
+  try { const j = await fetch('./pc.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)); return Array.isArray(j?.ips) ? { ...j, ips: (j.ips as unknown[]).map(String) } : null; } catch { return null; }
 }
 /** What the connect code holds: open the app from the PC, already connected. The key opens the whole pharmacy. */
 export const pcLink = (address: string, key: string) => `${address}/#join=${btoa(JSON.stringify({ u: address, k: key })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;

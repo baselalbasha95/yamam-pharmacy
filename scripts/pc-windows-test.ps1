@@ -19,6 +19,7 @@ Check 'the app opens' ((Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:809
 $pc = Invoke-RestMethod 'http://127.0.0.1:8090/pc.json'
 Check "addresses for the other devices: $($pc.ips -join ', ')" ($pc.ips.Count -ge 1)
 Check 'reached by its network address' ((Invoke-WebRequest -UseBasicParsing "http://$($pc.ips[0]):8090/").StatusCode -eq 200)
+Check 'what the page checks: set up, memory' ($pc.setup -eq $true -and $pc.ram -ge 1)
 Check 'the key is not in pc.json' (-not ((Get-Content "$d\pb_public\pc.json" -Raw).Contains($key)))
 Check 'the right key writes' ((Post $key '{"table":"t","key":"1","data":{"a":1},"updatedAt":1}') -eq 200)
 Check 'a wrong key does not' ((Post 'wrong' '{"table":"t","key":"2","data":{},"updatedAt":1}') -ge 400)
@@ -30,6 +31,12 @@ $usb = 'C:\stick'; New-Item -ItemType Directory -Force $usb | Out-Null
 $zip = Get-ChildItem "$usb\pharmacy-backup" -Filter *.zip | Select-Object -First 1
 Check 'copy on the USB stick' ($null -ne $zip)
 Check 'the server is on again after the copy' (Up)
+Start-Sleep 2; Check 'the page can see that the copy was made' ((Invoke-RestMethod 'http://127.0.0.1:8090/pc.json').usb -match '^20\d\d-\d\d-\d\d$')
+. "$d\tools\common.ps1"
+New-Item -ItemType Directory -Force 'C:\ai\manifests\x', 'C:\ai\blobs' | Out-Null; Set-Content 'C:\ai\manifests\x\m' 'm'; Set-Content 'C:\ai\blobs\b' 'b'; Set-Content 'C:\ai\blobs\c-partial' 'c'
+$ok = Copy-Models 'C:\ai' 'C:\stick\pharmacy-ai'; $ok = $ok -and (Copy-Models 'C:\ai' 'C:\stick\pharmacy-ai')
+Check 'the AI goes to the stick, twice is fine' ($ok -and (Test-Path 'C:\stick\pharmacy-ai\manifests\x\m') -and (Test-Path 'C:\stick\pharmacy-ai\blobs\b') -and -not (Test-Path 'C:\stick\pharmacy-ai\blobs\c-partial'))
+foreach ($f in 'ai', 'usb', 'start', 'setup') { $e = $null; [void][Management.Automation.Language.Parser]::ParseFile("$d\tools\$f.ps1", [ref]$null, [ref]$e); Check "$f.ps1 can be read by this Windows" (-not $e.Count) }
 Get-Process pocketbase | Stop-Process -Force; Start-Sleep 2
 
 # the PC died: a new folder, and only the newest copy

@@ -72,7 +72,7 @@ export default function Settings() {
     gemini: L('مجاني لحد معيّن. خود مفتاح من aistudio.google.com. متاح بسوريا حسب آخر الأخبار.', 'Free tier available. Get a key at aistudio.google.com.'),
     openai: L('مفتاح من platform.openai.com. انتبه: ممكن ما يكون مدعوم بسوريا. بتقدر تحط عنوان أي خدمة متوافقة مع OpenAI.', 'Key from platform.openai.com, or any OpenAI-compatible endpoint (set Base URL).'),
     anthropic: L('مفتاح Claude من console.anthropic.com. انتبه: الخدمة ممكن ما تكون مدعومة بسوريا.', 'Claude key from console.anthropic.com. May not be available in every country.'),
-    ollama: L('ذكاء اصطناعي محلي ومجاني على كمبيوتر الصيدلية بدون إنترنت. الخطوات بصفحة «كمبيوتر الصيدلية» (المزيد)، وهنيك بيتشغّل بكبسة. النموذج gemma4:e4b، وبدو كمبيوتر 16 غيغا ذاكرة', 'Free local AI on the pharmacy PC, works offline. The steps are on the "The pharmacy PC" page (More), which also turns it on. The model is gemma4:e4b; the PC needs 16 GB of memory'),
+    ollama: L('ذكاء اصطناعي محلي ومجاني على كمبيوتر الصيدلية بدون إنترنت. الخطوات بصفحة «كمبيوتر الصيدلية» (المزيد)، وهنيك بيتشغّل بكبسة. النموذج gemma4:e4b (أو jais3:7b، عربيتو أحلى بس أبطأ)، وبدو كمبيوتر 16 غيغا ذاكرة', 'Free local AI on the pharmacy PC, works offline. The steps are on the "The pharmacy PC" page (More), which also turns it on. The model is gemma4:e4b (or jais3:7b: nicer Arabic, slower); the PC needs 16 GB of memory'),
     none: L('الذكاء الاصطناعي متوقف.', 'AI is turned off.'),
   };
 
@@ -194,7 +194,7 @@ export default function Settings() {
           {d.ai.provider !== 'none' && <>
             {d.ai.provider !== 'ollama' && <Field label={L('المفتاح (API key)', 'API key')}><input className="in" dir="ltr" type="password" autoComplete="off" value={d.ai.apiKey} onChange={(e) => setAI({ apiKey: e.target.value })} /></Field>}
             <Field label={L('النموذج', 'Model')}><input className="in" dir="ltr" list="ai-models" value={d.ai.model} onChange={(e) => setAI({ model: e.target.value })} />
-              <datalist id="ai-models">{({ gemini: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'], openai: ['gpt-4.1-mini'], anthropic: ['claude-sonnet-5-5', 'claude-haiku-5-5'], ollama: ['gemma4:e4b'], none: [] } as Record<string, string[]>)[d.ai.provider].map((m) => <option key={m} value={m} />)}</datalist>
+              <datalist id="ai-models">{({ gemini: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'], openai: ['gpt-4.1-mini'], anthropic: ['claude-sonnet-5-5', 'claude-haiku-5-5'], ollama: ['gemma4:e4b', 'jais3:7b'], none: [] } as Record<string, string[]>)[d.ai.provider].map((m) => <option key={m} value={m} />)}</datalist>
               {d.ai.provider === 'gemini' && <span className="small muted">{L('الأسرع والأرخص: gemini-3.5-flash-lite. لقراءة وصفات بخط صعب جرّب gemini-3.5-flash.', 'Fastest and cheapest: gemini-3.5-flash-lite. For hard-to-read prescriptions try gemini-3.5-flash.')}</span>}</Field>
             <Field label={L('العنوان (اختياري)', 'Base URL (optional)')}><input className="in" dir="ltr" placeholder={d.ai.provider === 'ollama' ? 'http://192.168.1.10:11434' : ''} value={d.ai.baseUrl} onChange={(e) => setAI({ baseUrl: e.target.value })} /></Field>
           </>}

@@ -10,7 +10,8 @@ import { lookPack } from '../lookPacks';
 import { takeCart } from '../cartQueue';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSavedOrder, useDragOrder } from '../components/Sortable';
-import { db, uid, audit, commitSale, returnSale, currentShift, offerDiscounts, stockSplit, type Item, type PayMethod, type Prescription, type Sale } from '../db';
+import { invoiceTotals } from '../invoice';
+import { db, uid, audit, commitSale, returnSale, currentShift, stockSplit, type Item, type PayMethod, type Prescription, type Sale } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
@@ -115,6 +116,7 @@ export default function POS() {
   const shift = useLiveQuery(() => currentShift().then((x) => x ?? null), []);
 
   // Load a prescription into the cart (from the Prescriptions page)
+  useEffect(() => { if (param?.startsWith('sale:')) void db.sales.get(param.slice(5)).then((x) => x && setReceipt(x)); }, [param]); // the invoice the assistant just made
   useEffect(() => {
     if (!param?.startsWith('rx:')) return;
     let on = true;
@@ -194,21 +196,8 @@ export default function POS() {
   }, [moved, loaded]);
   const cust = customers.find((x) => x.id === customerId);
   const safety = useMemo(() => checkInvoice(cart.map((l) => l.item), cust?.allergies), [cart, cust?.allergies]);
-  const r2 = (n: number) => roundMoney(n, s.currency.decimals);
-  const sub = r2(cart.reduce((a, l) => a + l.qty * l.price, 0));
-  const offerHits = offerDiscounts(cart.map((l) => ({ itemId: l.item.id, qty: l.qty, price: l.price, box: l.item.price, category: l.item.category })), offers, today());
-  const offerDisc = offerHits.reduce((a, d) => a + d.amount, 0);
-  const custDisc = cust?.discountPct ? Math.round(((sub - offerDisc) * cust.discountPct) / 100 * 100) / 100 : 0;
-  const beforePoints = r2(Math.max(0, sub - offerDisc - custDisc - discount));
-  const lo = s.loyalty;
-  const canRedeem = !!(lo.enabled && cust && (cust.points || 0) >= lo.minRedeem && lo.pointValue > 0);
-  const pointsDisc = usePoints && canRedeem ? Math.min(beforePoints, r2((cust!.points || 0) * lo.pointValue)) : 0;
-  const pointsUsed = pointsDisc ? Math.min(cust!.points || 0, Math.ceil(pointsDisc / lo.pointValue - 1e-6)) : 0;
-  const meds = r2(Math.max(0, beforePoints - pointsDisc));
-  const total = r2(meds + (fee > 0 ? fee : 0));
-  const insurer = insurers.find((x) => x.id === insurerId);
-  const insurerShare = insurer ? (meds >= 1000 && !s.currency.decimals ? Math.round((meds * insurer.coverPct) / 100) : r2((meds * insurer.coverPct) / 100)) : 0; // insurance covers the medicines, not the delivery
-  const due = r2(total - insurerShare);
+  const lo = s.loyalty, insurer = insurers.find((x) => x.id === insurerId);
+  const { offerHits, offerDisc, custDisc, canRedeem, pointsDisc, pointsUsed, total, insurerShare, due } = invoiceTotals({ cart, offers, cust, discount, fee, usePoints, insurer, loyalty: lo, decimals: s.currency.decimals });
   // idea 13: the customer display shows this invoice as it is prepared
   useEffect(() => { pushCart(cart.length ? { lines: cart.map((l) => ({ name: fullName(l.item), qty: l.qty, price: l.price, part: partOf(l) })), discount: Math.max(0, cart.reduce((a, l) => a + l.qty * l.price, 0) + (fee > 0 ? fee : 0) - total), fee: fee > 0 ? fee : undefined, total, due, method, customer: cust?.name, at: Date.now() } : null); }, [cart, due, total, method, cust?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = readAmount(paidStr);
@@ -307,6 +296,9 @@ export default function POS() {
     if (!confirm(L('إلغاء الفاتورة كلها؟ كل الأصناف اللي فيها بتنشال.', 'Cancel the whole invoice? Every item in it is removed.'))) return;
     resetInvoice();
   }
+
+  // the assistant sold what stood on this invoice ("خلّصي الفاتورة"): the next customer starts clean
+  useEffect(() => { const f = () => resetInvoice(); window.addEventListener('till-sold', f); return () => window.removeEventListener('till-sold', f); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const overRef = useRef('');
   const checkout = (ctlRx?: string) => once(() => sell(ctlRx)); // a second tap while the sale is being saved does nothing

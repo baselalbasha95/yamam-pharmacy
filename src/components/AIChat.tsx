@@ -1,12 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, usableMap, type ChatAction, type ChatMsg, type Customer, type Role, type Feedback } from '../db';
+import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, usableMap, type ChatAction, type ChatMsg, type Customer, type DoAction, type Role, type Feedback } from '../db';
+import { actsRule, answerTo, decide, isAct, named, prepare, soon } from '../aiActions';
 import { MAX_ROUNDS, runTool, splitTools, toolsRule } from '../aiTools';
 import { sendNote } from '../feedbackRemote';
 import { queueCart, type CartAdd } from '../cartQueue';
 import { partPrice, splits } from '../parts';
 import { useNav } from '../App';
-import { fullName, norm } from '../util';
+import { fullName } from '../util';
 import { matchMedicine } from '../match';
 import { useSettings, type AppSettings as Settings } from '../settings';
 import { Icon, Money, useOnce } from './ui';
@@ -38,16 +39,14 @@ Keep answers short; use bullet lists for lists.`;
 
 
 const ACTIONS_RULE = `
-ACTIONS: You cannot change the pharmacy's data yourself, and you must NEVER say you saved, recorded, ordered or changed anything.
-The app can do these actions after the user taps a confirm button:
+ACTIONS: three things are written on the very last line of your answer instead (everything else is done with the TOOLS below):
 - add_shortage: put an item on the order / shortages list ("دفتر النواقص"), fields: name (as in the data), qty (number), optional customerName, phone.
 - add_to_cart: when the user wants to SELL something ("بيع حبتين بنادول", "حطلي علبة أوغمنتين بالفاتورة"), put it on the till's invoice. Fields: name (exactly as in items, with the strength when several items share the name), qty (packs; "حبة/علبة" = 1 pack, "حبتين" = 2), and unit: "strip" only when the user asks for strips ("ظرف", "ظرفين") of an item that has stripsPerBox (then qty = strips). This one runs straight away (the user still completes the sale on the till), so reply like "حطيت 2 بنادول بالفاتورة" and do not ask for confirmation. If the item is not in items, say so and suggest similar names instead of adding it.
 When the user clearly asks for such an action, write your short reply saying it is READY TO CONFIRM (e.g. "جهزتلك الطلب، اكبس تأكيد تحت"), then on the very last line put exactly:
 <<ACTIONS [{"type":"add_shortage","name":"...","qty":100}]>>  or  <<ACTIONS [{"type":"add_to_cart","name":"...","qty":2}]>>
-- record_payment: a customer paid (part of) their debt ("أبو أحمد دفع 50 ألف"). Fields: name (the customer's full name as in the data; if several customers fit, ask which one, the app also lets the user choose), amount (number), optional method ("cash" default, or "shamcash", "syriatel", "mtn", "card"). Needs confirmation.
 - send_feedback: the user wants to send a note / request / problem report to the app developer ("ابعت ملاحظة لباسل إنو…", "سجّل ملاحظة إنو زر الطباعة ما بيشتغل"). Fields: name: a 3-6 word title, text: the full note in the user's own words (clear, complete, in their language). Needs confirmation; after it the note goes to the developer like the notes button does.
-<<ACTIONS [{"type":"record_payment","name":"...","amount":50000}]>>  or  <<ACTIONS [{"type":"send_feedback","name":"...","text":"..."}]>>
-Use several objects for several items. If the user asks for something else to be changed (prices, sales, stock), explain which page does it; do not pretend.
+<<ACTIONS [{"type":"send_feedback","name":"...","text":"..."}]>>
+Use several objects for several items.
 The open list is in shortagesAndOrders; use it when asked what was ordered.`;
 
 /** Pull the <<ACTIONS [...]>> line out of a reply. */
@@ -65,14 +64,6 @@ export function splitActions(text: string): { text: string; actions?: ChatAction
     }));
     return { text: text.replace(m[0], '').trim(), actions: actions.length ? actions : undefined };
   } catch { return { text: text.replace(m[0], '').trim() }; }
-}
-
-/** The customers a spoken name can mean: the name inside theirs or theirs inside it (whole words), else any part of it. */
-export function customersNamed(cs: Customer[], name: string): Customer[] {
-  const k = norm(name).replace(/\s+/g, ' '), pad = (x: string) => ` ${norm(x).replace(/\s+/g, ' ')} `; if (!k) return [];
-  const hits = cs.filter((c) => c.name.trim() && (pad(c.name).includes(` ${k} `) || ` ${k} `.includes(pad(c.name))));
-  const exact = (c: Customer) => (pad(c.name).trim() === k ? 0 : 1);
-  return hits.length ? hits.sort((a, b) => exact(a) - exact(b)) : k.length > 2 ? cs.filter((c) => norm(c.name).includes(k)) : [];
 }
 
 /** Run (or cancel) the actions attached to one assistant message. A payment is recorded only for the customer shown on the card (`payer`). */
@@ -97,8 +88,32 @@ export async function resolveActions(msg: ChatMsg, ok: boolean, payer: Record<nu
   }
 }
 
-/** Confirm card under an assistant message. */
-export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void }) {
+/** What the assistant got ready: the details, and one tap to do it (or not). */
+function DoCards({ msg }: { msg: ChatMsg }) {
+  const { L } = useSettings(); const { go } = useNav(); const { user } = useAuth();
+  const [busy, once] = useOnce(); const [err, setErr] = useState(''), dos = msg.dos || [], waiting = dos.map((_, i) => i).filter((i) => dos[i].status === 'pending');
+  const run = (is: number[], ok: boolean) => once(async () => { setErr(''); try { for (const i of is) { const d = await decide(msg.id, i, ok, MATRIX[user.role] || []); if (d?.link) window.open(d.link, '_blank', 'noopener'); if (ok && !d) break; } } catch (e) { setErr((e as Error).message); } });
+  return <>
+    {dos.map((d, i) => (
+      <div key={i} className={'card col action-card do-card ' + d.status} data-act={d.act}>
+        <div className="spread"><b>{d.title}</b><span className={'pill ' + (d.status === 'done' ? 'g' : d.status === 'pending' ? 'a' : '')}>{d.status === 'done' ? L('خلص ✓', 'Done ✓') : d.status === 'cancelled' ? L('انلغى', 'Cancelled') : d.status === 'running' ? L('عم ينحفظ…', 'Saving…') : L('بدو تأكيد', 'Needs confirming')}</span></div>
+        {d.rows.map((r, k) => <div key={k} className="spread do-row"><bdi>{r[0]}</bdi>{r[1] && <bdi className="do-v">{r[1]}</bdi>}</div>)}
+        {d.status !== 'cancelled' && d.warn?.map((w, k) => <div key={k} className="alert r small"><bdi>{w}</bdi></div>)}
+        {d.note && <span className="small muted">{d.note}</span>}
+        {d.status === 'running' && Date.now() - d.at > 60_000 && <span className="small muted">{L('انقطع بالنص: تأكدي من الصفحة إذا انحفظ قبل ما تعيدي.', 'It was interrupted: check on its page whether it was saved before asking again.')}</span>}
+        {d.status === 'pending' && <div className="row" style={{ gap: 6 }}><button className="btn sm pri" data-tour="ai-confirm" disabled={busy} onClick={() => run([i], true)}>{L('تأكيد', 'Confirm')}</button><button className="btn sm ghost" disabled={busy} onClick={() => run([i], false)}>{L('إلغاء', 'Cancel')}</button></div>}
+        {d.status === 'done' && (d.link || d.go) && <div className="row">{d.link ? <a className="btn sm" target="_blank" rel="noreferrer" href={d.link}>{L('افتحي واتساب', 'Open WhatsApp')}</a> : <button className="btn sm ghost" onClick={() => go(d.go![0] as Parameters<typeof go>[0], d.go![1])}>{L('شوفيها', 'Show it')}</button>}</div>}
+      </div>))}
+    {waiting.length > 1 && <button className="btn sm pri" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(waiting, true)}>{L('أكدي الكل', 'Confirm all')} (<span className="num">{waiting.length}</span>)</button>}
+    {err && <div className="alert r small">{err}</div>}
+  </>;
+}
+
+/** The cards under an assistant message. */
+export function ActionCard(p: { msg: ChatMsg; onOpen?: () => void }) { return <>{!!p.msg.dos?.length && <DoCards msg={p.msg} />}<OldCard {...p} /></>; }
+
+/** Shortages, invoice lines, notes to the developer (and payments of older conversations). */
+function OldCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void }) {
   const { L } = useSettings();
   const { go } = useNav();
   const [busy, once] = useOnce(); const [picked, setPicked] = useState<Record<number, string>>({}); const [err, setErr] = useState('');
@@ -116,7 +131,7 @@ export function ActionCard({ msg, onOpen }: { msg: ChatMsg; onOpen?: () => void 
       {cartLines.some((a) => a.status === 'done') && <button className="btn sm pri" onClick={() => go('pos')}>{L('روح عالفاتورة', 'Go to the invoice')}</button>}
     </div>
   );
-  const choices = msg.actions.map((a) => (a.type === 'record_payment' && a.status === 'pending' ? customersNamed(cs || [], a.name) : []));
+  const choices = msg.actions.map((a) => (a.type === 'record_payment' && a.status === 'pending' ? named(cs || [], a.name) : []));
   const payer = Object.fromEntries(choices.map((c, i) => [i, c.length === 1 ? c[0] : c.find((x) => x.id === picked[i])]));
   const unclear = msg.actions.some((a, i) => a.type === 'record_payment' && a.status === 'pending' && !payer[i]);
   const run = (ok: boolean) => once(async () => { setErr(''); try { await resolveActions(msg, ok, payer); } catch (e) { setErr((e as Error).message); } });
@@ -160,7 +175,16 @@ async function whoIsTalking(): Promise<Who | null> {
 }
 export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: { image?: string; voice?: boolean } = {}) {
   const who = await whoIsTalking(), mode = threadOf(getCurrentUser());
+  const before = (await db.chats.where('thread').equals(mode).sortBy('at')).pop(), said = opts.image ? null : answerTo(q);
   await db.chats.add({ id: uid(), at: Date.now(), thread: mode, role: 'user', text: q || L('(صورة)', '(image)') });
+  if (said !== null && before?.dos?.some((d) => d.status === 'pending' && soon(d.at))) { // "أكد" / "لا" after a card: decided here, the model is not asked
+    const out: string[] = [];
+    for (let i = 0; i < before.dos.length; i++) if (before.dos[i].status === 'pending') {
+      try { const d = await decide(before.id, i, said, who?.perms || []); if (!said) out.push(L('انلغى.', 'Cancelled.')); else if (d) out.push(d.text + (d.link ? '\n' + d.link : '')); else { out.push(L('تغيّر شي من وقتها. راجعي البطاقة وأكدي مرة تانية.', 'Something changed meanwhile. Check the card and confirm again.')); break; } } catch (e) { out.push(L('ما انعمل: ', 'Not done: ') + (e as Error).message); break; }
+    }
+    const m: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: [...new Set(out)].join('\n') };
+    await db.chats.add(m); return m;
+  }
   const prev = await db.chats.where('thread').anyOf(threadsFor(getCurrentUser(), who?.role)).sortBy('at');
   const history: AIMsg[] = prev.slice(-12).map((m) => ({ role: m.role, text: m.text }));
   const last = history[history.length - 1];
@@ -168,11 +192,20 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   else { const [items, sm] = await Promise.all([db.items.toArray(), usableMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, ...(splits(i) ? { stripsPerBox: splits(i), stripPrice: partPrice(i) } : {}), inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
   const perms = who?.perms || [];
-  const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : `\nFORMAT (written chat on a phone screen): be short and tidy. When you list several items that each have details (expiry, stock, price, quantity…), use a markdown table with a header row and short columns (| الدوا | ينتهي | المخزون |) instead of long bullet lines. Use **bold** sparingly and short bullets for simple lists. No long introductions.`);
+  const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + actsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : `\nFORMAT (written chat on a phone screen): be short and tidy. When you list several items that each have details (expiry, stock, price, quantity…), use a markdown table with a header row and short columns (| الدوا | ينتهي | المخزون |) instead of long bullet lines. Use **bold** sparingly and short bullets for simple lists. No long introductions.`);
+  const dos: DoAction[] = [], from: number[] = [];
   let raw = await aiChat(s.ai, sys, history);
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const calls = splitTools(raw); if (!calls.length) break;
-    const results = await Promise.all(calls.slice(0, 6).map(async (c) => `[TOOL RESULT ${c.name} ${JSON.stringify(c.args)}]\n${await runTool(c.name, c.args, perms)}`));
+    const results: string[] = [];
+    for (const c of calls.slice(0, 8)) {
+      let r: string;
+      if (isAct(c.name)) { // one after the other; a card corrected in a later round replaces the first one
+        const p = await prepare(c.name, c.args, perms); r = p.reply;
+        if (p.card) { const n = p.card, same = dos.findIndex((d, i) => d.act === n.act && (from[i] < round ? d.rows[0]?.[0] === n.rows[0]?.[0] : JSON.stringify(d.args) === JSON.stringify(n.args))), at = same >= 0 ? same : dos.length; dos[at] = n; from[at] = round; }
+      } else r = await runTool(c.name, c.args, perms);
+      results.push(`[TOOL RESULT ${c.name} ${JSON.stringify(c.args)}]\n${r}`);
+    }
     history.push({ role: 'assistant', text: raw }, { role: 'user', text: results.join('\n\n') + (round === MAX_ROUNDS - 1 ? '\n\nNow answer the user (no more tools).' : '') });
     raw = await aiChat(s.ai, sys, history);
   }
@@ -184,7 +217,8 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
     for (const a of actions) if (a.type === 'add_to_cart') { const it = matchMedicine(items, a.name, { barcode: a.name }).item; if (it && a.unit === 'strip' && !splits(it)) { a.name = fullName(it); a.status = 'notfound'; a.noStrip = true; } else if (it) { a.itemId = it.id; a.name = fullName(it); a.status = 'done'; add.push({ itemId: it.id, qty: a.qty || 1, strip: a.unit === 'strip' }); } else a.status = 'notfound'; }
     if (add.length) queueCart(add);
   }
-  const msg: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: out, actions };
+  const ready = dos.length ? L('جاهز، راجعي البطاقة وأكدي.', 'Ready: check the card and confirm.') : '', warns = opts.voice ? dos.flatMap((d) => d.warn || []) : [];
+  const msg: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: [out || ready, ...warns].filter(Boolean).join('\n'), actions, ...(dos.length ? { dos } : {}) };
   await db.chats.add(msg);
   return msg;
 }
@@ -231,7 +265,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
       </div>
       {noKey && <div className="alert">{L('لازم تحط مفتاح الذكاء الاصطناعي بالإعدادات أول مرة.', 'Add your AI key in Settings first.')} <button className="btn sm" onClick={onSettings}>{L('الإعدادات', 'Settings')}</button></div>}
       <div ref={box} className={'chat' + (compact ? ' aipanel-msgs' : '')}>
-        {!msgs.length && <div className="card col"><b>{L('اسألني عن الصيدلية (مبيعات، مخزون، ديون) أو عن الأدوية (تداخلات، جرعات، بدائل)، أو قلّي "بيع…" و"اطلب…"', 'Ask about the pharmacy (sales, stock, debts) or about medicines (interactions, doses, alternatives), or say "sell…" / "order…"')}</b><div className="chips">{starters.map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div></div>}
+        {!msgs.length && <div className="card col"><b>{L('اسألني عن الصيدلية (مبيعات، مخزون، ديون) أو عن الأدوية (تداخلات، جرعات، بدائل)، أو قلّي "بيع…"، "افتحي الصندوق"، "غيّري سعر…"، وأي شي بتعمليه بالكبسة', 'Ask about the pharmacy (sales, stock, debts) or about medicines (interactions, doses, alternatives), or say "sell…", "open the drawer", "change the price of…": anything you can do with a tap')}</b><div className="chips">{starters.map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div></div>}
         {msgs.map((m) => <Fragment key={m.id}>{m.role === 'user' ? <div className="bubble u">{m.text}</div> : <div className="bubble a rich-b"><RichText text={m.text} /></div>}<ActionCard msg={m} onOpen={onShortages} /></Fragment>)}
         {busy && <div className="bubble a"><span className="spin" /></div>}
         {err && <div className="alert r">{err}</div>}
@@ -329,7 +363,7 @@ function CallBar({ info, onClose }: { info: CallInfo; onClose: () => void }) {
       if (!q) { if (++quiet >= 3) { paused.current = true; setSt('paused'); return; } continue; }
       quiet = 0; setHeard(q); setSt('thinking'); setReply('');
       let a = '';
-      try { const m = await askAI(info.mode, q, s, L, { voice: true }); a = m.text; setLastId(m.id); if (m.actions?.some((x) => x.type === 'add_to_cart' && x.status === 'done')) { if (location.hash !== '#pos') go('pos'); } else if (m.actions) setOpen(true); } catch (e) { setErr((e as Error).message); setSt('error'); return; }
+      try { const m = await askAI(info.mode, q, s, L, { voice: true }); a = m.text; setLastId(m.id); if (m.actions?.some((x) => x.type === 'add_to_cart' && x.status === 'done')) { if (location.hash !== '#pos') go('pos'); } else if (m.actions || m.dos) setOpen(true); } catch (e) { setErr((e as Error).message); setSt('error'); return; }
       if (!alive.current) return;
       setReply(a); setSt('speaking');
       if (!voiceOk) setOpen(true);
@@ -374,7 +408,7 @@ function CallBar({ info, onClose }: { info: CallInfo; onClose: () => void }) {
         <div className="callbar-text" style={{ height: textH }}>
           {heard && <div className="call-you">{heard}</div>}
           {reply && <div className="call-ai">{reply}</div>}
-          {lastMsg?.actions && <div style={{ color: 'var(--ink)' }}><ActionCard msg={lastMsg} /></div>}
+          {(lastMsg?.actions || lastMsg?.dos) && <div style={{ color: 'var(--ink)' }}><ActionCard msg={lastMsg} /></div>}
           {!heard && !reply && <div className="small" style={{ opacity: 0.8 }}>{L('احكي سؤالك، وبس تخلص بيجاوبك بالصوت. فيك تتنقل بين الصفحات والمكالمة شغالة.', 'Say your question; it answers aloud. You can move between pages during the call.')}</div>}
           {err && <div className="alert r small">{err}</div>}
           {!voiceOk && <div className="small" style={{ opacity: 0.8 }}>{L('ما في صوت عربي على هالجهاز، فالرد بيطلع مكتوب هون. فيك تنزّل صوت عربي من إعدادات التلفون (تحويل النص إلى كلام).', 'No voice for this language on this device, so replies show here as text.')}</div>}

@@ -8,7 +8,7 @@ import type { Perm } from './auth';
 import { lineQty, partPrice, plainQty, splits } from './parts';
 import { addDays, daysUntil, fullName, norm, startOfDay, today } from './util';
 
-export const MAX_ROUNDS = 4;
+export const MAX_ROUNDS = 6; // looking something up, then getting it ready, then a correction
 type Args = Record<string, unknown>;
 type Tool = { desc: string; perm?: Perm; run: (a: Args) => Promise<unknown> };
 

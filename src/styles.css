@@ -1685,3 +1685,11 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 .pc-code{direction:ltr;unicode-bidi:isolate;font-family:ui-monospace,Consolas,monospace;font-size:.95em;word-break:break-all;user-select:all}
 .pc-qr{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:14px;border:1px solid var(--line);border-radius:14px}
 .pc-qr>svg{width:min(260px,100%);height:auto;border-radius:10px;flex:none}.pc-qr>.col{flex:1 1 220px}
+
+/* what the assistant got ready (v0.42) */
+.do-card{align-self:flex-start;width:min(420px,94%);gap:6px;padding:12px;border-inline-start:3px solid var(--amber)}
+.do-card.done{border-inline-start-color:var(--green)}
+.do-card.cancelled{border-inline-start-color:var(--line);opacity:.7}
+.do-row{align-items:flex-start;gap:12px;padding:3px 0;border-bottom:1px solid var(--line);font-size:14px}
+.do-row bdi{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.do-v{font-weight:700;text-align:end;font-variant-numeric:tabular-nums}

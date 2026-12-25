@@ -8,7 +8,7 @@ import { fmtDate, fmtTime, matches } from '../util';
 
 export function actionLabel(a: string, L: (ar: string, en: string) => string) {
   return ({
-    price: L('تغيير سعر', 'Price change'), 'delete-item': L('حذف صنف', 'Item deleted'), 'delete-customer': L('حذف زبون', 'Customer deleted'), 'delete-supplier': L('حذف مورد', 'Supplier deleted'),
+    price: L('تغيير سعر', 'Price change'), 'edit-item': L('تعديل صنف', 'Item edited'), 'delete-item': L('حذف صنف', 'Item deleted'), 'delete-customer': L('حذف زبون', 'Customer deleted'), 'delete-supplier': L('حذف مورد', 'Supplier deleted'),
     return: L('مرتجع', 'Return'), discount: L('خصم', 'Discount'), adjust: L('تعديل جرد', 'Stock adjustment'), dispose: L('إتلاف منتهي', 'Expired disposed'), 'cash-diff': L('فرق بالصندوق', 'Cash difference'),
     user: L('تعديل موظف', 'Staff change'), settings: L('تغيير إعدادات', 'Settings changed'), wipe: L('مسح البيانات', 'Data wiped'), convert: L('تحويل كل المبالغ', 'All amounts converted'), 'delete-rx': L('حذف وصفة', 'Prescription deleted'), restore: L('استعادة نسخة', 'Backup restored'), count: L('جرد', 'Stock count'), usd: L('سعر الدولار', 'Dollar rate'), 'debt-limit': L('بيع فوق حد الدين', 'Sale over the debt limit'), 'price-import': L('استيراد أسعار', 'Price import'),
     'price-bulk': L('تغيير أسعار مجموعة', 'Group price change'), 'price-undo': L('تراجع عن تغيير أسعار', 'Group price change undone'), fridge: L('حرارة البراد', 'Fridge temperature'), ingredients: L('تعبئة المواد الفعالة', 'Ingredients filled in'),

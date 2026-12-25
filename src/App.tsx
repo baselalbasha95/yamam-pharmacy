@@ -7,6 +7,7 @@ import { onSyncState, syncNow, type SyncState } from './sync';
 import { morningCheck } from './notify';
 import { morningAuto } from './auto';
 import { Tour } from './components/Help';
+import { setApp } from './aiActions';
 import { db } from './db';
 import { THEME_COLORS, useSettings } from './settings';
 import { LookPicker } from './components/LookPicker';
@@ -51,7 +52,7 @@ const NavCtx = createContext<Nav>({ go: () => {} });
 export const useNav = () => useContext(NavCtx);
 
 export default function App() {
-  const { L, s, save } = useSettings();
+  const { L, s, save, money } = useSettings();
   const { user, can, lock } = useAuth();
   const [sync, setSync] = useState<SyncState>({ status: 'off' });
   useEffect(() => onSyncState(setSync), []);
@@ -93,6 +94,7 @@ export default function App() {
   const go = (r: Route, p?: string) => { setParam(p); setMore(false); if (location.hash !== '#' + r) location.hash = r; else setRoute(r); document.querySelector('.main')?.scrollTo(0, 0); };
 
   // the menu (v0.40): the pages used all day stay in sight, the rest is behind "More"
+  setApp({ s, save, L, money, go, lock }); // what the assistant needs to do things (aiActions.ts)
   const all: { r: Route; icon: string; label: string; perm?: Perm; sub?: boolean }[] = [ // sub: a tab of the Help page, not in the menu
     { r: 'home', icon: 'home', label: L('الرئيسية', 'Home') },
     { r: 'pos', icon: 'cart', label: L('البيع', 'Sell') },

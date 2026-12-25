@@ -70,7 +70,9 @@ export interface TempLog extends Synced { id: string; at: number; temp: number; 
 export interface ShelfPic extends Synced { id: string; at: number; unit: string; image: string; boxes: { itemId: string; box: [number, number, number, number] }[]; userId?: string; }
 export interface DocFile { id: string; data: Blob; }
 export interface ChatAction { type: 'add_shortage' | 'add_to_cart' | 'record_payment' | 'send_feedback'; name: string; amount?: number; method?: PayMethod; text?: string; customerId?: string; itemId?: string; qty?: number; unit?: 'strip'; noStrip?: boolean /* asked for a strip of something sold only by the box */; customerName?: string; phone?: string; note?: string; status: 'pending' | 'done' | 'cancelled' | 'notfound'; }
-export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; }
+/** Something the assistant got ready (aiActions.ts): shown as a card, done only after the person confirms it. */
+export interface DoAction { act: string; args: Record<string, unknown>; title: string; rows: [string, string][]; warn?: string[]; status: 'pending' | 'running' | 'done' | 'cancelled'; note?: string; link?: string; go?: [string, string?]; at: number }
+export interface ChatMsg { id: string; at: number; thread: string; role: 'user' | 'assistant'; text: string; actions?: ChatAction[]; dos?: DoAction[]; }
 export interface Tombstone { id: string; table: string; key: string; at: number; }
 
 export const db = new Dexie('pharmacy') as Dexie & {

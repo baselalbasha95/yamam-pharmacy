@@ -16,9 +16,9 @@ const str = (v: unknown) => String(v ?? '').trim();
 const num = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 const day = (t: number) => new Date(t).toLocaleDateString('en-CA');
 const match = (q: string, ...xs: (string | undefined)[]) => { const k = norm(q); return !k || xs.some((x) => x && norm(x).includes(k)); };
+const isDay = (v: unknown) => /^\d{4}-\d{2}-\d{2}/.exec(str(v))?.[0]; // also with a time after it
 const range = (a: Args) => {
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(str(a.from)) ? str(a.from) : addDays(today(), -num(a.days, 30) + 1);
-  const to = /^\d{4}-\d{2}-\d{2}$/.test(str(a.to)) ? str(a.to) : today();
+  const to = isDay(a.to) || today(), from = isDay(a.from) || (a.to && !a.days ? to : addDays(to, -num(a.days, 30) + 1));
   return { from, to, a: startOfDay(from), b: startOfDay(addDays(to, 1)) };
 };
 
@@ -116,16 +116,31 @@ function scrub(v: unknown, perms: Perm[]): unknown {
 export function toolsRule(perms: Perm[]) {
   const list = Object.entries(TOOLS).filter(([, t]) => !t.perm || perms.includes(t.perm)).map(([, t]) => '- ' + t.desc).join('\n');
   return `
-TOOLS (database queries on this pharmacy's live data). When the snapshot is not enough or you need exact numbers, a date range, one customer, one item or one supplier, ask for a tool instead of guessing. Write ONLY this on its own line and nothing else in that message:
+TOOLS (database queries on this pharmacy's live data). For exact numbers, a date range, one customer, one item or one supplier, ask for a tool instead of guessing. Do not ask the user for permission to look something up: just do it. Write ONLY this on its own line and nothing else in that message:
 <<TOOL {"name":"searchItems","args":{"q":"augmentin"}}>>
 You may ask for several tools at once (one per line). The app answers with [TOOL RESULT …]; then answer the user (or ask another tool, at most ${MAX_ROUNDS} rounds). Never show the TOOL lines or raw JSON to the user. Available:
 ${list}`;
 }
 
-/** Pull <<TOOL …>> lines out of a reply. */
-export function splitTools(text: string): { name: string; args: Args }[] {
+/** The JSON object at the start of `s`, whatever comes after it (a brace too many); a brace or two missing at the end are added. */
+function readObject(s: string): Record<string, unknown> | undefined {
+  let depth = 0, quoted = false, end = s.length;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) { if (c === '\\') i++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '{') depth++; else if (c === '}' && !--depth) { end = i + 1; break; } else if (c === '>' && s[i + 1] === '>') { end = i; break; }
+  }
+  try { return JSON.parse(s.slice(0, end) + '}'.repeat(depth)); } catch { /* something stray at the end */ }
+  const cut = s.split('>>')[0].replace(/[^}\]]*$/, ''), n = cut.split('{').length - cut.split('}').length;
+  try { return JSON.parse(cut + '}'.repeat(Math.max(0, n))); } catch { return undefined; }
+}
+
+/** What the model asked for: <<TOOL {"name","args"}>>. Small models also write the arguments beside the name, forget the closing marks, or
+ *  use the old <<ACTIONS [{"type":…}]>> form for everything: `known` says which of those types are things to run here. */
+export function splitTools(text: string, known: (name: string) => boolean = () => false): { name: string; args: Args }[] {
   const out: { name: string; args: Args }[] = [];
-  for (const m of text.matchAll(/<<\s*TOOL\s*(\{[\s\S]*?\})\s*>>/g)) { try { const j = JSON.parse(m[1]) as { name?: string; args?: Args }; if (j.name) out.push({ name: j.name, args: j.args || {} }); } catch { /* bad JSON: ignored */ } }
+  const take = (j: { name?: unknown; type?: unknown; args?: unknown }, name: unknown) => { const { name: _n, type: _t, args, ...rest } = j; void _n; void _t; if (typeof name === 'string' && name) out.push({ name, args: { ...rest, ...(args && typeof args === 'object' ? args as Args : {}) } }); };
+  for (const m of text.matchAll(/<<\s*TOOL\s*(\w*)\s*(?=\{)/g)) { const j = readObject(text.slice(m.index + m[0].length)); if (j) take(m[1] ? { args: j } : j, m[1] || j.name); }
+  for (const m of text.matchAll(/<<\s*ACTIONS\s*(\[[\s\S]*?\])\s*>>/g)) { try { for (const j of JSON.parse(m[1])) if (j && typeof j.type === 'string' && known(j.type)) take(j.args ? { args: j.args } : j, j.type); } catch { /* the same */ } }
   return out;
 }
 

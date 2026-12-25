@@ -13,8 +13,9 @@ if (-not (Test-Path $cli)) {
 [Environment]::SetEnvironmentVariable('OLLAMA_HOST', '0.0.0.0', 'User')
 [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', 'http://192.168.*:8090,http://10.*:8090,http://172.*:8090', 'User')
 [Environment]::SetEnvironmentVariable('OLLAMA_CONTEXT_LENGTH', '16384', 'User')   # the default (4096) cuts off the pharmacy's data
+[Environment]::SetEnvironmentVariable('OLLAMA_KEEP_ALIVE', '12h', 'User')          # stays loaded, so an answer does not wait for loading
 [Environment]::SetEnvironmentVariable('OLLAMA_NO_CLOUD', '1', 'User')             # nothing leaves this PC
-foreach ($v in 'OLLAMA_HOST', 'OLLAMA_ORIGINS', 'OLLAMA_CONTEXT_LENGTH', 'OLLAMA_NO_CLOUD') { Set-Item "env:$v" ([Environment]::GetEnvironmentVariable($v, 'User')) }
+foreach ($v in 'OLLAMA_HOST', 'OLLAMA_ORIGINS', 'OLLAMA_CONTEXT_LENGTH', 'OLLAMA_KEEP_ALIVE', 'OLLAMA_NO_CLOUD') { Set-Item "env:$v" ([Environment]::GetEnvironmentVariable($v, 'User')) }
 Get-Process 'ollama app', 'ollama' -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 2
 if (Test-Path $app) { Start-Process $app } else { Start-Process $cli -ArgumentList 'serve' -WindowStyle Hidden }
@@ -30,7 +31,7 @@ if (-not $Model) {
   Write-Host '   1 = small model  (PC with 8 GB)'; Write-Host '   2 = bigger, better model (PC with 16 GB or more)'
   $a = Read-Host "  Type 1 or 2, then Enter (for this PC: $best)"
   if ($a -ne '1' -and $a -ne '2') { $a = $best }
-  $Model = if ($a -eq '2') { 'qwen2.5vl:7b' } else { 'gemma3:4b' }
+  $Model = if ($a -eq '2') { 'gemma4:e4b' } else { 'qwen3.5:4b' }
 }
 Write-Host "  Downloading $Model. Several GB: it can take hours. If it stops, open this file again and it goes on from there."
 & $cli pull $Model

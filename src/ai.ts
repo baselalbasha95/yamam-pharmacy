@@ -17,7 +17,7 @@ export const ollamaBase = (baseUrl = '') => (location.port === '8090' && (!baseU
 
 export class AIError extends Error {}
 
-export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg[], opts: { json?: boolean; signal?: AbortSignal } = {}): Promise<string> {
+export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg[], opts: { json?: boolean; maxTokens?: number; signal?: AbortSignal } = {}): Promise<string> {
   const { provider, apiKey, model, baseUrl } = cfg;
   if (provider === 'none') throw new AIError('AI is turned off in settings');
   if (provider !== 'ollama' && !apiKey) throw new AIError('Missing API key in settings');
@@ -63,7 +63,8 @@ export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg
       method: 'POST', signal: opts.signal,
       headers: { 'Content-Type': 'application/json', ...(apiKey && provider !== 'ollama' ? { Authorization: `Bearer ${apiKey}` } : {}) },
       body: JSON.stringify({
-        model, temperature: 0.3,
+        model, temperature: 0.3, ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
+        ...(provider === 'ollama' ? { reasoning_effort: 'none' } : {}), // no long silent thinking: on a PC it takes minutes
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
         messages: [{ role: 'system', content: system }, ...msgs.map((m) => ({
           role: m.role,

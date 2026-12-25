@@ -6,7 +6,7 @@ export interface PcStep { id: string; t: T; do: T[]; /** what must be on the scr
 export interface PcPart { id: string; icon: string; t: T; b: T; /** numbered steps with a tick */ steps?: PcStep[]; /** question → answer, or name → explanation */ list?: [T, T][] }
 
 export const PC_ZIP = 'https://github.com/baselalbasha95/yamam-pharmacy/releases/download/pc/yamam-pc.zip';
-export const AI_MODELS = { small: 'gemma3:4b', big: 'qwen2.5vl:7b' };
+export const AI_MODELS = { small: 'qwen3.5:4b', big: 'gemma4:e4b' };
 
 export const PC_GUIDE: PcPart[] = [
   { id: 'idea', icon: 'home', t: ['الفكرة بدقيقة', 'The idea in one minute'], b: ['كمبيوتر الصيدلية بيصير هو «السيرفر»: كل البيانات عندو، والتلفونات والتابلت بيتصلوا فيه عن طريق الواي فاي تبع الصيدلية. ما بدو نت ولا اشتراك.', 'The pharmacy PC becomes the "server": it holds the data, and phones and tablets connect to it over the pharmacy\'s own Wi-Fi. No internet, no subscription.'], list: [

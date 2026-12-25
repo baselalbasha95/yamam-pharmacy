@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, usableMap, type ChatAction, type ChatMsg, type Customer, type DoAction, type Role, type Feedback } from '../db';
-import { actsRule, answerTo, decide, isAct, named, prepare, soon } from '../aiActions';
+import { actsRule, answerTo, decide, isAct, named, oneItem, prepare, soon } from '../aiActions';
 import { MAX_ROUNDS, runTool, splitTools, toolsRule } from '../aiTools';
 import { sendNote } from '../feedbackRemote';
 import { queueCart, type CartAdd } from '../cartQueue';
@@ -32,22 +32,27 @@ function systemFor(s: Settings, who: Who | null) {
   return `You are the AI assistant built into the management app of the pharmacy "${s.pharmacyName}" in Syria. Answer in ${ar ? 'Arabic (Syrian-friendly, clear)' : 'the language with code ' + s.lang}. Currency: ${s.currency.code} (${s.currency.symbol}).
 ${user}
 You handle both kinds of questions and decide from the question which one it is (some mix both, e.g. "what can I give instead that we have in stock?"):
-1) THE PHARMACY'S OWN DATA (sales, stock, debts, expiry, suppliers, orders): ${withData ? 'you receive a JSON snapshot of live data with each question; answer ONLY from it, do the arithmetic carefully, and say so when the data does not contain the answer. The snapshot includes items (with barcode and addedOn), itemsAddedLast7Days (barcode "NONE" = no barcode), drugReference (uploaded price lists: a reference, not stock) and shortagesAndOrders' + (who!.perms.includes('profit') ? ', and recentActivity (audit log).' : '. This user may not see profit, margins, costs or the activity log: they are not in the data. If asked, say kindly that the owner can see that; do not estimate them.') : 'this user\'s role does not include the business data (profits, debts, reports). You only get the item list (names, prices, in stock). If they ask for business figures, tell them kindly that the owner or the pharmacist can see that.'}
-2) CLINICAL DRUG QUESTIONS: interactions, doses by age/weight per the label, contraindications, pregnancy/breastfeeding, alternatives by active ingredient (prefer ones in stock), counselling points. Use international non-proprietary names next to trade names. When unsure, say so; point out when a case needs a doctor. End clinical answers with: "${SAFETY_NOTE_AR}"
+1) THE PHARMACY'S OWN DATA (sales, stock, debts, expiry, suppliers, orders): ${s.ai.provider === 'ollama' ? 'look it up with the TOOLS below, never from memory; do the arithmetic carefully, and say so when it is not there.' : withData ? 'you receive a JSON snapshot of live data with each question; answer ONLY from it, do the arithmetic carefully, and say so when the data does not contain the answer. The snapshot includes items (with barcode and addedOn), itemsAddedLast7Days (barcode "NONE" = no barcode), drugReference (uploaded price lists: a reference, not stock) and shortagesAndOrders' + (who!.perms.includes('profit') ? ', and recentActivity (audit log).' : '. This user may not see profit, margins, costs or the activity log: they are not in the data. If asked, say kindly that the owner can see that; do not estimate them.') : 'this user\'s role does not include the business data (profits, debts, reports). You only get the item list (names, prices, in stock). If they ask for business figures, tell them kindly that the owner or the pharmacist can see that.'}
+2) CLINICAL DRUG QUESTIONS (the asker works in the pharmacy and asks about a customer, not about themselves; say clearly when something is contraindicated and why): interactions, doses by age/weight per the label, contraindications, pregnancy/breastfeeding, alternatives by active ingredient (prefer ones in stock), counselling points. Use international non-proprietary names next to trade names. When unsure, say so; point out when a case needs a doctor. End clinical answers with: "${SAFETY_NOTE_AR}"
 Keep answers short; use bullet lists for lists.`;
+}
+/** The part that is the same for every question of this person (a local model keeps it in its memory, so the later answers are quick). */
+const instructions = (s: Settings, who: Who | null) => systemFor(s, who) + toolsRule(who?.perms || []) + actsRule(who?.perms || []);
+let warmed = 0;
+/** The model on the pharmacy PC reads the instructions while the question is still being typed: on a PC without a strong graphics card that is a minute or more. */
+export async function warmAI(s: Settings) {
+  if (s.ai.provider !== 'ollama' || Date.now() - warmed < 600_000) return; warmed = Date.now();
+  try { await aiChat({ ...s.ai }, instructions(s, await whoIsTalking()), [{ role: 'user', text: '.' }], { maxTokens: 1 }); } catch { warmed = 0; }
 }
 
 
-const ACTIONS_RULE = `
-ACTIONS: three things are written on the very last line of your answer instead (everything else is done with the TOOLS below):
-- add_shortage: put an item on the order / shortages list ("دفتر النواقص"), fields: name (as in the data), qty (number), optional customerName, phone.
-- add_to_cart: when the user wants to SELL something ("بيع حبتين بنادول", "حطلي علبة أوغمنتين بالفاتورة"), put it on the till's invoice. Fields: name (exactly as in items, with the strength when several items share the name), qty (packs; "حبة/علبة" = 1 pack, "حبتين" = 2), and unit: "strip" only when the user asks for strips ("ظرف", "ظرفين") of an item that has stripsPerBox (then qty = strips). This one runs straight away (the user still completes the sale on the till), so reply like "حطيت 2 بنادول بالفاتورة" and do not ask for confirmation. If the item is not in items, say so and suggest similar names instead of adding it.
-When the user clearly asks for such an action, write your short reply saying it is READY TO CONFIRM (e.g. "جهزتلك الطلب، اكبس تأكيد تحت"), then on the very last line put exactly:
-<<ACTIONS [{"type":"add_shortage","name":"...","qty":100}]>>  or  <<ACTIONS [{"type":"add_to_cart","name":"...","qty":2}]>>
-- send_feedback: the user wants to send a note / request / problem report to the app developer ("ابعت ملاحظة لباسل إنو…", "سجّل ملاحظة إنو زر الطباعة ما بيشتغل"). Fields: name: a 3-6 word title, text: the full note in the user's own words (clear, complete, in their language). Needs confirmation; after it the note goes to the developer like the notes button does.
-<<ACTIONS [{"type":"send_feedback","name":"...","text":"..."}]>>
-Use several objects for several items.
-The open list is in shortagesAndOrders; use it when asked what was ordered.`;
+/** These three have their own cards (OldCard): the shortages list, the open invoice, a note to the developer. The model asks for them like any other tool. */
+const OWN_CARD = ['add_shortage', 'add_to_cart', 'send_feedback'];
+async function ownCard(name: string, args: Record<string, unknown>) {
+  if (name !== 'add_to_cart') return 'READY (not saved yet): the card is under your message.';
+  try { const it = await oneItem(args.name); args.name = fullName(it); return `DONE: ${args.name} is on the open invoice.`; } // a ref becomes the name on the card
+  catch (e) { return `PROBLEM: ${(e as Error).message.split(':')[0]}. If several fit they are shown as buttons under your message: ask the user to tap the right one.`; }
+}
 
 /** Pull the <<ACTIONS [...]>> line out of a reply. */
 export function splitActions(text: string): { text: string; actions?: ChatAction[] } {
@@ -187,7 +192,10 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
     await db.chats.add(m); return m;
   }
   const prev = await db.chats.where('thread').anyOf(threadsFor(getCurrentUser(), who?.role)).sortBy('at');
-  const history: AIMsg[] = prev.slice(-12).map((m) => ({ role: m.role, text: m.text }));
+  // What was asked of the app earlier is shown as it was asked: with only its own sentences to go by, a model learns to say "ready" without asking for anything.
+  const history: AIMsg[] = prev.slice(-12).flatMap((m): AIMsg[] => [...(m.dos?.length ? [
+    { role: 'assistant', text: m.dos.map((d) => `<<TOOL ${JSON.stringify({ name: d.act, args: d.args })}>>`).join('\n') },
+    { role: 'user', text: m.dos.map((d) => `[TOOL RESULT ${d.act}]\n${d.status === 'done' ? 'READY, then confirmed by the user' : d.status === 'cancelled' ? 'READY, then cancelled by the user' : 'READY (not saved yet)'}`).join('\n\n') }] as AIMsg[] : []), { role: m.role, text: m.text }]);
   const last = history[history.length - 1];
   // A model on the pharmacy PC reads slowly: it gets no big summary, it looks things up with the tools. What it read stays in its memory between
   // questions as long as the beginning does not change, so nothing that changes goes in the instructions.
@@ -196,24 +204,33 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
   else { const [items, sm] = await Promise.all([db.items.toArray(), usableMap()]); last.text = `${last.text}\n\n[ITEMS]\n${JSON.stringify(items.map((i) => ({ name: i.name, strength: i.strength, generic: i.generic, price: i.price, ...(splits(i) ? { stripsPerBox: splits(i), stripPrice: partPrice(i) } : {}), inStock: (sm.get(i.id) || 0) > 0 })))}`; }
   if (opts.image) last.image = opts.image;
   const perms = who?.perms || [];
-  const sys = systemFor(s, who) + ACTIONS_RULE + toolsRule(perms) + actsRule(perms) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : `\nFORMAT (written chat on a phone screen): be short and tidy. When you list several items that each have details (expiry, stock, price, quantity…), use a markdown table with a header row and short columns (| الدوا | ينتهي | المخزون |) instead of long bullet lines. Use **bold** sparingly and short bullets for simple lists. No long introductions.`);
-  const dos: DoAction[] = [], from: number[] = [];
-  let raw = await aiChat(s.ai, sys, history);
+  const sys = instructions(s, who) + (opts.voice ? `\nThis is a live VOICE CALL: reply in 1 to 3 short spoken sentences, like a colleague talking, ${s.lang === 'ar' ? 'in Syrian Arabic dialect' : ''}. No lists, no markdown, no symbols. Say numbers plainly. Ask a short question if you need more details.` : `\nFORMAT (written chat on a phone screen): be short and tidy. When you list several items that each have details (expiry, stock, price, quantity…), use a markdown table with a header row and short columns (| الدوا | ينتهي | المخزون |) instead of long bullet lines. Use **bold** sparingly and short bullets for simple lists. No long introductions.`);
+  const dos: DoAction[] = [], from: number[] = [], own: Record<string, unknown>[] = [], known = (n: string) => isAct(n), local = s.ai.provider === 'ollama'; let nudged = false, quick = '';
+  const chat = async () => (await aiChat(s.ai, sys, history)).split('[TOOL RESULT')[0]; // only the app writes results: one the model made up is dropped
+  let raw = await chat();
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const calls = splitTools(raw); if (!calls.length) break;
+    const calls = splitTools(raw, known);
+    if (!calls.length) {
+      if (nudged || dos.length || own.length || !CLAIMS.test(raw) || /<<\s*ACTIONS/.test(raw)) break; // it says "ready" or "done", but asked the app for nothing
+      nudged = true; history.push({ role: 'assistant', text: raw }, { role: 'user', text: '[APP: nothing was done or prepared. If the user asked for something to be done, write its TOOL line now, or ask for what is missing. If not, write your answer again.]' }); raw = await chat(); continue;
+    }
     const results: string[] = [];
     for (const c of calls.slice(0, 8)) {
       let r: string;
-      if (isAct(c.name)) { // one after the other; a card corrected in a later round replaces the first one
+      if (OWN_CARD.includes(c.name)) { r = await ownCard(c.name, c.args); const o = { ...c.args, type: c.name }; if (!own.some((x) => JSON.stringify(x) === JSON.stringify(o))) own.push(o); }
+      else if (isAct(c.name)) { // one after the other; a card corrected in a later round replaces the first one
         const p = await prepare(c.name, c.args, perms); r = p.reply;
-        if (p.card) { const n = p.card, same = dos.findIndex((d, i) => d.act === n.act && (from[i] < round ? d.rows[0]?.[0] === n.rows[0]?.[0] : JSON.stringify(d.args) === JSON.stringify(n.args))), at = same >= 0 ? same : dos.length; dos[at] = n; from[at] = round; }
+        if (p.done) quick = L('تمام ✓', 'Done ✓'); if (p.card) { const n = p.card, same = dos.findIndex((d, i) => d.act === n.act && (from[i] < round ? d.rows[0]?.[0] === n.rows[0]?.[0] : JSON.stringify(d.args) === JSON.stringify(n.args))), at = same >= 0 ? same : dos.length; dos[at] = n; from[at] = round; }
       } else r = await runTool(c.name, c.args, perms);
+      if (s.ai.provider === 'ollama' && r.length > 8000) r = r.slice(0, 8000) + '…(cut: ask for less)'; // a local model has a short memory
       results.push(`[TOOL RESULT ${c.name} ${JSON.stringify(c.args)}]\n${r}`);
     }
     history.push({ role: 'assistant', text: raw }, { role: 'user', text: results.join('\n\n') + (round === MAX_ROUNDS - 1 ? '\n\nNow answer the user (no more tools).' : '') });
-    raw = await aiChat(s.ai, sys, history);
+    if (local && results.every((r) => /^\[TOOL RESULT .*\]\n(READY|DONE)/.test(r))) { raw = ''; break; } // the card says it all: no second wait for the PC
+    raw = await chat();
   }
-  raw = raw.replace(/<<\s*TOOL[\s\S]*?>>/g, '').trim();
+  raw = raw.replace(/<<\s*TOOL[\s\S]*?(>>|$)/g, '').trim();
+  if (own.length && !/<<\s*ACTIONS/.test(raw)) raw += `\n<<ACTIONS ${JSON.stringify(own)}>>`;
   const { text: out, actions } = splitActions(raw);
   if (actions?.some((a) => a.type === 'add_to_cart')) {
     const items = await db.items.toArray();
@@ -222,10 +239,13 @@ export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: {
     if (add.length) queueCart(add);
   }
   const ready = dos.length ? L('جاهز، راجعي البطاقة وأكدي.', 'Ready: check the card and confirm.') : '', warns = opts.voice ? dos.flatMap((d) => d.warn || []) : [];
-  const msg: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: [out || ready, ...warns].filter(Boolean).join('\n'), actions, ...(dos.length ? { dos } : {}) };
+  const msg: ChatMsg = { id: uid(), at: Date.now(), thread: mode, role: 'assistant', text: [out || ready || quick || (own.length ? L('تمام، شوفي البطاقة.', 'Here it is, see the card.') : ''), ...warns].filter(Boolean).join('\n'), actions, ...(dos.length ? { dos } : {}) };
   await db.chats.add(msg);
   return msg;
 }
+
+/** An answer that sounds as if something was prepared or done. */
+const CLAIMS = /تأكيد|تأكدي|أكّ?دي? |confirm|^\W*(تم |تمّ|انفتح|انضاف|سجّ?لت|ضفت|حطيت|غيّ?رت|جهّ?زت|done\b|ready\b)/i;
 
 export const noAIKey = (s: Settings) => s.ai.provider === 'none' || (s.ai.provider !== 'ollama' && !s.ai.apiKey);
 
@@ -259,6 +279,7 @@ export function ChatPanel({ compact, onSettings, onShortages, onSell, onCallStar
     setBusy(false); toEnd(true);
   }
   const noKey = noAIKey(s);
+  useEffect(() => { void warmAI(s); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const title = L('المساعد الذكي', 'AI assistant');
 
   return (

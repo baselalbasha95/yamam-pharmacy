@@ -49,7 +49,7 @@ export const DEFAULT_MODELS: Record<AIProvider, string> = {
   gemini: 'gemini-3.5-flash-lite',
   openai: 'gpt-4.1-mini',
   anthropic: 'claude-sonnet-5-5',
-  ollama: 'qwen2.5:7b',
+  ollama: 'gemma4:e4b',
   none: '',
 };
 

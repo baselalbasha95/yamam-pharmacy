@@ -123,10 +123,10 @@ with sync_playwright() as p:
     a.evaluate('''async (id) => { const r = indexedDB.open('pharmacy'); await new Promise(x => r.onsuccess = x); const d = r.result;
       const it = await new Promise(x => { const q = d.transaction('items').objectStore('items').get(id); q.onsuccess = () => x(q.result); });
       delete it.officialPrice; await new Promise(x => { const t = d.transaction('items', 'readwrite'); t.objectStore('items').put(it); t.oncomplete = x; }); }''', it['id'])
-    a.evaluate('''async (id) => { const r = indexedDB.open('pharmacy'); await new Promise(x => r.onsuccess = x); const d = r.result;
+    a.evaluate('''async ([id, up]) => { const r = indexedDB.open('pharmacy'); await new Promise(x => r.onsuccess = x); const d = r.result;
       await new Promise(x => { const t = d.transaction('batches', 'readwrite'); const s = t.objectStore('batches');
         s.put({ id: 'b-old', itemId: id, qty: 0, expiry: '2029-01-01', cost: 100, createdAt: Date.now() - 9e6, updatedAt: Date.now(), _dirty: 1 });
-        s.put({ id: 'b-new', itemId: id, qty: 0, expiry: '2029-06-01', cost: 1000, createdAt: Date.now(), updatedAt: Date.now(), _dirty: 1 }); t.oncomplete = x; }); }''', it['id'])
+        s.put({ id: 'b-new', itemId: id, qty: 0, expiry: '2029-06-01', cost: up, createdAt: Date.now(), updatedAt: Date.now(), _dirty: 1 }); t.oncomplete = x; }); }''', [it['id'], it['price'] * 10])  # the medicine is a random one: dearer than any cost it already has
     a.reload(); a.wait_for_timeout(3000); close_tours(a)
     pr = a.locator('[data-tour="auto-prices"]')
     check('cost rise suggests a new price', pr.count() == 1 and it['name'] in pr.inner_text(), pr.inner_text()[:150] if pr.count() else 'none')

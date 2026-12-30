@@ -1605,6 +1605,7 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 .held-list{display:flex;gap:9px;overflow-x:auto;scrollbar-width:none;flex:1;padding-block:2px}
 .hchip{flex:none;display:inline-flex;gap:6px;align-items:center;min-height:38px;padding:0 14px;border-radius:99px;border:0;background:var(--amber-2);color:var(--amber);font:inherit;font-weight:700;font-size:13.5px;white-space:nowrap;cursor:pointer}
 .hchip svg{width:16px;height:16px}.hchip.on{background:var(--green);color:#fff}
+.hchip.usd-chip{background:var(--green-2);color:var(--green)}.hchip.usd-chip:disabled{cursor:default;opacity:1}
 .pos-closed{text-align:start;border:0;cursor:pointer;font:inherit;font-size:13px}.pos-closed b{text-decoration:underline}
 .at-pos .results{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:11px}
 .prod{grid-template-columns:42px minmax(0,1fr);column-gap:10px;align-items:start;padding:12px;border-radius:15px;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}

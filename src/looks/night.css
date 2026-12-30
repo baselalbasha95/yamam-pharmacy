@@ -22,6 +22,7 @@ html.lk[data-look=night] .in{background-color:#083330;border-color:rgba(200,255,
 html.lk[data-look=night] :is(.btn.pri,.tab.on,.chip.on,.seg button.on,.hchip.on,.pay-m button.on,.pay-q button.on,.cust-av.on,.topbar-user,.bubble.u,.cartbar){background:var(--lit);color:var(--on-lit);border-color:transparent;box-shadow:var(--lit-sh)}
 html.lk[data-look=night] :is(.btn:not(.pri,.danger,.ghost,.cartbar),.sq,.hchip:not(.on)){background:linear-gradient(150deg,rgba(255,255,255,.13),rgba(255,255,255,.05));border:0;box-shadow:var(--edge);color:var(--ink)}
 html.lk[data-look=night] .hchip:not(.on){color:var(--amber)}
+html.lk[data-look=night] .hchip.usd-chip{color:var(--ink)}
 html.lk[data-look=night] .btn{border-radius:16px}
 html.lk[data-look=night] :is(button,a,select,input):focus-visible{outline:2.5px solid #ffd873;outline-offset:2px}
 html.lk[data-look=night] .side{background:var(--pane);border:0;box-shadow:var(--soft)}

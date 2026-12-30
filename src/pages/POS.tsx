@@ -11,7 +11,7 @@ import { takeCart } from '../cartQueue';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSavedOrder, useDragOrder } from '../components/Sortable';
 import { invoiceTotals } from '../invoice';
-import { db, uid, audit, commitSale, returnSale, currentShift, stockSplit, type Item, type PayMethod, type Prescription, type Sale } from '../db';
+import { db, uid, audit, commitSale, returnSale, currentShift, stockSplit, type Item, type PayMethod, type Prescription, type Sale, type UsdRate } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
@@ -383,7 +383,7 @@ export default function POS() {
               <div className="held-list" data-tour="pos-held">
                 <button className="hchip on" onClick={() => { if (cart.length) goToCart(); }}>{L('فاتورة هلق', 'This invoice')}</button>
                 {held.map((h) => <button key={h.id} className="hchip" data-held={h.id} disabled={busy} title={fmtTime(h.at)} aria-label={L('كمّلي فاتورة', 'Continue the invoice of') + ' ' + (h.name || L('زبون', 'Customer'))} onClick={() => resume(h)}><Icon n="pause" />{h.name || L('زبون', 'Customer')} · <Money v={h.total * ((conv?.done ? conv.total ?? conv.factor : 1) / (h.conv || 1))} /></button>)}
-              </div>{me}
+              </div><UsdChip />{me}
             </div>
             {closed}
             {arrange && <div className="alert g small spread"><span>{L('امسكي بطاقة الدوا واسحبيها لمكانها (عالتلفون: كبسة مطوّلة شوي وبعدين اسحبي). الترتيب بيطلع على كل الأجهزة.', 'Hold a card and drag it to its place (on a phone: press for a moment, then drag). The order shows on every device.')}</span><button className="btn sm pri" data-tour="pos-arrange-done" onClick={() => setArrange(false)}>{L('خلصت الترتيب', 'Done')}</button></div>}
@@ -594,4 +594,17 @@ function WalletQR({ src, label, amount }: { src: string; label: string; amount: 
       </div>, document.body)}
     </div>
   );
+}
+
+/** The app's dollar rate, always in sight on the sell page (shows only; changed from Medicines › Prices & dollar). */
+function UsdChip() {
+  const { L } = useSettings();
+  const { go } = useNav();
+  const { can } = useAuth();
+  const r = useLiveQuery(async () => ((await db.shared.get('usd'))?.value as UsdRate | null | undefined) ?? null, []);
+  if (r === undefined) return null;
+  const edit = can('items.edit');
+  if (!r || !(r.rate > 0)) return edit ? <button className="hchip usd-chip" data-tour="pos-usd" onClick={() => go('items', 'dollar')}>$ {L('حطّي سعر الدولار', 'Set the dollar rate')}</button> : null;
+  const when = r.date || fmtDate(r.at);
+  return <button className="hchip usd-chip" data-tour="pos-usd" disabled={!edit} title={L('آخر تحديث', 'Last updated') + ' ' + when} aria-label={L('سعر الدولار', 'Dollar rate')} onClick={() => edit && go('items', 'dollar')}><span className="num">$1</span> = <Money v={r.rate} /></button>;
 }

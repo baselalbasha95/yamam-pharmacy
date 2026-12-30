@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2026-12-30a', steps: [
+    { route: 'pos', sel: '[data-tour="pos-usd"]', t: ['سعر الدولار بصفحة البيع', 'Dollar rate on the sell page'], b: ['فوق بصفحة البيع صار في سعر الدولار اللي بالتطبيق، دايماً قدّامك. كبسة عليه بتفتح «الأسعار والدولار» لتغيّريه.', 'The app\'s dollar rate now sits at the top of the sell page. Tap it to open "Prices & dollar" and change it.'] },
+  ] },
   { id: '2026-12-25d', steps: [
     { route: 'ai', sel: '.chat-input', t: ['المساعد صار يشتغل عنك', 'The assistant now does the work'], b: ['اطلبي منو أي شي بتعمليه بالكبسة: «اعملي فاتورة علبتين بنادول نقدي»، «افتحي الصندوق بـ 10 آلاف»، «سجّلي مصروف كهربا 5000»، «غيّري سعر الأوغمنتين»، «خلّي الدوام لـ 10 ونص». وبالمكالمة الصوتية كمان.', 'Ask for anything you do with a tap: "make an invoice, two Panadol, cash", "open the drawer with 10,000", "record 5,000 for electricity", "change the price of…", "we close at 22:30". Also in a voice call.'] },
     { route: 'ai', t: ['إنتي بتأكدي', 'You confirm'], b: ['بتطلع بطاقة فيها كل التفاصيل والتنبيهات. ما بينحفظ شي قبل ما تكبسي «تأكيد» أو تقولي «أكد». وزر الملاحظات بهالصفحة صار بقائمة دائرة اسمك.', 'A card shows all details and warnings. Nothing is saved until you tap Confirm or say "yes". On this page the notes button is now in the menu of your name circle.'] },

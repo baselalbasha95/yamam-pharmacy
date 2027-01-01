@@ -465,7 +465,7 @@ export default function POS() {
               {cust && again.length > 0 && <button type="button" className="btn sm soft" data-tour="pos-again" onClick={sameAsLast}>{L('متل المرة الماضية', 'Same as last time')}</button>}
             </div>
             {cust && (cust.allergies || cust.balance > 0) && <div className="alert small">{cust.allergies && <div>{L('تحسس', 'Allergies')}: {cust.allergies}</div>}{cust.balance > 0 && <div>{L('عليه دين سابق', 'Previous debt')}: {money(cust.balance)}{!!cust.debtLimit && <> · {L('الحد', 'limit')} {money(cust.debtLimit)}</>}</div>}</div>}
-            {!cart.length && <Empty>{L('اختار أصناف لتبدأ', 'Pick items to start')}</Empty>}
+            {!cart.length && <Empty>{L('اختاري أصناف لتبلّشي', 'Pick items to start')}</Empty>}
             {cart.map((l) => { const st = stock.get(l.item.id) || 0, old = expired.get(l.item.id) || 0, n = shownQty(l); return (
               <div key={l.item.id} className="cart-line">
                 <button className="cl-name" data-tour="pos-line-info" onClick={() => setInfo(byId.get(l.item.id) || l.item)} title={L('تفاصيل الدوا والباركود', 'Details and barcode')}><ItemPic item={byId.get(l.item.id) || l.item} size={32} /><span><b>{l.item.name}</b>{l.item.strength && !l.item.name.includes(l.item.strength) && <small>{l.item.strength}</small>}</span></button>

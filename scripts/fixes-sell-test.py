@@ -111,7 +111,7 @@ with sync_playwright() as p:
         sent.clear(); add('علبتينو', 1); t = cart.locator('.cart-line').inner_text().replace('\n', ' '); full = 'علبتينو 60 حبة' if '60' in t else 'علبتينو 30 حبة'
         check('the invoice line says which pack', full in t, t); pg.wait_for_timeout(1200); check('so does the customer screen', any(full in json.loads(b)['cart']['lines'][0]['name'] for u, b in sent if 'site/cart' in u and '"lines"' in b), sent)
         done.click(); pg.wait_for_timeout(900); check('and the saved sale and its receipt', last()['lines'][0]['name'] == full and full in pg.locator('.print-area').inner_text(), last()['lines'])
-        close(); pg.click('[data-tour="pos-more"]'); pg.click('[data-tour="pos-history"]'); pg.wait_for_timeout(500); check('and the invoice list', full in pg.locator('[data-tour="pos-day"] + .scroll').inner_text()); pg.click('[data-tour="pos-back"]')
+        close(); pg.click('.page-tabs [data-tab="invoices"]'); pg.wait_for_timeout(500); check('and the invoice list', full in pg.locator('[data-tour="pos-day"] + .scroll').inner_text()); pg.click('.page-tabs [data-tab="sell"]')
     section('names', names)
 
     def insurer():
@@ -155,7 +155,7 @@ with sync_playwright() as p:
     def drawer():
         nav('cash'); t = pg.locator('.main').inner_text().replace(',', ''); cash = sum(s['paid'] for s in rows('sales') if s.get('device') == dev and s['method'] == 'cash'); refunds = sum(s['paid'] for s in rows('sales') if s.get('returned') and s['method'] == 'cash')
         check('cash paid to a supplier on this device comes off the drawer', str(5000 + cash - refunds - 700) in t, (5000 + cash - refunds - 700, t[:600]))
-        pg.evaluate("location.hash='pos'"); pg.wait_for_timeout(500); close_tours(pg); pg.click('[data-tour="pos-more"]'); pg.click('[data-tour="pos-history"]'); pg.fill('[data-tour="pos-day"] input', day(-40)); pg.wait_for_timeout(500); pg.click('tr:has-text("OLD-1")'); pg.wait_for_timeout(300); pg.click('.modal button:text-is("مرتجع")'); pg.wait_for_timeout(800)
+        pg.evaluate("location.hash='pos'"); pg.wait_for_timeout(500); close_tours(pg); pg.click('.page-tabs [data-tab="invoices"]'); pg.fill('[data-tour="pos-day"] input', day(-40)); pg.wait_for_timeout(500); pg.click('tr:has-text("OLD-1")'); pg.wait_for_timeout(300); pg.click('.modal button:text-is("مرتجع")'); pg.wait_for_timeout(800)
         nav('cash'); t = pg.locator('.main').inner_text().replace(',', ''); check('so does the refund of an invoice 40 days old', str(5000 + cash - refunds - 700 - 1000) in t, (5000 + cash - refunds - 1700, t[:600])); nav('pos')
     section('drawer', drawer)
 

@@ -12,7 +12,8 @@ import { fmtDate, fmtTime } from '../util';
 
 const name = (i: Item) => [i.name, i.strength].filter(Boolean).join(' ');
 
-export function PriceChangeModal({ onClose }: { onClose: () => void }) {
+/** `only`: one of her groups of medicines, already chosen. */
+export function PriceChangeModal({ onClose, only }: { onClose: () => void; only?: { name: string; ids: string[] } }) {
   const { L } = useSettings();
   const data = useLiveQuery(async () => {
     const [items, purchases, sups] = await Promise.all([db.items.orderBy('name').toArray(), db.purchases.orderBy('at').toArray(), db.suppliers.toArray()]);
@@ -20,19 +21,19 @@ export function PriceChangeModal({ onClose }: { onClose: () => void }) {
     return { items, from, sups: sups.filter((x) => [...from.values()].includes(x.id)) };
   }, []);
   const undo = useLiveQuery(async () => ((await db.shared.get('priceUndo'))?.value as PriceUndo | null | undefined) || null, []);
-  const [by, setBy] = useState<'supplier' | 'category' | 'company' | 'all'>('supplier'); const [val, setVal] = useState('');
+  const [by, setBy] = useState<'supplier' | 'category' | 'company' | 'all' | 'pins'>(only ? 'pins' : 'supplier'); const [val, setVal] = useState('');
   const [kind, setKind] = useState<'pct' | 'add'>('pct'); const [amount, setAmount] = useState(''); const [round, setRound] = useState<number | null>(null); const [cap, setCap] = useState(true);
   const [off, setOff] = useState<Set<string>>(new Set()); const [busy, once] = useOnce(); const [msg, setMsg] = useState('');
   const items = data?.items || [];
   const uniq = (k: 'category' | 'company') => [...new Set(items.map((i) => (i[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')).map((x) => [x, x] as [string, string]);
-  const groups: [string, string][] = by === 'supplier' ? (data?.sups || []).map((x) => [x.id, x.name]) : by === 'all' ? [] : uniq(by);
+  const groups: [string, string][] = by === 'supplier' ? (data?.sups || []).map((x) => [x.id, x.name]) : by === 'all' || by === 'pins' ? [] : uniq(by);
   const step = round ?? (items.some((i) => i.price >= 1000) ? 50 : 0);
   const num = readAmount(amount);
-  const ready = amount.trim() !== '' && Number.isFinite(num) && num !== 0 && (by === 'all' || !!val);
-  const rows = useMemo(() => (!ready ? [] : items.filter((i) => i.price > 0 && (by === 'all' || (by === 'supplier' ? data!.from.get(i.id) === val : (i[by] || '').trim() === val)))
+  const ready = amount.trim() !== '' && Number.isFinite(num) && num !== 0 && (by === 'all' || by === 'pins' || !!val);
+  const rows = useMemo(() => (!ready ? [] : items.filter((i) => i.price > 0 && (by === 'all' || (by === 'pins' ? only!.ids.includes(i.id) : by === 'supplier' ? data!.from.get(i.id) === val : (i[by] || '').trim() === val)))
     .map((i) => ({ i, now: newPrice(i.price, i.officialPrice, { kind, value: num, round: step, cap }) }))), [ready, items, by, val, kind, num, step, cap]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = rows.filter((r) => r.now !== null && r.now !== r.i.price && !off.has(r.i.id));
-  const label = `${by === 'all' ? L('كل الأدوية', 'All medicines') : groups.find((g) => g[0] === val)?.[1] || ''} ${num > 0 ? '+' : ''}${num}${kind === 'pct' ? '%' : ''}`;
+  const label = `${by === 'pins' ? only!.name : by === 'all' ? L('كل الأدوية', 'All medicines') : groups.find((g) => g[0] === val)?.[1] || ''} ${num > 0 ? '+' : ''}${num}${kind === 'pct' ? '%' : ''}`;
   async function apply() {
     if (!confirm(L(`رح يتغيّر سعر ${go.length} دوا (${label}). متأكدة؟`, `${go.length} prices will change (${label}). Continue?`))) return;
     const n = await bulkPrices(go.map((r) => ({ itemId: r.i.id, old: r.i.price, now: r.now! })), label);
@@ -50,8 +51,8 @@ export function PriceChangeModal({ onClose }: { onClose: () => void }) {
       {undo && <div className="alert g small spread" data-tour="price-undo"><span>{L('آخر تغيير: ', 'Last change: ')}<b>{undo.label}</b> · <span className="num">{undo.rows.length}</span> {L('دوا', 'medicines')} · <span className="num">{fmtDate(undo.at)} {fmtTime(undo.at)}</span></span><button className="btn sm" disabled={busy} onClick={() => once(back)}>{L('تراجعي عنو', 'Undo it')}</button></div>}
       {msg && <div className="alert g small" role="status">{msg}</div>}
       <div className="form" data-tour="price-change">
-        <Field label={L('المجموعة حسب', 'Group by')}><select className="in" value={by} onChange={(e) => { setBy(e.target.value as typeof by); setVal(''); setOff(new Set()); }}><option value="supplier">{L('المورد (آخر واحد اشترينا منو)', 'Supplier (last bought from)')}</option><option value="category">{L('التصنيف', 'Category')}</option><option value="company">{L('الشركة', 'Company')}</option><option value="all">{L('كل الأدوية', 'All medicines')}</option></select></Field>
-        {by !== 'all' && <Field label={L('أي وحدة', 'Which one')}><select className="in" value={val} onChange={(e) => { setVal(e.target.value); setOff(new Set()); }}><option value="">—</option>{groups.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>}
+        <Field label={L('المجموعة حسب', 'Group by')}><select className="in" value={by} onChange={(e) => { setBy(e.target.value as typeof by); setVal(''); setOff(new Set()); }}>{only && <option value="pins">{only.name}</option>}<option value="supplier">{L('المورد (آخر واحد اشترينا منو)', 'Supplier (last bought from)')}</option><option value="category">{L('التصنيف', 'Category')}</option><option value="company">{L('الشركة', 'Company')}</option><option value="all">{L('كل الأدوية', 'All medicines')}</option></select></Field>
+        {by !== 'all' && by !== 'pins' && <Field label={L('أي وحدة', 'Which one')}><select className="in" value={val} onChange={(e) => { setVal(e.target.value); setOff(new Set()); }}><option value="">—</option>{groups.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>}
         <Field label={L('التغيير', 'Change')}><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><button type="button" className="btn sm" style={{ flex: 'none' }} aria-label={L('زيادة أو تنزيل', 'Up or down')} onClick={() => setAmount((x) => (x.startsWith('-') ? x.slice(1) : '-' + x))}><span dir="ltr" style={{ whiteSpace: 'nowrap' }}>+/−</span></button><input className="in" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="10" aria-label={L('قديش', 'How much')} /><select className="in" value={kind} onChange={(e) => setKind(e.target.value as 'pct')} aria-label={L('نسبة أو مبلغ', 'Percent or amount')}><option value="pct">%</option><option value="add">{L('مبلغ', 'Amount')}</option></select></span></Field>
         <Field label={L('التقريب', 'Rounding')}><select className="in" value={step} onChange={(e) => setRound(Number(e.target.value))}><option value={0}>{L('بلا تقريب', 'None')}</option>{[1, 5, 10, 50, 100, 500, 1000].map((x) => <option key={x} value={x}>{L(`لأقرب ${x}`, `Nearest ${x}`)}</option>)}</select></Field>
         <label className="check wide"><input type="checkbox" checked={cap} onChange={(e) => setCap(e.target.checked)} />{L('ما يتعدّى السعر الرسمي (إذا معروف)', 'Never above the official price (when known)')}</label>

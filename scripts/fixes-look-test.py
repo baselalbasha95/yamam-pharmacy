@@ -56,7 +56,7 @@ with sync_playwright() as p:
         s = store(); t = s.inner_text('.ss'); check('delivery off: nothing about it, also in a saved text', 'توصيل' not in s.inner_text('.store') and 'قياس الضغط والسكري' in t and s.locator('.ss-item').count() == 3, t); s.context.close()
         s = store(card={'delivery': {'fee': 0}}); check('delivery on: listed', 'توصيل للبيت' in s.inner_text('.ss')); s.context.close()
         s = store(card={'delivery': {'fee': 0}, 'services': 'قياس الضغط'}); check('delivery on: added when the text does not have it', 'توصيل للبيت' in s.inner_text('.ss')); s.context.close()
-        nav(a, 'settings'); v = a.locator('label.field', has_text='الخدمات (كل').locator('textarea').input_value(); check('the ready-made services text has no delivery', 'توصيل' not in v and 'قياس الضغط' in v, v)
+        nav(a, 'settings'); a.click('.page-tabs [data-tab="store"]'); v = a.locator('label.field', has_text='الخدمات (كل').locator('textarea').input_value(); check('the ready-made services text has no delivery', 'توصيل' not in v and 'قياس الضغط' in v, v)
     section('delivery', delivery)
 
     st = a.context.storage_state(indexed_db=True)
@@ -77,13 +77,13 @@ with sync_playwright() as p:
     def tabs():
         EDGE = "(e) => ['::before', '::after'].map((x) => +getComputedStyle(e, x).opacity)"
         for lang, scheme in (('ar', 'light'), ('en', 'dark')):
-            pg = page(390, 844, storage_state=st, color_scheme=scheme); pg.goto(B); pg.wait_for_timeout(1800); pin(pg)
+            pg = page(300, 700, storage_state=st, color_scheme=scheme); pg.goto(B); pg.wait_for_timeout(1800); pin(pg)
             r = next((x for x in rows(pg, 'settings') if x['key'] == 'app'), {'key': 'app', 'value': {}}); pg.evaluate(PUT, ['settings', [{**r, 'value': {**r['value'], 'lang': lang}}]]); fresh(pg)
-            nav(pg, 'suppliers'); t = pg.locator('[data-tour="suppliers-tabs"]'); more = t.evaluate('(e) => e.scrollWidth - e.clientWidth'); e0 = t.evaluate(EDGE); shot(pg, f'tabs-{lang}-start')
+            nav(pg, 'settings'); t = pg.locator('[data-tour="settings-tabs"]'); more = t.evaluate('(e) => e.scrollWidth - e.clientWidth'); e0 = t.evaluate(EDGE); shot(pg, f'tabs-{lang}-start')
             t.evaluate(f"(e) => {{ e.scrollLeft = {'-' if lang == 'ar' else ''}{more // 2}; }}"); pg.wait_for_timeout(300); e1 = t.evaluate(EDGE); shot(pg, f'tabs-{lang}-middle')
             t.evaluate(f"(e) => {{ e.scrollLeft = {'-' if lang == 'ar' else ''}9999; }}"); pg.wait_for_timeout(300); e2 = t.evaluate(EDGE); shot(pg, f'tabs-{lang}-end')
             check(f'{lang}: an arrow only where more tabs are hidden', more > 50 and e0 == [0, 1] and e1 == [1, 1] and e2 == [1, 0], (more, e0, e1, e2))
-            nav(pg, 'reports'); check(f'{lang}: no arrow when every tab is in view', pg.locator('.tabs').first.evaluate(EDGE) == [0, 0], pg.locator('.tabs').first.evaluate(EDGE)); pg.context.close()
+            pg.set_viewport_size({'width': 390, 'height': 844}); nav(pg, 'reports'); check(f'{lang}: no arrow when every tab is in view', pg.locator('.tabs').first.evaluate(EDGE) == [0, 0], pg.locator('.tabs').first.evaluate(EDGE)); pg.context.close()
     section('tabs', tabs)
 
     now = a.evaluate('Date.now()')
@@ -91,11 +91,12 @@ with sync_playwright() as p:
         a.evaluate(PUT, ['items', [{'id': i, 'name': 'بريفكتجربة', 'strength': n, 'price': 5e6, 'minStock': 0, 'rx': False, 'createdAt': 1} for i, n in (('k60', '60 حبة'), ('k30', '30 حبة'))]])
         a.evaluate(PUT, ['sales', [{'id': 's-' + i, 'no': 'T-' + i, 'at': now - d * DAY, 'lines': [{'itemId': i, 'name': 'بريفكتجربة', 'qty': 1, 'price': 5e6, 'cost': 1}], 'discount': 0, 'total': 5e6, 'paid': 5e6, 'method': 'cash'} for i, d in (('k60', 0), ('k30', 3))]])
         a.evaluate(PUT, ['batches', [{'id': 'b-k60', 'itemId': 'k60', 'qty': 3, 'cost': 1, 'expiry': '2020-01-01', 'createdAt': 1}]])
-        fresh(a); nav(a, 'reports'); a.wait_for_timeout(1200); shot(a, 'reports-1366'); a.locator('.bars').first.scroll_into_view_if_needed(); top = a.locator('.card', has=a.locator('h2:text-is("الأكثر مبيعاً")')).inner_text()
+        fresh(a); nav(a, 'reports'); a.wait_for_timeout(1200); shot(a, 'reports-1366'); a.locator('.bars').first.scroll_into_view_if_needed(); a.click('.page-tabs [data-tab="items"]'); a.wait_for_timeout(400); top = a.locator('.card', has=a.locator('h2:text-is("الأكثر مبيعاً")')).inner_text()
         check('top sellers name both packs', '60 حبة' in top and '30 حبة' in top, top); check('the expiry report too', '60 حبة' in a.inner_text('[data-tour="rep-expiry"]'))
+        a.click('.page-tabs [data-tab="sales"]'); a.wait_for_timeout(400)
         x = [a.locator('.bars').first.locator('.b').nth(i).bounding_box()['x'] for i in (0, -1)]; d = a.locator('.bars + .spread').first.locator('span').evaluate_all('(l) => l.map((e) => [e.innerText, e.getBoundingClientRect().x])'); s = a.locator('.dash-strip i.on').evaluate_all('(l) => l.map((e) => e.getBoundingClientRect().x)')
         check('chart, dates and day strip all run the same way', x[0] < x[1] and d[0][0] < d[1][0] and d[0][1] < d[1][1] and s[0] < s[-1], (x, d))
-        with a.expect_download() as f: a.click('button:has-text("تصدير المبيعات")')
+        with a.expect_download() as f: (a.click('[data-tour="rep-more"]'), a.click('button:has-text("تصدير المبيعات")'))
         check('the export too', 'بريفكتجربة 60 حبة x1' in open(f.value.path(), encoding='utf-8-sig').read())
     section('reports', reports)
 

@@ -1,5 +1,6 @@
 // Screenshot of what the tester is looking at right now (the visible part of the page, where she has scrolled to),
 // taken when she opens the note window. html-to-image is loaded only at that moment, so the app itself stays small.
+import { zoom } from './zoom';
 export async function captureView(): Promise<string | undefined> {
   try {
     const { toJpeg } = await import('html-to-image');
@@ -12,7 +13,7 @@ export async function captureView(): Promise<string | undefined> {
     try {
       return await toJpeg(document.body, {
         quality: 0.72, pixelRatio: 1, skipFonts: true, cacheBust: false,
-        width: innerWidth, height: innerHeight, backgroundColor: getComputedStyle(document.body).backgroundColor || '#fff',
+        width: Math.round(innerWidth / zoom()), height: Math.round(innerHeight / zoom()), backgroundColor: getComputedStyle(document.body).backgroundColor || '#fff',
         filter: (n) => !(n instanceof HTMLElement && (n.classList.contains('modal-bg') || n.classList.contains('tour') || n.classList.contains('ai-menu') || n.classList.contains('ai-menu-bg') || n.classList.contains('ripple'))),
       });
     } finally { if (wrap) wrap.style.transform = prev; }

@@ -17,18 +17,23 @@ import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
 import { SHELF_PLACES } from '../shop3d/packs';
-import { D, Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, Qty, QtyInput, useOnce } from '../components/ui';
+import { D, Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, Qty, QtyInput, useOnce, PageTabs, MoreMenu } from '../components/ui';
 import { PART_NAMES, partPrice, partWord, plainQty, qtyText, ratioFor, splits, type PartName } from '../parts';
 import { downloadText } from '../saveFile';
 import { daysUntil, fullName, matches, toCSV, today, isTouch, norm, imageToDataURL } from '../util';
 import { aiChat, parseJSON, SAFETY_NOTE_AR } from '../ai';
-import { OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
+import { Groups, PinChips } from '../components/Pins';
+import Dispose from './Dispose';
+import { OfferModal, OffersTab, PriceImportModal, CountTab, LabelsModal, DrugRefTab } from './InventoryExtras';
 import { DailyCount } from '../components/DailyCount';
 import { DollarModal } from './Dollar';
 import { getRate, liraOf } from '../dollar';
 import { readTable, findColumns, normDate, fileKind, readDocxText, ANY_FILE_ACCEPT } from '../tables';
 
 type Filter = 'all' | 'low' | 'expiring' | 'expired' | 'new' | 'nobarcode' | 'nogeneric';
+
+type View = 'items' | 'groups' | 'prices' | 'count' | 'expiry' | 'ref' | 'fridge';
+const VIEWS: View[] = ['items', 'groups', 'prices', 'count', 'expiry', 'ref', 'fridge'];
 
 export default function Inventory() {
   const { L, s } = useSettings();
@@ -40,8 +45,9 @@ export default function Inventory() {
   const { can } = useAuth();
   const canEdit = can('items.edit');
   useEffect(() => { if (param === 'dollar') setDollar(true); }, [param]);
-  const [view, setView] = useState<'items' | 'offers' | 'count' | 'ref' | 'fridge'>(param === 'ref' || param === 'fridge' || param === 'count' ? param : 'items');
-  const [prices, setPrices] = useState(false); const [change, setChange] = useState(false); const [dollar, setDollar] = useState(param === 'dollar'); const [labels, setLabels] = useState<string[] | null>(null);
+  const [view, setView] = useState<View>(param === 'dollar' ? 'prices' : VIEWS.includes(param as View) ? (param as View) : 'items');
+  const [prices, setPrices] = useState(false); const [change, setChange] = useState<{ name: string; ids: string[] } | true | null>(null); const [dollar, setDollar] = useState(param === 'dollar'); const [labels, setLabels] = useState<string[] | null>(null);
+  const [offer, setOffer] = useState<{ name: string; ids: string[] } | null>(null), [only, setOnly] = useState<{ name: string; ids: string[] } | null>(null); // a group of medicines: an offer on them, a count of them
 
   const usdRate = useLiveQuery(getRate, []); // feedback #32: the dollar price beside each medicine, once a rate is set
   const rows = useLiveQuery(async () => {
@@ -67,35 +73,54 @@ export default function Inventory() {
   return (
     <>
       <div className="head"><h1>{L('الأدوية والمخزون', 'Medicines & stock')}<Help id="items" /></h1>
-        <div className="row" data-tour="items-tools">{canEdit && <button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}{canEdit && <IconsButton items={rows.map((r) => r.i)} />}{canEdit && <button className="btn" onClick={() => setPrices(true)}>{L('نشرة الأسعار', 'Price list')}</button>}{canEdit && <button className="btn" data-tour="items-pricechange" onClick={() => setChange(true)}>{L('غيّري أسعار مجموعة', 'Change group prices')}</button>}{canEdit && <button className="btn" data-tour="items-dollar" onClick={() => setDollar(true)}>{L('الأسعار والدولار', 'Prices and the dollar')}</button>}<button className="btn" onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>{canEdit && <button className="btn" onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}<button className="btn" onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button></div>
+        <div className="row" data-tour="items-tools">{canEdit && <button className="btn pri" data-tour="items-new" onClick={() => setEdit('new')}><Icon n="plus" />{L('صنف جديد', 'New item')}</button>}
+          <MoreMenu tour="items-more" label={L('شغلات تانية', 'More')}>
+            {canEdit && <button onClick={() => setImp(true)}><Icon n="upload" />{L('استيراد من ملف', 'Import from file')}</button>}
+            <button onClick={exportCSV}><Icon n="download" />{L('تصدير', 'Export')}</button>
+            <button onClick={() => setLabels([])}><Icon n="barcode" />{L('ملصقات', 'Labels')}</button>
+            {canEdit && <IconsButton items={rows.map((r) => r.i)} />}
+            <button data-tour="items-ref" onClick={() => setView('ref')}><Icon n="book" />{L('دليل الأدوية', 'Drug reference')}</button>
+            <button data-tour="items-fridge" onClick={() => setView('fridge')}><Icon n="temp" />{L('حرارة البراد', 'Fridge')}</button>
+          </MoreMenu></div>
       </div>
-      {canEdit && <div className="tabs" data-tour="items-tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'offers' ? ' on' : '')} onClick={() => setView('offers')}>{L('العروض', 'Offers')}</button><button className={'tab' + (view === 'count' ? ' on' : '')} onClick={() => setView('count')}>{L('الجرد', 'Stock count')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
-      {!canEdit && <div className="tabs"><button className={'tab' + (view === 'items' ? ' on' : '')} onClick={() => setView('items')}>{L('الأصناف', 'Items')}</button><button className={'tab' + (view === 'ref' ? ' on' : '')} onClick={() => setView('ref')}>{L('دليل الأدوية', 'Drug reference')}</button><button className={'tab' + (view === 'fridge' ? ' on' : '')} onClick={() => setView('fridge')}>{L('حرارة البراد', 'Fridge')}</button></div>}
-      {view === 'offers' ? <OffersTab /> : view === 'count' ? <>{canEdit && <DailyCount />}<CountTab /></> : view === 'ref' ? <DrugRefTab /> : view === 'fridge' ? <FridgeTab /> : <>
-      <div className="tabs">
-        {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')], ['nogeneric', L('بلا مادة فعالة', 'No ingredient')]] as [Filter, string][]).map(([k, t]) => <button key={k} className={'tab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{t}</button>)}
-      </div>
-      <input className="in" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
+      <PageTabs tour="items-tabs" value={view} onPick={setView} tabs={[['items', L('القائمة', 'List')], ['groups', L('المجموعات', 'Groups')], ...(canEdit ? [['prices', L('الأسعار', 'Prices')], ['count', L('الجرد', 'Stock count')], ['expiry', L('المنتهي', 'Expired'), rows.filter((r) => r.exp > 0).length]] as [View, string, number?][] : [])]} />
+      {view === 'ref' && <h2>{L('دليل الأدوية', 'Drug reference')}</h2>}
+      {view === 'groups' ? <Groups items={rows.map((r) => r.i)} stock={new Map(rows.map((r) => [r.i.id, r.stock]))} canEdit={canEdit} onTap={(i) => { if (canEdit) setEdit(i); }}
+        tools={(name, ids) => <div className="row grp-tools" data-tour="items-group-tools" style={{ gap: 6 }}>{canEdit && <><button className="btn sm" onClick={() => setChange({ name, ids })}>{L('غيّري أسعارهن', 'Change their prices')}</button><button className="btn sm" onClick={() => setOffer({ name, ids })}>{L('اعملي عرض', 'Make an offer')}</button><button className="btn sm" onClick={() => { setOnly({ name, ids }); setView('count'); }}>{L('اجرديهن', 'Count them')}</button></>}<button className="btn sm" onClick={() => setLabels(ids)}>{L('اطبعي ملصقاتهن', 'Print their labels')}</button></div>} />
+        : view === 'prices' ? <>
+          <div className="act-cards"><button className="card" onClick={() => setPrices(true)}><Icon n="file" /><b>{L('نشرة الأسعار', 'Price list')}</b><small>{L('ارفعي ملف أو صورة النشرة', 'Upload the list, file or photo')}</small></button>
+            <button className="card" data-tour="items-pricechange" onClick={() => setChange(true)}><Icon n="chart" /><b>{L('غيّري أسعار مجموعة', 'Change group prices')}</b><small>{L('نسبة أو مبلغ على كذا دوا سوا', 'A percentage or amount on many at once')}</small></button>
+            <button className="card" data-tour="items-dollar" onClick={() => setDollar(true)}><Icon n="cash" /><b>{L('الأسعار والدولار', 'Prices and the dollar')}</b><small>{usdRate && usdRate.rate > 0 ? <><span className="num">$1</span> = <Money v={usdRate.rate} /></> : L('لسا ما في سعر', 'No rate yet')}</small></button></div>
+          <OffersTab /></>
+        : view === 'count' ? <>{canEdit && !only && <DailyCount />}<CountTab only={only || undefined} /></>
+        : view === 'expiry' ? <>
+          <button className="card spread soon-row" data-tour="items-soon" onClick={() => { setF('expiring'); setView('items'); }}><span>{L('أدوية قرّبت تنتهي', 'Medicines close to expiry')} <b className="num">{rows.filter((r) => r.next && daysUntil(r.next) <= s.expiryWarnDays).length}</b></span><span className="btn sm">{L('شوفيها', 'See them')}</span></button>
+          <Dispose inside /></>
+        : view === 'ref' ? <DrugRefTab /> : view === 'fridge' ? <FridgeTab /> : <>
+      <div className="toolrow"><input className="in" data-tour="items-search" placeholder={L('بحث…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
+        <select className="in" data-tour="items-filter" value={f} onChange={(e) => setF(e.target.value as Filter)} aria-label={L('شو بدك تشوفي', 'What to show')}>
+          {([['all', L('الكل', 'All')], ['low', L('ناقص', 'Low stock')], ['expiring', L('قرب ينتهي', 'Expiring')], ['expired', L('منتهي', 'Expired')], ['new', L('جديد (آخر أسبوع)', 'New (last week)')], ['nobarcode', L('بلا باركود', 'No barcode')], ['nogeneric', L('بلا مادة فعالة', 'No ingredient')]] as [Filter, string][]).map(([k, t]) => <option key={k} value={k}>{t}{f === k ? ` (${list.length})` : ''}</option>)}</select></div>
       {f === 'nobarcode' && list.length > 0 && <div className="row"><button className="btn" data-tour="items-print-all-bc" onClick={() => setLabels(list.map((r) => r.i.id))}><Icon n="barcode" />{L('اطبع باركود لكلهن', 'Print barcodes for all of them')} <span className="num">({list.length})</span></button></div>}
       {f === 'nogeneric' && canEdit ? <IngredientFill items={list.map((r) => r.i)} /> : <div className="card scroll" data-tour="items-list">
-        <table className="tbl stack item-rows"><thead><tr><th>{L('الصنف', 'Item')}</th><th>{L('المادة الفعالة', 'Ingredient')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('السعر', 'Price')}</th><th>{L('أقرب انتهاء', 'Next expiry')}</th><th></th></tr></thead>
+        <table className="tbl stack item-rows"><thead><tr><th>{L('الصنف', 'Item')}</th><th className="col-x">{L('المادة الفعالة', 'Ingredient')}</th><th>{L('المخزون', 'Stock')}</th><th>{L('السعر', 'Price')}</th><th>{L('أقرب انتهاء', 'Next expiry')}</th><th className="col-x"></th></tr></thead>
           <tbody>{list.map((r) => (
-            <tr key={r.i.id} className={canEdit ? 'click' : ''} onClick={() => canEdit && setEdit(r.i)}>
+            <tr key={r.i.id} className={(canEdit ? 'click' : '') + (edit && edit !== 'new' && edit.id === r.i.id ? ' open' : '')} onClick={() => canEdit && setEdit(r.i)}>
               <td data-l={L('الصنف', 'Item')}><span className="row ir-item" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}><ItemPic item={r.i} size={38} /><span className="ir-text"><div style={{ whiteSpace: 'normal' }}><b>{r.i.name}</b> <span className="small muted"><bdi>{r.i.strength}</bdi></span></div>{r.i.barcode ? <div className="small muted"><span className="num">{r.i.barcode}</span></div> : <div className="small row" style={{ color: 'var(--amber, #b7791f)', gap: 6 }}>{L('بلا باركود', 'No barcode')}<button className="btn sm ghost" data-tour="item-print-bc" title={L('اعملّو باركود واطبعي ملصق', 'Make a barcode and print a label')} onClick={(e) => { e.stopPropagation(); setLabels([r.i.id]); }}><Icon n="barcode" />{L('اطبع باركود', 'Print barcode')}</button></div>}</span></span></td>
-              <td data-l={L('المادة الفعالة', 'Ingredient')} className="muted">{r.i.generic}</td>
+              <td data-l={L('المادة الفعالة', 'Ingredient')} className="muted col-x">{r.i.generic}</td>
               <td data-l={L('المخزون', 'Stock')}><span className={'pill ' + (r.stock <= 0 ? 'r' : r.stock <= r.i.minStock ? 'a' : 'g')}><Qty v={r.stock} i={r.i} /></span>{r.exp > 0 && <> <span className="pill r" style={{ marginInlineStart: 6 }}>{L('منتهي', 'Expired')}: <Qty v={r.exp} i={r.i} /></span></>}</td>
               <td data-l={L('السعر', 'Price')}><Money v={r.i.price} />{usdRate && usdRate.rate > 0 && r.i.price > 0 && <div className="small muted item-usd" title={r.i.usd ? L('السعر مربوط بالدولار', 'Price follows the dollar') : L('تقريباً، على سعر الدولار اللي بالتطبيق', 'About this much at the app\'s dollar rate')}>{r.i.usd ? '' : '≈ '}<span className="num">${(Math.round((r.i.usd || r.i.price / usdRate.rate) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span></div>}{splits(r.i) > 0 && <div className="small muted">{L(...partWord(r.i.partName))} <Money v={partPrice(r.i)} /></div>}{r.i.officialPrice != null && r.i.price > r.i.officialPrice && <span className="pill r" title={L('أعلى من السعر الرسمي', 'Above official price')}>{L('فوق الرسمي', 'Above official')}</span>}</td>
               <td data-l={L('أقرب انتهاء', 'Next expiry')}>{r.next ? <span className={'pill ' + (daysUntil(r.next) <= s.expiryWarnDays ? 'a' : '')}><D v={r.next} /></span> : '—'}</td>
-              <td><button className="btn sm ghost go3d" data-tour="item-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + r.i.id); }}>3D</button></td>
+              <td className="col-x"><button className="btn sm ghost go3d" data-tour="item-3d" title={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} aria-label={L('وين مكانو بالمحل 3D', 'Where it is in the 3D shop')} onClick={(e) => { e.stopPropagation(); go('shop', 'item:' + r.i.id); }}>3D</button></td>
             </tr>))}</tbody></table>
         {!list.length && <Empty>{L('ما في أصناف هون', 'Nothing here')}</Empty>}
       </div>}
       </>}
       {prices && <PriceImportModal onClose={() => setPrices(false)} />}
       {dollar && <DollarModal onClose={() => setDollar(false)} />}
-      {change && <PriceChangeModal onClose={() => setChange(false)} />}
+      {change && <PriceChangeModal only={change === true ? undefined : change} onClose={() => setChange(null)} />}
+      {offer && <OfferModal o={null} only={offer} items={rows.map((r) => r.i)} onClose={() => setOffer(null)} />}
       {labels && <LabelsModal preset={labels} onClose={() => setLabels(null)} />}
-      {edit && <ItemModal item={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {edit && <ItemModal key={edit === 'new' ? 'new' : edit.id} item={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
       {imp && <ImportModal onClose={() => setImp(false)} />}
     </>
   );
@@ -109,7 +134,7 @@ function IconsButton({ items }: { items: Item[] }) {
   const missing = items.filter((i) => !i.image && !i.icon);
   if (left > 0) return <span className="pill"><span className="spin" /> {L('عم ارسم أيقونات', 'Drawing icons')} <span className="num">{left}</span></span>;
   if (!missing.length) return null;
-  return <button className="btn" onClick={async () => { await applySampleIcons(); const still = (await db.items.toArray()).filter((i) => !i.image && !i.icon); if (still.length) queueIcons(still.map((i) => i.id), s.ai); }} title={L('أيقونات صغيرة بالذكاء الاصطناعي للأصناف اللي ما إلها صورة', 'Small AI icons for items without a picture')}><Icon n="spark" />{L('أيقونات AI', 'AI icons')} (<span className="num">{missing.length}</span>)</button>;
+  return <button className="btn" onClick={async () => { await applySampleIcons(); const still = (await db.items.toArray()).filter((i) => !i.image && !i.icon); if (still.length) queueIcons(still.map((i) => i.id), s.ai); }} title={L('أيقونات صغيرة بالذكاء الاصطناعي للأصناف اللي ما إلها صورة', 'Small AI icons for items without a picture')}><Icon n="spark" />{L('أيقونات AI', 'AI icons')} <span className="num muted">{missing.length}</span></button>;
 }
 
 function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }) {
@@ -192,6 +217,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
         <label className="check" data-tour="item-notdrug"><input type="checkbox" checked={!!it.notDrug} onChange={(e) => set({ notDrug: e.target.checked })} />{L('مش دوا (تجميل، شامبو…): بلا مادة فعالة', 'Not a medicine (cosmetic, shampoo…): no active ingredient')}</label>
         <label className="check" data-tour="item-controlled"><input type="checkbox" checked={!!it.controlled} onChange={(e) => set({ controlled: e.target.checked, rx: e.target.checked || it.rx })} />{L('دوا مخدّر (ما بينباع إلا بوصفة مسجّلة)', 'Controlled drug (sold only with a recorded prescription)')}</label>
       </div>
+      {item && <PinChips item={item} />}
       {item && <ShelfSpot item={it} />}
       <div className="row"><button className="btn sm" onClick={aiFill} disabled={busy || !it.name}><Icon n="spark" />{L('عبّي التفاصيل بالذكاء الاصطناعي', 'Fill details with AI')}</button><button className="btn sm" onClick={aiAlt} disabled={busy || !it.name}><Icon n="spark" />{L('البدائل والجرعة', 'Alternatives & dose')}</button>{busy && <span className="spin" />}</div>
       {ai && <div className="alert g small" style={{ whiteSpace: 'pre-wrap', fontWeight: 500 }}>{ai}</div>}

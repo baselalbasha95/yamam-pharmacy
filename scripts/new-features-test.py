@@ -50,15 +50,16 @@ with sync_playwright() as p:
         if site.get('users'): break
         a.wait_for_timeout(2000)
     check('site claimed by first owner device', site.get('claimed') and site['users'][0]['name'] == 'يمام', site)
-    nav(a, 'settings')
+    nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300)
     check('owner does not see AI or server settings', a.locator('[data-tour="settings-ai"]').count() == 0 and a.locator('[data-tour="sync-cloud"]').count() == 0)
     make_admin(a); close_tours(a)
     # AI key so the assistant works (fake Gemini answers)
-    nav(a, 'settings')
+    nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300)
     a.locator('select:has(option[value=gemini])').first.select_option('gemini'); a.wait_for_timeout(200)
     a.locator('label:has-text("API key") input').first.fill('test-key'); a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1200)
     check('cloud sync box says on', 'شغّالة' in a.locator('[data-tour="sync-cloud"]').inner_text())
     # v0.21: a new pharmacist photo gets its background removed on the device (U²-Net + onnxruntime-web)
+    a.click('.page-tabs [data-tab="store"]'); a.wait_for_timeout(300)
     a.locator('[data-tour="owner-photo"] input[type=file]').set_input_files(os.environ.get('PHOTO', '/mnt/user-data/uploads/498b79c8-image.jpg'))
     for _ in range(60):
         a.wait_for_timeout(1000)
@@ -66,7 +67,7 @@ with sync_playwright() as p:
     cut_src = a.locator('[data-tour="owner-photo"] img[alt="بلا خلفية"]').first.get_attribute('src') if a.locator('[data-tour="owner-photo"] img[alt="بلا خلفية"]').count() else ''
     check('new photo: background removed by itself', cut_src.startswith('data:image/') and len(cut_src) > 5000, len(cut_src))
     a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1200)
-    a.locator('[data-tour="settings-users"] button:has-text("موظف")').click(); a.wait_for_timeout(500)
+    a.click('.page-tabs [data-tab="staff"]'); a.wait_for_timeout(300); a.locator('[data-tour="settings-users"] button:has-text("موظف")').click(); a.wait_for_timeout(500)
     check('admin role can be given', a.locator('.modal select option[value=admin]').count() == 1)
     a.keyboard.press('Escape'); a.wait_for_timeout(300)
     # ---- 2. assistant: tools, note to developer, payment, sell
@@ -88,7 +89,7 @@ with sync_playwright() as p:
     a.screenshot(path='/tmp/nf-sell.png')
     check('sell via assistant opens till with item', a.evaluate("location.hash") == '#pos' and SELL[0] in a.locator('.main').inner_text(), (a.evaluate("location.hash"), a.locator('.main').inner_text()[:200]))
     # ---- 3. wallet QR at the till
-    close_tours(a); nav(a, 'settings')
+    close_tours(a); nav(a, 'settings'); a.click('.page-tabs [data-tab="pharmacy"]'); a.wait_for_timeout(300)
     a.locator('[data-tour="wallet-qr"] input[type=file]').first.set_input_files('public/icon-192.png'); a.wait_for_timeout(700)
     a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1000)
     nav(a, 'pos')
@@ -102,7 +103,7 @@ with sync_playwright() as p:
     check('sale completes with wallet', 'شام كاش' in rc, rc[:120]); a.keyboard.press('Escape')
     # ---- 4. supplier exchange from a purchase
     nav(a, 'suppliers')
-    a.locator('.tabs button').nth(1).click(); a.wait_for_timeout(800)
+    a.click('.page-tabs [data-tab="pur"]'); a.wait_for_timeout(800)
     rows = a.locator('.main tbody tr')
     if not rows.count(): print('· no purchase invoices in the sample data: exchange-from-invoice not checked here', flush=True)
     if rows.count():
@@ -230,12 +231,12 @@ with sync_playwright() as p:
     check('same reason ready for the same medicine', b.locator('[data-tour="rx-answer"] input.in').first.input_value() == 'هالدوا خالص هلق، بيوصل الأسبوع الجاي', b.locator('[data-tour="rx-answer"] input.in').first.input_value())
     b.keyboard.press('Escape')
     # doctors, who-brings-it, recall, installable customer page
-    nav(a, 'rx'); a.locator('.tabs button:has-text("الأطباء")').click(); a.wait_for_timeout(800)
+    nav(a, 'rx'); a.click('.page-tabs [data-tab="logs"]'); a.click('[data-log="doctors"]'); a.wait_for_timeout(800)
     check('doctors tab lists the doctor read from the photo order', 'د. علي' in a.locator('[data-tour="rx-doctors"]').inner_text() or 'علي' in a.locator('[data-tour="rx-doctors"]').inner_text(), a.locator('[data-tour="rx-doctors"]').inner_text()[:200])
     nav(a, 'suppliers'); a.locator('.main button:has-text("مورد")').first.click(); a.wait_for_timeout(500)
     a.locator('.modal label:has-text("الاسم") input').fill('مستودع لبنان'); a.locator('.modal label:has-text("الهاتف") input').fill('+9611234567')
     a.locator('.modal [data-tour="supplier-abroad"] input').check(); a.locator('.modal label:has-text("البلد") input').fill('لبنان'); a.locator('.modal button:has-text("حفظ")').click(); a.wait_for_timeout(700)
-    a.locator('.tabs button:has-text("مين بيجيب")').click(); a.wait_for_timeout(500)
+    a.click('[data-tour="suppliers-more"]'); a.click('[data-tour="suppliers-find"]'); a.wait_for_timeout(500)
     a.locator('[data-tour="find-supplier"] input').first.fill('أوغمنتين'); a.wait_for_timeout(900)
     fs = a.locator('[data-tour="find-supplier"]').inner_text()
     check('who-brings-it lists the abroad supplier with a WhatsApp order', 'مستودع لبنان' in fs and a.locator('[data-tour="find-supplier"] a:has-text("واتساب")').count() >= 1, fs[:250])
@@ -248,7 +249,7 @@ with sync_playwright() as p:
     check('customer page has its own install manifest', man.get('start_url') == './store' and c.evaluate("!!document.querySelector('link[rel=manifest]')"))
     # ---- 7c. v0.20: original files kept with what was made from them, opened on another device from the cloud
     open('/tmp/nf-items.csv', 'w').write('name,price,qty\nدوا من ملف,1234,7\n')
-    nav(a, 'items'); a.locator('.main button:has-text("استيراد")').first.click(); a.wait_for_timeout(600)
+    nav(a, 'items'); a.click('[data-tour="items-more"]'); a.locator('.main button:has-text("استيراد")').first.click(); a.wait_for_timeout(600)
     a.locator('.modal input[type=file]').first.set_input_files('/tmp/nf-items.csv'); a.wait_for_timeout(1500)
     a.locator('.modal button:has-text("استورد")').last.click(); a.wait_for_timeout(2500); a.keyboard.press('Escape')
     imp = [x for x in a.evaluate(READ, 'items') if x['name'] == 'دوا من ملف']
@@ -265,7 +266,7 @@ with sync_playwright() as p:
     vt = b.locator('.modal').last.inner_text()
     check('other device opens the original file from the cloud', 'نزّل الملف' in vt and 'مش موجود' not in vt, vt[:200])
     b.keyboard.press('Escape'); b.keyboard.press('Escape')
-    nav(a, 'settings')
+    nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(500)
     check('original files listed in settings', 'nf-items.csv' in a.locator('[data-tour="settings-docs"]').inner_text())
     # ---- grouped menu, getting started on its own page
     check('side menu is short, the rest behind More', a.locator('.side .nav').count() == 8 and a.locator('.side [data-tour="nav-more"]').count() == 1, a.locator('.side').inner_text())

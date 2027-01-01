@@ -46,7 +46,7 @@ with sync_playwright() as p:
     # admin (AI settings) + a fake key
     a.evaluate("""() => new Promise((res) => { const r = indexedDB.open('pharmacy'); r.onsuccess = () => { const t = r.result.transaction('users', 'readwrite'); const s = t.objectStore('users'); s.getAll().onsuccess = (e) => { for (const u of e.target.result) { u.role = 'admin'; s.put(u); } t.oncomplete = res; }; }; })""")
     a.reload(); a.wait_for_timeout(3000); close_tours(a)
-    nav(a, 'settings')
+    nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300)
     a.locator('select:has(option[value=gemini])').first.select_option('gemini'); a.wait_for_timeout(200)
     a.locator('label:has-text("API key") input').first.fill('test-key'); a.locator('button:has-text("حفظ")').first.click(); a.wait_for_timeout(1200)
     with_bc = next(i for i in items if i.get('barcode') and not i.get('rx'))
@@ -81,28 +81,28 @@ with sync_playwright() as p:
         a.locator('.modal input[type=file]').last.set_input_files(PHOTO); a.wait_for_timeout(1500)
         a.locator('.modal button:has-text("سجّلي وكمّلي البيع")').click(); a.wait_for_timeout(1500); close_modals(a)
         check('controlled sale done', len(a.evaluate(READ, 'sales')) == n0 + 1)
-        nav(a, 'rx'); a.locator('[data-tour="rx-tab-controlled"]').click(); a.wait_for_timeout(700)
+        nav(a, 'rx'); a.click('.page-tabs [data-tab="logs"]'); a.click('[data-log="controlled"]'); a.wait_for_timeout(700)
         t = a.locator('[data-tour="rx-controlled"]').inner_text()
         check('controlled log shows patient and doctor', 'خالد' in t and 'سمير' in t, t[:200])
     section('controlled', t_controlled)
 
     # --- 9 staff stats, 8 delivery settings
     def t_settings():
-        nav(a, 'settings')
+        nav(a, 'settings'); a.click('.page-tabs [data-tab="staff"]'); a.wait_for_timeout(500)
         check('staff: invoices and sales per employee', a.locator('[data-tour="staff-stats"]').count() >= 1)
-        d = a.locator('[data-tour="settings-delivery"]'); d.locator('input[type=checkbox]').first.check(); a.wait_for_timeout(200)
+        a.click('.page-tabs [data-tab="store"]'); a.wait_for_timeout(300); d = a.locator('[data-tour="settings-delivery"]'); d.locator('input[type=checkbox]').first.check(); a.wait_for_timeout(200)
         d.locator('input[inputmode], input[type=number]').first.fill('5000'); a.wait_for_timeout(200)
         a.locator('[data-tour="settings-save"] button:has-text("حفظ"), button:has-text("حفظ")').first.click(); a.wait_for_timeout(1200)
         st = next((x for x in a.evaluate(READ, 'shared') if x.get('key') == 'app'), {})
         store = (st.get('value') or st).get('store', {}) if isinstance(st, dict) else {}
         check('delivery fee saved', store.get('deliveryOn') and store.get('deliveryFee') == 5000, store)
-        check('settings: Android app links', a.locator('[data-tour="settings-apk"] a[href$="yamam-pharmacy.apk"]').count() == 1 and a.locator('[data-tour="settings-apk"] a[href$="yamam-store.apk"]').count() == 1)
+        a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300); check('settings: Android app links', a.locator('[data-tour="settings-apk"] a[href$="yamam-pharmacy.apk"]').count() == 1 and a.locator('[data-tour="settings-apk"] a[href$="yamam-store.apk"]').count() == 1)
     section('settings', t_settings)
 
     # --- 10 profit by supplier
     def t_reports():
         nav(a, 'reports'); a.wait_for_timeout(800)
-        check('reports: profit by supplier', a.locator('[data-tour="rep-suppliers"]').count() == 1)
+        a.click('.page-tabs [data-tab="items"]'); a.wait_for_timeout(400); check('reports: profit by supplier', a.locator('[data-tour="rep-suppliers"]').count() == 1)
     section('reports', t_reports)
 
     # --- 6 customer card → scan at the till
@@ -122,7 +122,7 @@ with sync_playwright() as p:
 
     # --- 14 injections
     def t_inj():
-        nav(a, 'rx'); a.locator('[data-tour="rx-tab-injections"]').click(); a.wait_for_timeout(500)
+        nav(a, 'rx'); a.click('.page-tabs [data-tab="logs"]'); a.click('[data-log="injections"]'); a.wait_for_timeout(500)
         a.locator('[data-tour="inj-new"]').click(); a.wait_for_timeout(500)
         a.locator('.modal label:has-text("المريض") input').fill('ريم'); a.locator('.modal label:has-text("الدوا") input').fill(NAMES[3]); a.locator('.modal label:has-text("الجرعة") input').fill('1 أمبولة')
         a.locator('.modal button.btn.pri').last.click(); a.wait_for_timeout(800)
@@ -167,7 +167,7 @@ with sync_playwright() as p:
             b.wait_for_timeout(1000)
             if NAMES[5][:6] in b.locator('[data-tour="display"]').inner_text(): found = True; break
         check('display shows the item being sold', found, b.locator('[data-tour="display"]').inner_text()[:200])
-        a.locator('button:has-text("إلغاء الفاتورة")').first.click(); a.wait_for_timeout(800)
+        a.click('[data-tour="pos-clear"]'); a.wait_for_timeout(800)
         a.locator('[data-tour="topbar-menu"]').click(); a.wait_for_timeout(400)
         check('user menu: install the app', a.locator('[data-tour="topbar-install"]').count() == 1)
         a.keyboard.press('Escape'); a.locator('.top-menu-bg').click() if a.locator('.top-menu-bg').count() else None
@@ -211,7 +211,7 @@ with sync_playwright() as p:
             rx = a.evaluate(READ, 'prescriptions')
             if any((r.get('delivery') or {}).get('address', '').startswith('المزة') for r in rx): got = True; break
         check('online order arrives with the delivery address', got)
-        nav(a, 'rx'); a.locator('[data-tour="rx-tab-delivery"]').click(); a.wait_for_timeout(600)
+        nav(a, 'rx'); a.click('.page-tabs [data-tab="delivery"]'); a.wait_for_timeout(600)
         check('delivery tab lists it', 'المزة' in a.locator('body').inner_text())
         # dispensing it: the delivery fee goes on the invoice and into the total
         a.locator('.card', has_text='المزة').last.click(); a.wait_for_timeout(700)

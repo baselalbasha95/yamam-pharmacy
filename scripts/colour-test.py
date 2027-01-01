@@ -23,7 +23,7 @@ with sync_playwright() as p:
     def pin(pg):
         if pg.locator('input[type=password]').count(): pg.locator('input[type=password]').first.fill('1234'); pg.locator('button:has-text("دخول")').first.click(); pg.wait_for_timeout(1500)
         close_tours(pg)
-    def pick(pg, name): close_tours(pg); pg.click('[data-tour="topbar-menu"]'); pg.locator(f'.top-menu-colors button[aria-label="{name}"]').click(); pg.wait_for_timeout(700); pg.locator('.top-menu-bg').click(); pg.wait_for_timeout(200)
+    def pick(pg, name): close_tours(pg); pg.click('[data-tour="topbar-menu"]'); pg.locator(f'.top-menu-colors button[aria-label="{name}"]').click(); pg.wait_for_timeout(700); pg.mouse.click(300, 700); pg.wait_for_timeout(200)
     a = device(); ins = a.locator('input.in'); ins.nth(0).fill('يمام'); ins.nth(1).fill('1234'); ins.nth(2).fill('1234'); a.click('button.btn.pri'); close_tours(a); a.wait_for_timeout(1500)
     # an older version left a shared colour behind
     a.evaluate(OLD); a.reload(); a.wait_for_timeout(1800); pin(a)
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     check('it is on this device', a.evaluate(READ, ['settings', 'app']).get('theme') == 'blue')
     pick(b, 'كحلي')
     # the customer page's own colour
-    a.evaluate("location.hash='settings'"); a.wait_for_timeout(700); close_tours(a)
+    a.evaluate("location.hash='settings'"); a.wait_for_timeout(700); close_tours(a); a.click('.page-tabs [data-tab="store"]'); a.wait_for_timeout(300)
     sw = a.locator('[data-tour="settings-store-colour"]'); check('the customer page kept the old colour', sw.locator('[aria-checked=true]').inner_text() == 'زهري')
     sw.locator('button:has-text("بنفسجي")').click(); check('choosing it leaves the app alone', theme(a) == 'blue', theme(a))
     a.click('[data-tour="settings-save"] button:has-text("حفظ")'); a.wait_for_timeout(1500)

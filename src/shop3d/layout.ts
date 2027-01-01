@@ -121,6 +121,6 @@ export const counterLeg = (): number => SPOTS[current].leg;
 export const counterLegRight = (): boolean => !!SPOTS[current].legRight;
 export const doorSide = (): 'big' | 'small' => SPOTS[current].door;
 /** Height of the model on the page: it and its buttons fit on the first screen. In the app on a phone the top bar, the page's buttons and the tab bar take more room. */
-export const stageHeight = (inApp: boolean) => `clamp(230px, calc(100dvh - ${inApp && innerWidth <= 860 ? 440 : 330}px), 640px)`;
+export const stageHeight = (inApp: boolean) => `clamp(230px, calc(var(--vh,100dvh) - ${inApp && innerWidth <= 860 ? 440 : 330}px), 640px)`;
 // Basel confirmed (2026-12-15): people enter through the SMALL front, the big one is a display window, the counter stands behind it.
 setLayout('window');

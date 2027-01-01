@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
+import { zoom } from '../zoom';
 
 /** A saved order (shared between devices). `sort(ids)` puts known ids first in the saved order, the rest after, as they came. */
 export function useSavedOrder(key: string) {
@@ -27,11 +28,11 @@ const still = (e: Element) => e.getBoundingClientRect();
 
 /** A copy of the card that follows the finger. It sits in a box with the parent's classes, so the card keeps its look. */
 function makeGhost(card: HTMLElement) {
-  const r = still(card), box = document.createElement('div'), copy = card.cloneNode(true) as HTMLElement, h = Math.min(r.height, innerHeight * 0.45);
+  const z = zoom(), r = still(card), box = document.createElement('div'), copy = card.cloneNode(true) as HTMLElement, h = Math.min(r.height, innerHeight * 0.45);
   for (const e of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) for (const k of ['data-sort-id', 'data-sort-group', 'data-tour', 'id']) e.removeAttribute(k);
   copy.classList.remove('drag'); copy.classList.add('drag-copy');
   box.className = (card.parentElement?.className || '') + ' drag-ghost'; box.setAttribute('aria-hidden', 'true');
-  Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: h + 'px' });
+  Object.assign(box.style, { left: r.left / z + 'px', top: r.top / z + 'px', width: r.width / z + 'px', height: h / z + 'px' });
   box.append(copy); document.body.append(box);
   return box;
 }
@@ -55,7 +56,7 @@ export function useDragOrder(group: string, ids: string[], onDone: (ids: string[
     slides.current.clear();
     for (const [el, a] of from) {
       if (!el.isConnected || el.dataset.sortId === ref.current?.id) continue;
-      const b = still(el), dx = a.left - b.left, dy = a.top - b.top;
+      const b = still(el), dx = (a.left - b.left) / zoom(), dy = (a.top - b.top) / zoom();
       if ((!dx && !dy) || (b.bottom < -200 && a.bottom < -200) || (b.top > innerHeight + 200 && a.top > innerHeight + 200)) continue;
       const s = el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }], { duration: 210, easing: 'cubic-bezier(.2,.8,.3,1)' });
       slides.current.set(el, s); s.onfinish = () => { if (slides.current.get(el) === s) slides.current.delete(el); };
@@ -68,7 +69,7 @@ export function useDragOrder(group: string, ids: string[], onDone: (ids: string[
   const move = useCallback((x: number, y: number) => {
     const st = ref.current; if (!st) return;
     st.x = x; st.y = y; st.again = false;
-    if (st.ghost) st.ghost.style.transform = `translate3d(${x - st.x0}px,${y - st.y0}px,0)`;
+    if (st.ghost) st.ghost.style.transform = `translate3d(${(x - st.x0) / zoom()}px,${(y - st.y0) / zoom()}px,0)`;
     const over = document.elementsFromPoint(x, y).map((e) => (e as HTMLElement).closest?.(`[data-sort-group="${group}"][data-sort-id]`) as HTMLElement | null).find(Boolean);
     const oid = over?.dataset.sortId;
     // after two cards swap, the same neighbour is usually still under the finger (cards differ in size): do not swap
@@ -95,7 +96,7 @@ export function useDragOrder(group: string, ids: string[], onDone: (ids: string[
     const slot = cards().find((e) => e.dataset.sortId === st.id);
     if (!g || !slot || !moving()) return done();
     // the held card lands in its place
-    const a = still(g), b = still(slot), at = `translate3d(${st.x - st.x0}px,${st.y - st.y0}px,0)`, to = `translate3d(${st.x - st.x0 + b.left - a.left}px,${st.y - st.y0 + b.top - a.top}px,0)`;
+    const a = still(g), b = still(slot), z = zoom(), at = `translate3d(${(st.x - st.x0) / z}px,${(st.y - st.y0) / z}px,0)`, to = `translate3d(${(st.x - st.x0 + b.left - a.left) / z}px,${(st.y - st.y0 + b.top - a.top) / z}px,0)`;
     g.classList.add('land'); g.animate([{ transform: at }, { transform: to }], { duration: 180, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' }); window.setTimeout(done, 180);
   }, [cards]);
   useEffect(() => () => { const g = ref.current?.ghost; stop(false); g?.remove(); clearTimeout(keep.current); }, [stop]);

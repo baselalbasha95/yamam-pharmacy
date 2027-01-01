@@ -26,7 +26,7 @@ def section(name, fn):
     except Exception as e:
         for i, pg in enumerate(c for x in br.contexts for c in x.pages): pg.screenshot(path=f'{tempfile.gettempdir()}/ds-{name}-{i}.png')
         check(name + ' (ran without crashing)', False, e)
-def sync(pg): nav(pg, 'settings'); pg.locator('[data-tour="sync-cloud"] button:has-text("زامن هلق")').click(); pg.wait_for_timeout(2500)
+def sync(pg): nav(pg, 'settings'); pg.click('.page-tabs [data-tab="devices"]'); pg.wait_for_timeout(300); pg.locator('[data-tour="sync-cloud"] button:has-text("زامن هلق")').click(); pg.wait_for_timeout(2500)
 def rows(pg, s): return pg.evaluate(READ, s)
 def one(pg, s, id): return next((x for x in rows(pg, s) if x['id'] == id), None)
 def cust(pg, name): return next((c for c in rows(pg, 'customers') if c['name'] == name), None)
@@ -89,13 +89,13 @@ with sync_playwright() as p:
     section('amounts', amounts)
 
     def restore():
-        sync(a); sync(b); nav(a, 'settings')
+        sync(a); sync(b); nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300)
         with a.expect_download() as d: a.locator('button:has-text("نسخة")', has_text='نزّل').first.click()
         f = os.path.join(tempfile.mkdtemp(), 'b.json'); d.value.save_as(f); saved = json.load(open(f)); before = counts(a)
         check('the backup file does not hold the sync key', not [x for x in saved['data']['settings'] if x['key'] == 'sync'])
         late = sell(a, 'سيناروي', 1, 'أم أحمد'); sync(a); sync(b)
         check('a sale after the backup is on both', bool(one(a, 'sales', late['id']) and one(b, 'sales', late['id'])))
-        nav(a, 'settings'); a.locator('input[type=file][accept="application/json,.json"]').set_input_files({'name': 'x.json', 'mimeType': 'application/json', 'buffer': b'{"version":2,"data":{"items":[]}}'}); a.wait_for_timeout(1000)
+        nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300); a.locator('input[type=file][accept="application/json,.json"]').set_input_files({'name': 'x.json', 'mimeType': 'application/json', 'buffer': b'{"version":2,"data":{"items":[]}}'}); a.wait_for_timeout(1000)
         check('a wrong file changes nothing', counts(a)['sales'] == before['sales'] + 1, counts(a))
         a.locator('input[type=file][accept="application/json,.json"]').set_input_files(f); a.wait_for_timeout(6000); pin(a)
         until(a, lambda: not [x for t in ('items', 'moves', 'sales', 'customers', 'users') for x in rows(a, t) if x.get('_dirty')] and not rows(a, 'tombstones'), 90); a.wait_for_timeout(1000)
@@ -109,12 +109,12 @@ with sync_playwright() as p:
     section('restore', restore)
 
     def unlink():
-        before = counts(a); nav(a, 'settings'); a.locator('button:has-text("فكّي هالجهاز")').click(); a.wait_for_timeout(5000); pin(a); a.reload(); a.wait_for_timeout(3000); pin(a)
+        before = counts(a); nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300); a.locator('button:has-text("فكّي هالجهاز")').click(); a.wait_for_timeout(5000); pin(a); a.reload(); a.wait_for_timeout(3000); pin(a)
         check('unlinked device keeps its data and stays off the cloud', counts(a)['sales'] == before['sales'] and not next(x for x in rows(a, 'settings') if x['key'] == 'sync')['value']['key'], counts(a))
         b.reload(); b.wait_for_timeout(5000); pin(b)
         check('the other device keeps everything', counts(b)['sales'] == before['sales'] and counts(b)['users'] == before['users'], counts(b))
         site = b.evaluate("fetch('./api/site').then((r) => r.json())"); check('and is now the site\'s pharmacy, with its staff', site['claimed'] and len(site['users']) == before['users'], site)
-        late = sell(a, 'سيناروي', 1, 'أم أحمد'); nav(a, 'settings'); a.locator('button:has-text("اربطي هالجهاز")').click(); a.wait_for_timeout(5000); pin(a); sync(a); sync(b)
+        late = sell(a, 'سيناروي', 1, 'أم أحمد'); nav(a, 'settings'); a.click('.page-tabs [data-tab="devices"]'); a.wait_for_timeout(300); a.locator('button:has-text("اربطي هالجهاز")').click(); a.wait_for_timeout(5000); pin(a); sync(a); sync(b)
         check('linked again, a sale made meanwhile reaches the other device', bool(one(b, 'sales', late['id'])))
         check('and nothing was lost', counts(a)['sales'] == counts(b)['sales'] == before['sales'] + 1, (counts(a), counts(b)))
     section('unlink', unlink)

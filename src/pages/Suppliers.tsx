@@ -8,7 +8,7 @@ import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { markSent } from '../orderSent';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, PAY_METHODS, payLabel, Qty, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, AmountInput, PAY_METHODS, payLabel, Qty, useOnce, PageTabs, MoreMenu } from '../components/ui';
 import { addDays, fmtDate, fullName, imageToDataURL, norm, startOfDay, today } from '../util';
 import { matchMedicine } from '../match';
 import { wholeUp } from '../parts';
@@ -32,10 +32,16 @@ export default function Suppliers() {
   return (
     <>
       <div className="head"><h1>{L('الموردين والمشتريات', 'Suppliers & purchases')}<Help id="suppliers" /></h1>
-        <div className="row"><button className="btn" onClick={() => setEdit('new')}><Icon n="plus" />{L('مورد', 'Supplier')}</button><button className="btn pri" data-tour="suppliers-receive" onClick={() => setBuy(true)}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button></div></div>
-      <div className="tabs" data-tour="suppliers-tabs">{([['sup', L('الموردين', 'Suppliers')], ['pur', L('فواتير الشراء', 'Purchase invoices')], ['ex', L('تبديلات ومرتجعات', 'Exchanges & returns')], ['order', L('اقتراح طلبية', 'Suggested order')], ['find', L('مين بيجيب دوا؟', 'Who can bring it?')], ['ins', L('شركات التأمين', 'Insurers')]] as const).map(([k, t]) => <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t}{k === 'ex' && openEx > 0 && <> (<span className="num">{openEx}</span>)</>}</button>)}</div>
-      {tab === 'sup' && <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('المورد', 'Supplier')}</th><th>{L('المندوب', 'Rep')}</th><th>{L('الهاتف', 'Phone')}</th><th>{L('لهم علينا', 'We owe')}</th></tr></thead>
-        <tbody>{sups.map((x) => <tr key={x.id} className="click" onClick={() => setEdit(x)}><td data-l={L('المورد', 'Supplier')}><b>{x.name}</b>{x.abroad && <> <span className="pill">{L('من برّا', 'Abroad')}{x.country ? ' · ' + x.country : ''}</span></>}</td><td data-l={L('المندوب', 'Rep')}>{x.rep}</td><td data-l={L('الهاتف', 'Phone')}><span className="num">{x.phone}</span></td><td data-l={L('لهم علينا', 'We owe')}>{x.balance > 0 ? <span className="pill a"><Money v={x.balance} /></span> : <span className="pill g">0</span>}</td></tr>)}</tbody></table>{!sups.length && <Empty>{L('ضيف أول مورد', 'Add your first supplier')}</Empty>}</div>}
+        <div className="row"><button className="btn pri" data-tour="suppliers-receive" onClick={() => setBuy(true)}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>
+          <MoreMenu tour="suppliers-more" label={L('شغلات تانية', 'More')}>
+            <button onClick={() => { setTab('sup'); setEdit('new'); }}><Icon n="plus" />{L('مورد جديد', 'New supplier')}</button>
+            <button data-tour="suppliers-find" onClick={() => setTab('find')}><Icon n="search" />{L('مين بيجيب دوا؟', 'Who can bring it?')}</button>
+            <button data-tour="suppliers-insurers" onClick={() => setTab('ins')}><Icon n="users" />{L('شركات التأمين', 'Insurers')}</button>
+          </MoreMenu></div></div>
+      <PageTabs tour="suppliers-tabs" value={tab} onPick={setTab} tabs={[['sup', L('الموردين', 'Suppliers')], ['order', L('الطلبية', 'Order')], ['pur', L('فواتير الشراء', 'Purchase invoices')], ['ex', L('التبديلات', 'Exchanges'), openEx]]} />
+      {tab === 'find' && <h2>{L('مين بيجيب دوا؟', 'Who can bring it?')}</h2>}{tab === 'ins' && <h2>{L('شركات التأمين', 'Insurers')}</h2>}
+      {tab === 'sup' && <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('المورد', 'Supplier')}</th><th className="col-x">{L('المندوب', 'Rep')}</th><th>{L('الهاتف', 'Phone')}</th><th>{L('لهم علينا', 'We owe')}</th></tr></thead>
+        <tbody>{sups.map((x) => <tr key={x.id} className={'click' + (edit && edit !== 'new' && edit.id === x.id ? ' open' : '')} onClick={() => setEdit(x)}><td data-l={L('المورد', 'Supplier')}><b>{x.name}</b>{x.abroad && <> <span className="pill">{L('من برّا', 'Abroad')}{x.country ? ' · ' + x.country : ''}</span></>}</td><td className="col-x" data-l={L('المندوب', 'Rep')}>{x.rep}</td><td data-l={L('الهاتف', 'Phone')}><span className="num">{x.phone}</span></td><td data-l={L('لهم علينا', 'We owe')}>{x.balance > 0 ? <span className="pill a"><Money v={x.balance} /></span> : <span className="pill g">0</span>}</td></tr>)}</tbody></table>{!sups.length && <Empty>{L('ضيف أول مورد', 'Add your first supplier')}</Empty>}</div>}
       {tab === 'pur' && <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('التاريخ', 'Date')}</th><th>{L('المورد', 'Supplier')}</th><th>{L('رقم الفاتورة', 'Invoice no.')}</th><th>{L('الأصناف', 'Lines')}</th><th>{L('المجموع', 'Total')}</th></tr></thead>
         <tbody>{purs.map((p) => <tr key={p.id} className="click" onClick={() => setOpenPur(p.id)}><td data-l={L('التاريخ', 'Date')}><span className="num">{fmtDate(p.at)}</span></td><td data-l={L('المورد', 'Supplier')}>{sups.find((x) => x.id === p.supplierId)?.name || '—'}</td><td data-l={L('رقم الفاتورة', 'Invoice no.')}>{p.invoiceNo}</td><td data-l={L('الأصناف', 'Lines')}><span className="num">{p.lines.length}</span></td><td data-l={L('المجموع', 'Total')}><Money v={p.total} /></td></tr>)}</tbody></table>{!purs.length && <Empty>{L('ما في فواتير شراء', 'No purchases yet')}</Empty>}</div>}
       {tab === 'pur' && purs.length > 0 && <div className="small muted">{L('اكبسي على أي فاتورة لتشوفي شو كان فيها بالزبط، وترجّعي أو تبدّلي كلها أو بعض الأدوية منها.', 'Tap an invoice to see exactly what was on it, and return or exchange all of it or some items.')}</div>}
@@ -43,7 +49,7 @@ export default function Suppliers() {
       {tab === 'order' && <OrderSuggest suppliers={sups} />}
       {tab === 'find' && <FindSupplier initial={param?.startsWith('find:') ? param.slice(5) : ''} />}
       {tab === 'ins' && <InsurersTab />}
-      {edit && <SupplierModal x={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {edit && <SupplierModal key={edit === 'new' ? 'new' : edit.id} x={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
       {buy && <PurchaseModal onClose={() => setBuy(false)} />}
       {openPur && purs.find((x) => x.id === openPur) && <PurchaseDetail p={purs.find((x) => x.id === openPur)!} supName={sups.find((x) => x.id === purs.find((y) => y.id === openPur)!.supplierId)?.name || '—'} onClose={() => setOpenPur(null)} />}
     </>
@@ -58,7 +64,7 @@ function SupplierModal({ x, onClose }: { x: Supplier | null; onClose: () => void
   const live = useLiveQuery(() => (x ? db.suppliers.get(x.id) : undefined), [x?.id]);
   const set = (p: Partial<Supplier>) => setV({ ...v, ...p });
   return (
-    <Modal title={x ? v.name : L('مورد جديد', 'New supplier')} onClose={onClose} footer={<>{x && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف المورد؟', 'Delete supplier?'))) { await db.suppliers.delete(v.id); audit('delete-supplier', v.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={async () => { if (v.name.trim()) { await db.suppliers.put({ ...v, balance: live?.balance ?? v.balance }); onClose(); } }}>{L('حفظ', 'Save')}</button></>}>
+    <Modal title={x ? v.name : L('مورد جديد', 'New supplier')} side onClose={onClose} footer={<>{x && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف المورد؟', 'Delete supplier?'))) { await db.suppliers.delete(v.id); audit('delete-supplier', v.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={async () => { if (v.name.trim()) { await db.suppliers.put({ ...v, balance: live?.balance ?? v.balance }); onClose(); } }}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الاسم', 'Name')}><input className="in" value={v.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label={L('المندوب', 'Sales rep')}><input className="in" value={v.rep || ''} onChange={(e) => set({ rep: e.target.value })} /></Field>

@@ -6,10 +6,11 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportAll, importAll, wipeData, audit, type Role, type User } from '../db';
+import { useNav } from '../App';
 import { useAuth, createUser, setPin, roleLabel } from '../auth';
 import { getConfig, saveConfig, testConnection, resetPull, syncNow, onSyncState, cloudUrl, type SyncConfig, type SyncState } from '../sync';
 import { siteCapable, releaseSite, relinkSite, saveCopy } from '../site';
-import { Modal , payLabel, AmountInput, useOnce } from '../components/ui';
+import { Modal , PageTabs, payLabel, AmountInput, useOnce } from '../components/ui';
 import { morningCheck } from '../notify';
 import { loadSample } from '../seed';
 import { InstallButton } from '../components/InstallButton';
@@ -18,7 +19,7 @@ import { btAvailable, choosePrinter, forgetPrinter, savedPrinter } from '../btPr
 import { isInstalled } from '../install';
 import { buildStoreCard, publishStore, storeUrl, type PublishState } from '../storePublish';
 import { ensureOrderKey } from '../orders';
-import { LookPicker } from '../components/LookPicker';
+import { LookPicker, ZoomPick } from '../components/LookPicker';
 import { LOOKS } from '../looks';
 import { useSettings, THEME_COLORS, CURRENCY_PRESETS, DEFAULT_MODELS, type AIProvider, type AppSettings } from '../settings';
 import { LANG_CHOICES } from '../i18n';
@@ -29,7 +30,10 @@ import { downloadText } from '../saveFile';
 import { aiChat } from '../ai';
 import { markBusy } from '../update';
 
+type SetTab = 'look' | 'pharmacy' | 'store' | 'staff' | 'devices';
+
 export default function Settings() {
+  const { param } = useNav(); const [tab, setTab] = useState<SetTab>(() => { const p = param || location.hash.split('/')[1] || ''; return ['pharmacy', 'store', 'staff', 'devices'].includes(p) ? (p as SetTab) : 'look'; });
   const { L, s, save } = useSettings();
   const { can, user } = useAuth();
   const [d, setD] = useState<AppSettings>(s);
@@ -81,8 +85,21 @@ export default function Settings() {
       <div className="head"><h1>{L('الإعدادات', 'Settings')}<Help id="settings" /></h1>{can('settings') && <button className="btn pri" onClick={doSave}>{L('حفظ', 'Save')}</button>}</div>
       {can('settings') && dirty && createPortal(<div className="save-float" data-tour="settings-save"><span>{L('في تعديلات ما انحفظت', 'Unsaved changes')} (<span className="num">{changedKeys.length}</span>)</span><button className="btn sm" onClick={() => setD(s)}>{L('تراجعي', 'Undo')}</button><button className="btn sm pri" onClick={doSave}>{L('حفظ', 'Save')}</button></div>, document.body)}
       {msg && <div className="alert g">{msg}</div>}
-      <OwnPin user={user} />
-      {can('settings') && <>
+      <PageTabs tour="settings-tabs" value={tab} onPick={setTab} tabs={[['look', L('المظهر', 'Look')], ...(can('settings') ? [['pharmacy', L('الصيدلية', 'Pharmacy')], ['store', L('صفحة الزبائن', 'Customer page')]] as [SetTab, string][] : []), ['staff', can('settings') ? L('الموظفين', 'Staff') : L('رمزي', 'My PIN')], ['devices', L('الأجهزة', 'Devices')]]} />
+      {tab === 'look' && <section className="card col" data-tour="settings-look"><h2>{L('الألوان والمظهر', 'Colours & look')}</h2>
+        <div data-tour="settings-looks"><LookPicker onPicked={(look) => setD((o) => ({ ...o, look }))} /></div>
+        <span className="small muted">{L(...LOOKS.find((l) => l.k === s.look)!.hint)}. {L('الشكل بيتغيّر فوراً وعلى هالجهاز بس.', 'The look changes at once, on this device only.')}</span>
+        <ZoomPick onPicked={(zoom) => setD((o) => ({ ...o, zoom }))} />
+        {can('settings') && <>
+        {s.look !== 'classic' ? <span className="small muted">{L('هالشكل إلو ألوانو. لتختاري لون أو فاتح/غامق ارجعي لـ «الأساسي».', 'This look has its own colours. To choose a colour or light/dark, go back to Classic.')}</span> : <>
+        <Swatches label={L('لون التطبيق', 'App colour')} value={d.theme} onPick={(k) => { set({ theme: k }); document.documentElement.dataset.theme = k; }} />
+        <div className="form">
+          <Field label={L('فاتح أو غامق (هالجهاز)', 'Light or dark (this device)')}><select className="in" value={d.scheme} onChange={(e) => { const v = e.target.value as 'auto' | 'light' | 'dark'; set({ scheme: v }); document.documentElement.dataset.scheme = v; }}><option value="auto">{L('حسب التلفون', 'Follow the device')}</option><option value="light">{L('فاتح', 'Light')}</option><option value="dark">{L('غامق', 'Dark')}</option></select></Field>
+        </div></>}
+        <span className="small muted">{L('اللون والفاتح والغامق لهالجهاز بس، وكل جهاز بيختار لحالو. لون صفحة الزبائن بتبويب «صفحة الزبائن».', 'Colour and light/dark are for this device only; each device picks its own. The customer page has its own colour, in the Customer page tab.')}</span>
+        </>}
+      </section>}
+      {tab === 'pharmacy' && can('settings') && <>
       <section className="card col"><h2>{L('الصيدلية', 'Pharmacy')}</h2>
         <div className="form">
           <Field label={L('اسم الصيدلية', 'Pharmacy name')}><input className="in" value={d.pharmacyName} onChange={(e) => set({ pharmacyName: e.target.value })} /></Field>
@@ -95,19 +112,50 @@ export default function Settings() {
           <Field label={L('قفل تلقائي بعد (دقيقة، 0 = أبداً)', 'Auto-lock after (min, 0 = never)')}><AmountInput int placeholder="0" value={d.autoLockMin} onValue={(n) => set({ autoLockMin: n })} /></Field>
           <Field label={L('المؤثرات (زجاج وحركة) على هالجهاز', 'Effects (glass & motion) on this device')}><select className="in" value={d.effects} onChange={(e) => set({ effects: e.target.value as 'auto' | 'on' | 'off' })}><option value="auto">{L('تلقائي (بتنطفي عالأجهزة الضعيفة)', 'Automatic (off on weak devices)')}</option><option value="on">{L('شغّالة', 'On')}</option><option value="off">{L('مطفية (أسرع)', 'Off (fastest)')}</option></select></Field>
         </div></section>
-
-      <section className="card col" data-tour="settings-look"><h2>{L('الألوان والمظهر', 'Colours & look')}</h2>
-        <div data-tour="settings-looks"><LookPicker onPicked={(look) => setD((o) => ({ ...o, look }))} /></div>
-        <span className="small muted">{L(...LOOKS.find((l) => l.k === s.look)!.hint)}. {L('الشكل بيتغيّر فوراً وعلى هالجهاز بس.', 'The look changes at once, on this device only.')}</span>
-        {s.look !== 'classic' ? <span className="small muted">{L('هالشكل إلو ألوانو. لتختاري لون أو فاتح/غامق ارجعي لـ «الأساسي».', 'This look has its own colours. To choose a colour or light/dark, go back to Classic.')}</span> : <>
-        <Swatches label={L('لون التطبيق', 'App colour')} value={d.theme} onPick={(k) => { set({ theme: k }); document.documentElement.dataset.theme = k; }} />
+      <section className="card col" data-tour="settings-lang"><h2>{L('اللغة والعملة', 'Language & currency')}<Help id="settings.lang" /></h2>
         <div className="form">
-          <Field label={L('فاتح أو غامق (هالجهاز)', 'Light or dark (this device)')}><select className="in" value={d.scheme} onChange={(e) => { const v = e.target.value as 'auto' | 'light' | 'dark'; set({ scheme: v }); document.documentElement.dataset.scheme = v; }}><option value="auto">{L('حسب التلفون', 'Follow the device')}</option><option value="light">{L('فاتح', 'Light')}</option><option value="dark">{L('غامق', 'Dark')}</option></select></Field>
-        </div></>}
-        <span className="small muted">{L('اللون والفاتح والغامق لهالجهاز بس، وكل جهاز بيختار لحالو. لون صفحة الزبائن بقسمها تحت.', 'Colour and light/dark are for this device only; each device picks its own. The customer page has its own colour, in its section below.')}</span>
+          <Field label={L('اللغة', 'Language')}><select className="in" value={d.lang} onChange={(e) => set({ lang: e.target.value })}>{LANG_CHOICES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></Field>
+          <Field label={L('العملة', 'Currency')}><select className="in" value={CURRENCY_PRESETS.some((c) => c.code === d.currency.code) ? d.currency.code : 'custom'} onChange={(e) => { const p = CURRENCY_PRESETS.find((c) => c.code === e.target.value); set({ currency: p || { ...d.currency, code: 'XXX' } }); }}>
+            {CURRENCY_PRESETS.map((c) => <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>)}<option value="custom">{L('عملة أخرى', 'Other')}</option></select></Field>
+          <Field label={L('رمز العملة', 'Symbol')}><input className="in" value={d.currency.symbol} onChange={(e) => set({ currency: { ...d.currency, symbol: e.target.value } })} /></Field>
+          <Field label={L('خانات بعد الفاصلة', 'Decimals')}><select className="in" value={d.currency.decimals} onChange={(e) => set({ currency: { ...d.currency, decimals: Number(e.target.value) } })}>{[0, 1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select></Field>
+          <label className="check"><input type="checkbox" checked={d.currency.symbolAfter} onChange={(e) => set({ currency: { ...d.currency, symbolAfter: e.target.checked } })} />{L('الرمز بعد الرقم', 'Symbol after the number')}</label>
+        </div>
+        <div className="small muted">{L('تغيير العملة بيغيّر طريقة العرض بس. إذا بدك تحوّلي الأرقام نفسها (مثلاً حذف صفرين من الليرة = ضرب بـ 0.01) استعملي هاد:', 'Changing currency only changes display. To convert the stored amounts themselves (e.g. ×0.01 after removing two zeros), use this:')}</div>
+        <ConvertBox dirty={dirty} decimals={s.currency.decimals} onDone={async () => { const v = ((await db.shared.get('app'))?.value || {}) as Partial<AppSettings>; const n = { ...d, loyalty: v.loyalty || d.loyalty, store: { ...d.store, ...v.store } }; setD(n); void publishStore(n).then(setPub); }} />
       </section>
-
-      <section className="card col" data-tour="settings-store"><h2>{L('صفحة الزبائن', 'Customer page')}<Help id="settings.store" /></h2>
+      <section className="card col" data-tour="wallet-qr"><h2>{L('الدفع بالمحفظة (QR)', 'Wallet payments (QR)')}<Help id="settings.qr" /></h2>
+        <div className="small muted">{L('صوّري أو نزّلي صورة رمز QR تبع محفظة الصيدلية من تطبيق المحفظة. لما تختاري هالمحفظة بالبيع، بيطلع الرمز عالشاشة والزبون بيمسحو ويدفع.', 'Add a picture of the pharmacy wallet\'s QR code from the wallet app. When you choose that wallet at the till, the code shows on screen for the customer to scan.')}</div>
+        <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+          {(['shamcash', 'syriatel', 'mtn'] as const).map((w) => (
+            <div key={w} className="col" style={{ gap: 6, alignItems: 'center' }}>
+              <b className="small">{payLabel(w, L)}</b>
+              {d.walletQR?.[w] ? <img src={d.walletQR[w]} alt="" style={{ width: 110, height: 110, objectFit: 'contain', background: '#fff', borderRadius: 10, border: '1px solid var(--line)' }} /> : <div className="muted small" style={{ width: 110, height: 110, display: 'grid', placeItems: 'center', border: '1px dashed var(--line)', borderRadius: 10 }}>QR</div>}
+              <div className="row" style={{ gap: 4 }}>
+                <label className="btn sm"><Icon n="camera" />{d.walletQR?.[w] ? L('غيّر', 'Change') : L('حط', 'Add')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ walletQR: { ...d.walletQR, [w]: await imageToDataURL(f, 720, 0.92) } }); e.target.value = ''; }} /></label>
+                {d.walletQR?.[w] && <button className="btn sm ghost" onClick={() => { const n = { ...d.walletQR }; delete n[w]; set({ walletQR: n }); }}>{L('شيل', 'Remove')}</button>}
+              </div>
+            </div>))}
+        </div>
+      </section>
+      <section className="card col"><h2>{L('نقاط الولاء', 'Loyalty points')}</h2>
+        <div className="small muted">{L('الزبون المسجّل بالفاتورة بيكسب نقاط على المبلغ المدفوع، وبيصرفها خصم بفاتورة جاية.', 'Customers on the invoice earn points on what they pay and spend them as a discount later.')}</div>
+        <div className="form">
+          <label className="check"><input type="checkbox" checked={d.loyalty.enabled} onChange={(e) => set({ loyalty: { ...d.loyalty, enabled: e.target.checked } })} />{L('شغّل نقاط الولاء', 'Enable loyalty points')}</label>
+          <Field label={L('نقطة وحدة عن كل (مبلغ مدفوع)', '1 point for every (amount paid)')}><AmountInput blank={1} placeholder="0" value={d.loyalty.earnPer} onValue={(n) => set({ loyalty: { ...d.loyalty, earnPer: n || 1 } })} /></Field>
+          <Field label={L('قيمة النقطة', 'Value of 1 point')}><AmountInput placeholder="0" value={d.loyalty.pointValue} onValue={(n) => set({ loyalty: { ...d.loyalty, pointValue: n } })} /></Field>
+          <Field label={L('أقل عدد نقاط للصرف', 'Minimum points to redeem')}><AmountInput int placeholder="0" value={d.loyalty.minRedeem} onValue={(n) => set({ loyalty: { ...d.loyalty, minRedeem: n } })} /></Field>
+        </div>
+        <div className="small muted">{L('مثال: نقطة عن كل ١٠٠، وقيمة النقطة ١ = يعني الزبون بيرجعلو ١٪ من مشترياته.', 'Example: 1 point per 100 and a point worth 1 = customers get 1% back.')}</div>
+      </section>
+      <section className="card col"><h2>{L('ملاحظات التجربة', 'Test notes')}</h2>
+        <div className="form">
+          <label className="check"><input type="checkbox" checked={d.feedbackButton} onChange={(e) => set({ feedbackButton: e.target.checked })} />{L('أظهر زر الملاحظات بكل الصفحات', 'Show the notes button on every page')}</label>
+          <Field label={L('رقم واتساب اللي بتوصلو الملاحظات', 'WhatsApp number that receives notes')}><input className="in" dir="ltr" inputMode="tel" placeholder="+49…" value={d.feedbackPhone} onChange={(e) => set({ feedbackPhone: e.target.value })} /></Field>
+        </div>
+      </section>
+      </>}
+      {tab === 'store' && can('settings') && <section className="card col" data-tour="settings-store"><h2>{L('صفحة الزبائن', 'Customer page')}<Help id="settings.store" /></h2>
         <p className="small muted" style={{ margin: 0 }}>{L('صفحة حلوة للمرضى فيها اسم الصيدلية وعنوانها وتلفونها وأوقات الدوام والخدمات، مع أزرار اتصل وواتساب والموقع. بتفتح على أي تلفون بدون تسجيل دخول. الرابط ثابت: لما تحفظي أي تغيير، الصفحة بتتحدّث لحالها وما في داعي تبعتيه من جديد.', 'A page for patients with your name, address, phone, hours and services, plus Call / WhatsApp / Directions. It opens on any phone without login. The link stays the same: when you save a change the page updates by itself, so there is no need to send it again.')}</p>
         <div className="col" style={{ gap: 6 }} data-tour="settings-store-colour"><b className="small">{L('لون صفحة الزبائن', 'Customer page colour')}</b>
           <Swatches label={L('لون صفحة الزبائن', 'Customer page colour')} value={d.store.theme || 'green'} onPick={(k) => set({ store: { ...d.store, theme: k } })} /></div>
@@ -170,24 +218,11 @@ export default function Settings() {
           {L('التطبيق بينشر الصفحة لحالو: الأسعار والتوفّر والصور والمعلومات بتتحدّث كل ما يتغيّر شي (كل ١٠ دقايق وبعد كل حفظ)، والطلبات اللي بيبعتها الزبائن بتوصل للوصفات. ما في شي تنزّلو أو ترفعو.', 'The app publishes the page itself: prices, stock, photos and info update whenever something changes (every 10 minutes and after each save), and customer orders reach Prescriptions. Nothing to download or upload.')}
           <br /><button className="linkbtn small" onClick={async () => downloadText('store.json', JSON.stringify(await fullCard()), 'application/json')}>{L('لسيرفر الصيدلية بس: نزّل store.json', 'Pharmacy server only: download store.json')}</button>
         </div>
-      </section>
-
-      <section className="card col" data-tour="settings-lang"><h2>{L('اللغة والعملة', 'Language & currency')}<Help id="settings.lang" /></h2>
-        <div className="form">
-          <Field label={L('اللغة', 'Language')}><select className="in" value={d.lang} onChange={(e) => set({ lang: e.target.value })}>{LANG_CHOICES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></Field>
-          <Field label={L('العملة', 'Currency')}><select className="in" value={CURRENCY_PRESETS.some((c) => c.code === d.currency.code) ? d.currency.code : 'custom'} onChange={(e) => { const p = CURRENCY_PRESETS.find((c) => c.code === e.target.value); set({ currency: p || { ...d.currency, code: 'XXX' } }); }}>
-            {CURRENCY_PRESETS.map((c) => <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>)}<option value="custom">{L('عملة أخرى', 'Other')}</option></select></Field>
-          <Field label={L('رمز العملة', 'Symbol')}><input className="in" value={d.currency.symbol} onChange={(e) => set({ currency: { ...d.currency, symbol: e.target.value } })} /></Field>
-          <Field label={L('خانات بعد الفاصلة', 'Decimals')}><select className="in" value={d.currency.decimals} onChange={(e) => set({ currency: { ...d.currency, decimals: Number(e.target.value) } })}>{[0, 1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select></Field>
-          <label className="check"><input type="checkbox" checked={d.currency.symbolAfter} onChange={(e) => set({ currency: { ...d.currency, symbolAfter: e.target.checked } })} />{L('الرمز بعد الرقم', 'Symbol after the number')}</label>
-        </div>
-        <div className="small muted">{L('تغيير العملة بيغيّر طريقة العرض بس. إذا بدك تحوّلي الأرقام نفسها (مثلاً حذف صفرين من الليرة = ضرب بـ 0.01) استعملي هاد:', 'Changing currency only changes display. To convert the stored amounts themselves (e.g. ×0.01 after removing two zeros), use this:')}</div>
-        <ConvertBox dirty={dirty} decimals={s.currency.decimals} onDone={async () => { const v = ((await db.shared.get('app'))?.value || {}) as Partial<AppSettings>; const n = { ...d, loyalty: v.loyalty || d.loyalty, store: { ...d.store, ...v.store } }; setD(n); void publishStore(n).then(setPub); }} />
-      </section>
-
+      </section>}
+      {tab === 'staff' && <><OwnPin user={user} />{can('settings') && <Users />}</>}
+      {tab === 'devices' && <>
       {/* Basel: AI keys and the computer/server (sync) settings are for the admin only, not the pharmacy's owner */}
-      {can('system') && <>
-      <section className="card col" data-tour="settings-ai"><h2>{L('الذكاء الاصطناعي', 'AI')}<Help id="settings.ai" /></h2>
+      {can('system') && <section className="card col" data-tour="settings-ai"><h2>{L('الذكاء الاصطناعي', 'AI')}<Help id="settings.ai" /></h2>
         <div className="form">
           <Field label={L('المزوّد', 'Provider')}><select className="in" value={d.ai.provider} onChange={(e) => { const p = e.target.value as AIProvider; setAI({ provider: p, model: DEFAULT_MODELS[p], baseUrl: p === 'ollama' ? 'http://localhost:11434' : '' }); }}>
             <option value="gemini">Google Gemini</option><option value="ollama">{L('Ollama (محلي بدون إنترنت)', 'Ollama (local, offline)')}</option><option value="openai">OpenAI / {L('متوافق', 'compatible')}</option><option value="anthropic">Anthropic Claude</option><option value="none">{L('إيقاف', 'Off')}</option></select></Field>
@@ -203,48 +238,23 @@ export default function Settings() {
         <div className="small muted">{L('المفتاح بينحفظ على هالجهاز بس، والطلبات بتروح مباشرة من الجهاز للمزوّد. ما في سيرفر وسيط.', 'The key stays on this device; requests go straight from the device to the provider. No middle server.')}</div>
         <div className="row"><button className="btn" onClick={testAI}><Icon n="spark" />{L('جرّب الاتصال', 'Test connection')}</button><span className="small" style={{ whiteSpace: 'pre-wrap' }}>{test === '…' ? <span className="spin" /> : test}</span></div>
         <div className="small muted">{L('اضغط حفظ بعد ما تجرب.', 'Press Save after testing.')}</div>
-      </section>
-      </>}
-
-      <section className="card col" data-tour="wallet-qr"><h2>{L('الدفع بالمحفظة (QR)', 'Wallet payments (QR)')}<Help id="settings.qr" /></h2>
-        <div className="small muted">{L('صوّري أو نزّلي صورة رمز QR تبع محفظة الصيدلية من تطبيق المحفظة. لما تختاري هالمحفظة بالبيع، بيطلع الرمز عالشاشة والزبون بيمسحو ويدفع.', 'Add a picture of the pharmacy wallet\'s QR code from the wallet app. When you choose that wallet at the till, the code shows on screen for the customer to scan.')}</div>
-        <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-          {(['shamcash', 'syriatel', 'mtn'] as const).map((w) => (
-            <div key={w} className="col" style={{ gap: 6, alignItems: 'center' }}>
-              <b className="small">{payLabel(w, L)}</b>
-              {d.walletQR?.[w] ? <img src={d.walletQR[w]} alt="" style={{ width: 110, height: 110, objectFit: 'contain', background: '#fff', borderRadius: 10, border: '1px solid var(--line)' }} /> : <div className="muted small" style={{ width: 110, height: 110, display: 'grid', placeItems: 'center', border: '1px dashed var(--line)', borderRadius: 10 }}>QR</div>}
-              <div className="row" style={{ gap: 4 }}>
-                <label className="btn sm"><Icon n="camera" />{d.walletQR?.[w] ? L('غيّر', 'Change') : L('حط', 'Add')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ walletQR: { ...d.walletQR, [w]: await imageToDataURL(f, 720, 0.92) } }); e.target.value = ''; }} /></label>
-                {d.walletQR?.[w] && <button className="btn sm ghost" onClick={() => { const n = { ...d.walletQR }; delete n[w]; set({ walletQR: n }); }}>{L('شيل', 'Remove')}</button>}
-              </div>
-            </div>))}
-        </div>
-      </section>
-      <section className="card col"><h2>{L('ملاحظات التجربة', 'Test notes')}</h2>
-        <div className="form">
-          <label className="check"><input type="checkbox" checked={d.feedbackButton} onChange={(e) => set({ feedbackButton: e.target.checked })} />{L('أظهر زر الملاحظات بكل الصفحات', 'Show the notes button on every page')}</label>
-          <Field label={L('رقم واتساب اللي بتوصلو الملاحظات', 'WhatsApp number that receives notes')}><input className="in" dir="ltr" inputMode="tel" placeholder="+49…" value={d.feedbackPhone} onChange={(e) => set({ feedbackPhone: e.target.value })} /></Field>
-        </div>
-      </section>
-      <section className="card col"><h2>{L('نقاط الولاء', 'Loyalty points')}</h2>
-        <div className="small muted">{L('الزبون المسجّل بالفاتورة بيكسب نقاط على المبلغ المدفوع، وبيصرفها خصم بفاتورة جاية.', 'Customers on the invoice earn points on what they pay and spend them as a discount later.')}</div>
-        <div className="form">
-          <label className="check"><input type="checkbox" checked={d.loyalty.enabled} onChange={(e) => set({ loyalty: { ...d.loyalty, enabled: e.target.checked } })} />{L('شغّل نقاط الولاء', 'Enable loyalty points')}</label>
-          <Field label={L('نقطة وحدة عن كل (مبلغ مدفوع)', '1 point for every (amount paid)')}><AmountInput blank={1} placeholder="0" value={d.loyalty.earnPer} onValue={(n) => set({ loyalty: { ...d.loyalty, earnPer: n || 1 } })} /></Field>
-          <Field label={L('قيمة النقطة', 'Value of 1 point')}><AmountInput placeholder="0" value={d.loyalty.pointValue} onValue={(n) => set({ loyalty: { ...d.loyalty, pointValue: n } })} /></Field>
-          <Field label={L('أقل عدد نقاط للصرف', 'Minimum points to redeem')}><AmountInput int placeholder="0" value={d.loyalty.minRedeem} onValue={(n) => set({ loyalty: { ...d.loyalty, minRedeem: n } })} /></Field>
-        </div>
-        <div className="small muted">{L('مثال: نقطة عن كل ١٠٠، وقيمة النقطة ١ = يعني الزبون بيرجعلو ١٪ من مشترياته.', 'Example: 1 point per 100 and a point worth 1 = customers get 1% back.')}</div>
-      </section>
-      <Users />
+      </section>}
       {can('system') && <SyncSection />}
-      <DocsSection />
+      <NotifySection />
+      <section className="card col"><h2>{L('تثبيت التطبيق', 'Install the app')}<Help id="settings.install" /></h2>
+        {isInstalled() ? <div className="alert g small">{L('التطبيق مثبّت على هالجهاز.', 'The app is installed on this device.')}</div> : <InstallButton />}
+        {btAvailable() && <BtPrinter />}
+        {!inNativeApp() && <div className="col small" style={{ gap: 6 }} data-tour="settings-apk"><b>{L('تطبيقات الأندرويد', 'Android apps')}</b>
+          <span className="row" style={{ gap: 8 }}><a className="btn sm" href={APK_URL}><Icon n="download" />{L('تطبيق الصيدلية (للموظفين)', 'Pharmacy app (staff)')}</a><a className="btn sm" href={STORE_APK_URL}><Icon n="download" />{L('تطبيق الزبائن', 'Customers app')}</a></span>
+          <span className="muted">{L('التطبيقين بيفتحوا الموقع نفسو، فالتحديثات بتوصل لحالها. بعد التنزيل افتحي الملف واسمحي بالتثبيت.', 'Both apps open the site itself, so updates arrive by themselves. After downloading, open the file and allow installing.')}</span></div>}
+      </section>
+      {can('settings') && <>
       <section className="card col" data-tour="settings-backup"><h2>{L('النسخ الاحتياطي', 'Backup')}<Help id="settings.backup" /></h2>
         <div className="small muted">{L('كل البيانات محفوظة على هالجهاز. خود نسخة كل يوم وحطها على فلاشة أو ابعتها لحالك، وبتقدر تفتحها على جهاز تاني.', 'All data lives on this device. Take a backup daily and keep it on a USB stick or send it to yourself; you can open it on another device.')}</div>
         <div className="row"><button className="btn pri" onClick={backup}><Icon n="download" />{L('نزّل نسخة احتياطية', 'Download backup')}</button>
           <label className="btn"><Icon n="upload" />{L('استعادة من نسخة', 'Restore backup')}<input type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} /></label></div>
       </section>
-
+      <DocsSection />
       <section className="card col"><h2>{L('البداية من الصفر', 'Start fresh')}</h2>
         <div className="small muted">{L('امسح البيانات التجريبية (أو كل البيانات) قبل ما تبلّش شغل حقيقي.', 'Delete the sample data (or all data) before real use.')}</div>
         <div className="row">
@@ -255,16 +265,8 @@ export default function Settings() {
           }}>{L('عبّي بيانات تجريبية', 'Load sample data')}</button>
         </div>
       </section>
-
       </>}
-      <NotifySection />
-      <section className="card col"><h2>{L('تثبيت التطبيق', 'Install the app')}<Help id="settings.install" /></h2>
-        {isInstalled() ? <div className="alert g small">{L('التطبيق مثبّت على هالجهاز.', 'The app is installed on this device.')}</div> : <InstallButton />}
-        {btAvailable() && <BtPrinter />}
-        {!inNativeApp() && <div className="col small" style={{ gap: 6 }} data-tour="settings-apk"><b>{L('تطبيقات الأندرويد', 'Android apps')}</b>
-          <span className="row" style={{ gap: 8 }}><a className="btn sm" href={APK_URL}><Icon n="download" />{L('تطبيق الصيدلية (للموظفين)', 'Pharmacy app (staff)')}</a><a className="btn sm" href={STORE_APK_URL}><Icon n="download" />{L('تطبيق الزبائن', 'Customers app')}</a></span>
-          <span className="muted">{L('التطبيقين بيفتحوا الموقع نفسو، فالتحديثات بتوصل لحالها. بعد التنزيل افتحي الملف واسمحي بالتثبيت.', 'Both apps open the site itself, so updates arrive by themselves. After downloading, open the file and allow installing.')}</span></div>}
-      </section>
+      </>}
     </>
   );
 }

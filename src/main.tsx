@@ -13,8 +13,10 @@ import { loadSample, applySampleIcons } from './seed';
 import { askAppPermissions } from './components/AppLinks';
 import { AuthGate } from './auth';
 import './install'; // start listening for the browser's install offer as early as possible
+import { applyZoom, watchZoom } from './zoom';
 import { watchViewport } from './viewport';
 import { applyFx, startTilt, startRipple, startReveal, watchTopbar } from './fx';
+watchZoom(); applyZoom('auto'); // until settings load
 watchViewport();
 applyFx('auto'); // until settings load
 startTilt(); startRipple(); startReveal(); watchTopbar();

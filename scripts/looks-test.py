@@ -55,7 +55,7 @@ with sync_playwright() as p:
         c('nothing of the looks is downloaded before one is chosen', not a.evaluate("performance.getEntriesByType('resource').some((r) => /\\/looks\\/|(?:color|shop|night|base)-[\\w-]+\\.css/.test(r.name) && !/Shop3D/.test(r.name))"))
         if look != 'classic':
             a.click('[data-tour="topbar-menu"]'); a.locator(f'.top-menu [data-look-k="{look}"]').click(); a.wait_for_function(f"document.documentElement.dataset.look === '{look}'"); a.wait_for_timeout(900)
-            c('chosen from the menu, at once', ds('theme') == 'look' and ds('scheme') == ('dark' if look == 'night' else 'light') and not a.locator('.top-menu-colors').count()); a.locator('.top-menu-bg').click()
+            c('chosen from the menu, at once', ds('theme') == 'look' and ds('scheme') == ('dark' if look == 'night' else 'light') and not a.locator('.top-menu-colors').count()); a.mouse.click(600, 700)
             c('kept on this device, not shared', a.evaluate(GET, ['settings', 'app']).get('look') == look and 'look' not in a.evaluate(GET, ['shared', 'app']))
             a.reload(); a.wait_for_timeout(1500)
             close_tours(a); a.click('[data-tour="topbar-menu"]'); a.locator('.top-menu button:text-is("قفل")').click(); a.wait_for_timeout(600)

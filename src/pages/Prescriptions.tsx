@@ -5,7 +5,7 @@ import { db, uid, usableMap, type Prescription, type RxLine } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PhotoPick, Skeleton, AmountInput, Qty, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PhotoPick, Skeleton, AmountInput, PageTabs, Qty, useOnce } from '../components/ui';
 import { useAuth } from '../auth';
 import type { PartName } from '../parts';
 import { fmtDate, fullName, imageToDataURL, norm } from '../util';
@@ -13,12 +13,19 @@ import { matchMedicine } from '../match';
 import { DoseLabels } from './InventoryExtras';
 import { ControlledLog, InjectionLog } from './RxExtras';
 
+type RxTab = 'open' | 'delivery' | 'dispensed' | 'logs';
+type Log = 'controlled' | 'injections' | 'doctors';
+const LOGS: Log[] = ['controlled', 'injections', 'doctors'];
+
 export default function Prescriptions() {
   const { L } = useSettings();
-  const [tab, setTab] = useState<'open' | 'dispensed' | 'doctors' | 'controlled' | 'injections' | 'delivery'>(() => (['controlled', 'injections', 'delivery'].includes(location.hash.split('/')[1] || '') ? location.hash.split('/')[1] : 'open') as 'open');
   const { param } = useNav();
+  const [tab, setTab] = useState<RxTab>(() => { const p = param || location.hash.split('/')[1] || ''; return LOGS.includes(p as Log) ? 'logs' : p === 'delivery' || p === 'dispensed' ? p : 'open'; });
+  const [log, setLog] = useState<Log>(() => { const p = param || location.hash.split('/')[1] || ''; return LOGS.includes(p as Log) ? (p as Log) : 'controlled'; });
   const [edit, setEdit] = useState<Prescription | 'new' | null>(param === 'new' ? 'new' : null);
-  const list = useLiveQuery((): Promise<Prescription[]> => (tab === 'doctors' || tab === 'controlled' || tab === 'injections' ? Promise.resolve([]) : tab === 'delivery' ? db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).reverse().sortBy('at') : db.prescriptions.where('status').equals(tab).reverse().sortBy('at')), [tab]) || [];
+  useEffect(() => { if (param?.startsWith('open:')) void db.prescriptions.get(param.slice(5)).then((p) => p && setEdit(p)); }, [param]); // from the orders on the sell page
+  const list = useLiveQuery((): Promise<Prescription[]> => (tab === 'logs' ? Promise.resolve([]) : tab === 'delivery' ? db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).reverse().sortBy('at') : db.prescriptions.where('status').equals(tab).reverse().sortBy('at')), [tab]) || [];
+  const waiting = useLiveQuery(() => db.prescriptions.where('status').equals('open').filter((p) => p.webState !== 'unavailable').count(), []) || 0;
   const customers = useLiveQuery(() => db.customers.toArray(), []) || [];
   const deliveries = useLiveQuery(() => db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).count(), []) || 0;
   const [bell, setBell] = useState(typeof Notification !== 'undefined' && Notification.permission === 'default');
@@ -27,10 +34,10 @@ export default function Prescriptions() {
     <>
       <div className="head"><h1>{L('الوصفات', 'Prescriptions')}<Help id="rx" /></h1><button className="btn pri" data-tour="rx-new" onClick={() => setEdit('new')}><Icon n="camera" />{L('وصفة جديدة', 'New prescription')}</button></div>
       {bell && <div className="alert g row" style={{ justifyContent: 'space-between' }} data-tour="rx-bell"><span>{L('بدك إشعار لما يوصل طلب من صفحة الزبائن؟', 'Get a notification when a customer orders from the customer page?')}</span><button className="btn sm pri" onClick={async () => { try { await Notification.requestPermission(); } catch { /* unsupported */ } setBell(false); }}>{L('إيه، نبّهني', 'Yes, notify me')}</button></div>}
-      <div className="tabs"><button className={'tab' + (tab === 'open' ? ' on' : '')} onClick={() => setTab('open')}>{L('بانتظار الصرف', 'To dispense')}</button><button className={'tab' + (tab === 'dispensed' ? ' on' : '')} onClick={() => setTab('dispensed')}>{L('مصروفة', 'Dispensed')}</button><button className={'tab' + (tab === 'doctors' ? ' on' : '')} onClick={() => setTab('doctors')}>{L('الأطباء', 'Doctors')}</button><button className={'tab' + (tab === 'delivery' ? ' on' : '')} data-tour="rx-tab-delivery" onClick={() => setTab('delivery')}>{L('توصيل', 'Delivery')}{deliveries > 0 && <span className="num"> ({deliveries})</span>}</button><button className={'tab' + (tab === 'controlled' ? ' on' : '')} data-tour="rx-tab-controlled" onClick={() => setTab('controlled')}>{L('سجل المخدّرات', 'Controlled drugs')}</button><button className={'tab' + (tab === 'injections' ? ' on' : '')} data-tour="rx-tab-injections" onClick={() => setTab('injections')}>{L('الحقن', 'Injections')}</button></div>
-      {tab === 'doctors' && <Doctors />}
-      {tab === 'controlled' && <ControlledLog />}
-      {tab === 'injections' && <InjectionLog />}
+      <PageTabs tour="rx-tabs" value={tab} onPick={setTab} tabs={[['open', L('ناطرة', 'Waiting'), waiting], ['delivery', L('توصيل', 'Delivery'), deliveries], ['dispensed', L('مصروفة', 'Dispensed')], ['logs', L('السجلات', 'Logs')]]} />
+      {tab === 'logs' && <>
+        <div className="seg" data-tour="rx-logs" style={{ alignSelf: 'flex-start' }}>{([['controlled', L('المخدّرات', 'Controlled drugs')], ['injections', L('الحقن', 'Injections')], ['doctors', L('الأطباء', 'Doctors')]] as [Log, string][]).map(([k, t]) => <button key={k} data-log={k} className={log === k ? 'on' : ''} aria-pressed={log === k} onClick={() => setLog(k)}>{t}</button>)}</div>
+        {log === 'doctors' ? <Doctors /> : log === 'controlled' ? <ControlledLog /> : <InjectionLog />}</>}
       <div className="grid">
         {list.map((p) => (
           <button key={p.id} className="card col" style={{ textAlign: 'start', cursor: 'pointer', gap: 6 }} onClick={() => setEdit(p)}>
@@ -44,8 +51,8 @@ export default function Prescriptions() {
             <span className="small">{p.lines.map((l) => l.name).join('، ')}</span>
           </button>))}
       </div>
-      {!list.length && !['doctors', 'controlled', 'injections'].includes(tab) && <Empty>{L('ما في وصفات', 'No prescriptions')}</Empty>}
-      {edit && <RxModal rx={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {!list.length && tab !== 'logs' && <Empty>{L('ما في وصفات', 'No prescriptions')}</Empty>}
+      {edit && <RxModal key={edit === 'new' ? 'new' : edit.id} rx={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </>
   );
 }
@@ -104,7 +111,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
   }
 
   return (
-    <Modal title={rx ? L('الوصفة', 'Prescription') : L('وصفة جديدة', 'New prescription')} onClose={onClose} footer={<>
+    <Modal title={rx ? L('الوصفة', 'Prescription') : L('وصفة جديدة', 'New prescription')} side onClose={onClose} footer={<>
       {rx && (p.status === 'open' || can('delete')) && <button className="btn danger" data-tour="rx-delete" disabled={saving} onClick={() => once(remove)}>{L('حذف', 'Delete')}</button>}
       <button className="btn" disabled={saving} onClick={() => once(() => save())}>{L('حفظ', 'Save')}</button>
       {p.status === 'open' && <button className="btn pri" onClick={() => once(() => save(true))} disabled={saving || !p.lines.some((l) => l.itemId && !l.refused)}><Icon n="cart" />{L('اصرف للبيع', 'Dispense')}</button>}</>}>

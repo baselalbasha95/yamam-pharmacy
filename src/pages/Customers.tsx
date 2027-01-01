@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { db, uid, recordPayment, type Customer, type PayMethod, type Sale, type Payment } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
-import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, PageTabs, useOnce } from '../components/ui';
 import { fmtDate, matches, isTouch } from '../util';
 import { code128Svg } from '../components/barcode';
 import { useAuth } from '../auth';
@@ -20,28 +20,27 @@ export const waNumber = (p?: string) => { const d = (p || '').replace(/\D/g, '')
 export default function Customers() {
   const { L, s } = useSettings();
   const { param } = useNav();
-  const [tab, setTab] = useState<'list' | 'refills' | 'shortages'>(param === 'refills' ? 'refills' : param === 'shortages' ? 'shortages' : 'list');
+  const [tab, setTab] = useState<'list' | 'debts' | 'refills' | 'shortages'>(param === 'refills' || param === 'shortages' || param === 'debts' ? param : 'list');
   const arrived = useLiveQuery(() => db.requests.where('status').equals('arrived').count(), []) || 0;
   const all = useLiveQuery(() => db.customers.toArray(), []) || [];
   const dueN = dueRefills(all, s.refillDaysBefore).length;
-  const [q, setQ] = useState(''); const [onlyDebt, setOnlyDebt] = useState(false);
+  const [q, setQ] = useState(''); const onlyDebt = tab === 'debts';
   const [edit, setEdit] = useState<Customer | 'new' | null>(null);
   useEffect(() => { if (param?.startsWith('edit:')) void db.customers.get(param.slice(5)).then((c) => c && setEdit(c)); }, [param]); // from the search on the home page
-  const list = (useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || []).filter((c) => matches(q, c.name, c.phone, cardCode(c.id)) && (!onlyDebt || c.balance > 0));
+  const list = (useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || []).filter((c) => matches(q, c.name, c.phone, cardCode(c.id)) && (!onlyDebt || c.balance > 0)).sort((a, b) => (onlyDebt ? b.balance - a.balance : 0));
   const totalDebt = list.reduce((a, c) => a + Math.max(0, c.balance), 0);
   return (
     <>
       <div className="head"><h1>{L('الزبائن والديون', 'Customers & debts')}<Help id="customers" /></h1><button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('زبون جديد', 'New customer')}</button></div>
-      <div className="tabs" data-tour="customers-tabs"><button className={'tab' + (tab === 'list' ? ' on' : '')} onClick={() => setTab('list')}>{L('الزبائن', 'Customers')}</button><button className={'tab' + (tab === 'refills' ? ' on' : '')} onClick={() => setTab('refills')}>{L('تذكير الأدوية المزمنة', 'Refill reminders')}{dueN > 0 && <> (<span className="num">{dueN}</span>)</>}</button><button className={'tab' + (tab === 'shortages' ? ' on' : '')} onClick={() => setTab('shortages')}>{L('النواقص المطلوبة', 'Requested shortages')}{arrived > 0 && <> (<span className="num">{arrived}</span>)</>}</button></div>
+      <PageTabs tour="customers-tabs" value={tab} onPick={setTab} tabs={[['list', L('الكل', 'All')], ['debts', L('الديون', 'Debts')], ['refills', L('موعد دواهن', 'Refills due'), dueN], ['shortages', L('ناقص', 'Shortages'), arrived]]} />
       {tab === 'refills' ? <RefillsTab /> : tab === 'shortages' ? <ShortagesTab /> : <>
-      <div className="row"><input className="in" style={{ flex: 1 }} placeholder={L('بحث بالاسم أو الرقم', 'Search name or phone')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
-        <label className="check"><input type="checkbox" checked={onlyDebt} onChange={(e) => setOnlyDebt(e.target.checked)} />{L('اللي عليهم دين بس', 'Only with debt')}</label></div>
-      <div className="card spread"><span className="muted">{L('مجموع الديون', 'Total debts')}<Help id="customers.debt" /></span><span className="big"><Money v={totalDebt} /></span></div>
-      <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('الاسم', 'Name')}</th><th>{L('الهاتف', 'Phone')}</th><th>{L('أمراض مزمنة', 'Chronic')}</th><th>{L('الرصيد', 'Balance')}</th></tr></thead>
-        <tbody>{list.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td data-l={L('الاسم', 'Name')}><b>{c.name}</b></td><td data-l={L('الهاتف', 'Phone')}><span className="num">{c.phone}</span></td><td data-l={L('أمراض مزمنة', 'Chronic')} className="muted">{c.chronic}</td><td data-l={L('الرصيد', 'Balance')}>{c.balance > 0 ? <><span className="pill r"><Money v={c.balance} /></span>{!!c.debtLimit && c.balance > c.debtLimit && <span className="small" style={{ color: 'var(--red)' }}> {L('فوق الحد', 'over the limit')}</span>}</> : <span className="pill g">{L('ما عليه شي', 'Clear')}</span>}</td></tr>)}</tbody></table>
-        {!list.length && <Empty>{L('ما في زبائن', 'No customers')}</Empty>}</div>
+      <input className="in" placeholder={L('بحث بالاسم أو الرقم', 'Search name or phone')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
+      {onlyDebt && <div className="card spread"><span className="muted">{L('مجموع الديون', 'Total debts')}<Help id="customers.debt" /></span><span className="big"><Money v={totalDebt} /></span></div>}
+      <div className="card scroll"><table className="tbl stack"><thead><tr><th>{L('الاسم', 'Name')}</th><th>{L('الهاتف', 'Phone')}</th><th className="col-x">{L('أمراض مزمنة', 'Chronic')}</th><th>{L('الرصيد', 'Balance')}</th></tr></thead>
+        <tbody>{list.map((c) => <tr key={c.id} className={'click' + (edit && edit !== 'new' && edit.id === c.id ? ' open' : '')} onClick={() => setEdit(c)}><td data-l={L('الاسم', 'Name')}><b>{c.name}</b></td><td data-l={L('الهاتف', 'Phone')}><span className="num">{c.phone}</span></td><td data-l={L('أمراض مزمنة', 'Chronic')} className="muted col-x">{c.chronic}</td><td data-l={L('الرصيد', 'Balance')}>{c.balance > 0 ? <><span className="pill r"><Money v={c.balance} /></span>{!!c.debtLimit && c.balance > c.debtLimit && <span className="small" style={{ color: 'var(--red)' }}> {L('فوق الحد', 'over the limit')}</span>}</> : <span className="pill g">{L('ما عليه شي', 'Clear')}</span>}</td></tr>)}</tbody></table>
+        {!list.length && <Empty>{onlyDebt ? L('ما حدا عليه دين.', 'Nobody owes anything.') : L('ما في زبائن', 'No customers')}</Empty>}</div>
       </>}
-      {edit && <CustomerModal c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {edit && <CustomerModal key={edit === 'new' ? 'new' : edit.id} c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </>
   );
 }

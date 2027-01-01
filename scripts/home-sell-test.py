@@ -82,7 +82,7 @@ with sync_playwright() as p:
     # ---- cards and options
     look('واحدول').click(button='right'); a.wait_for_timeout(400); check('right click opens the details and sells nothing', a.locator('.modal').count() == 1 and not lines()); a.keyboard.press('Escape'); a.wait_for_timeout(300)
     b = a.locator('.prod', has_text='واحدول').first.bounding_box(); a.mouse.move(b['x'] + 30, b['y'] + 30); a.mouse.down(); a.wait_for_timeout(750); a.mouse.up(); a.wait_for_timeout(300); check('so does holding it', a.locator('.modal').count() == 1 and not lines(), lines()); a.keyboard.press('Escape'); a.wait_for_timeout(300)
-    a.click('[data-tour="pos-more"]'); a.click('[data-tour="pos-history"]'); a.wait_for_timeout(500); check('invoices and returns are in the options', a.locator('[data-tour="pos-day"]').count() == 1); a.click('[data-tour="pos-back"]')
+    a.click('.page-tabs [data-tab="invoices"]'); a.wait_for_timeout(500); check('invoices and returns have their tab', a.locator('[data-tour="pos-day"]').count() == 1); a.click('.page-tabs [data-tab="sell"]')
     # ---- one search
     nav('home'); f = a.locator('[data-tour="home-find"] input'); ls = a.locator('.find-list')
     def find(x): f.fill(x); a.wait_for_timeout(500)

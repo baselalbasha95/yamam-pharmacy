@@ -156,13 +156,13 @@ with sync_playwright() as p:
     section('sold', sold)
 
     def money():
-        a.wait_for_timeout(500); nav(a, 'settings'); t = a.locator('[data-tour="settings-store"]').inner_text(); check('the store link text: it stays the same', 'الرابط ثابت' in t and 'ابعت الرابط الجديد' not in t)
+        a.wait_for_timeout(500); nav(a, 'settings'); a.click('.page-tabs [data-tab="store"]'); t = a.locator('[data-tour="settings-store"]').inner_text(); check('the store link text: it stays the same', 'الرابط ثابت' in t and 'ابعت الرابط الجديد' not in t)
         T = ('items', 'batches', 'sales', 'ledger', 'payments', 'purchases', 'expenses', 'shifts', 'customers', 'suppliers', 'drugref'); idle = lambda x: not [r for t_ in (*T, 'shared', 'audit') for r in rows(x, t_) if r.get('_dirty')]
         a.evaluate(WRITE, ['drugref', [{'id': 'd1', 'name': 'R', 'price': 2000, 'pharmacistPrice': 1800, 'source': 'x', 'updatedOn': '2026-01-01'}]]); a.evaluate(WRITE, ['expenses', [{'id': 'e1', 'at': 1, 'amount': 700, 'reason': 'x', 'device': 'D'}]])
         a.evaluate(WRITE, ['ledger', [{'id': 'pt', 'at': 1, 'partyId': rows(a, 'customers')[0]['id'], 'party': 'points', 'delta': 40, 'ref': 'x'}]]); a.evaluate(WRITE, ['shifts', [{'id': 's1', 'device': 'D', 'openedAt': 1, 'closedAt': 2, 'openingCash': 1000, 'counted': 5000, 'expected': 4500}]])
         for x in (a, b, a): poke(x); x.wait_for_timeout(1500)
         until(a, lambda: idle(a)); until(b, lambda: one(b, 'expenses', 'e1')); old = {t_: {r['id']: r for r in rows(a, t_)} for t_ in T}
-        def openc(x, f='0.01'): nav(x, 'settings'); x.locator('[data-tour="settings-convert"] input').fill(f); x.locator('[data-tour="settings-convert"] button').first.click(); x.locator('[data-tour="convert-go"]').wait_for(timeout=5000)
+        def openc(x, f='0.01'): nav(x, 'settings'); x.click('.page-tabs [data-tab="pharmacy"]'); x.locator('[data-tour="settings-convert"] input').fill(f); x.locator('[data-tour="settings-convert"] button').first.click(); x.locator('[data-tour="convert-go"]').wait_for(timeout=5000)
         openc(a); m = a.locator('.modal').inner_text(); check('the window shows the debts before and after', 'ديون الزبائن' in m and 'ما حدا يبيع' in m, m); shot(a, 'convert')
         a.route('**/records/records*', lambda r: r.abort()); a.locator('[data-tour="convert-go"]').click(); no = until(a, lambda: a.locator('.modal .alert.r').count(), 20)
         check('without the cloud it refuses and changes nothing', no and one(a, 'items', 't5')['price'] == 1000, a.locator('.modal').inner_text()); a.unroute('**/records/records*')

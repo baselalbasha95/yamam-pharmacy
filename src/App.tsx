@@ -11,7 +11,8 @@ import { setApp } from './aiActions';
 import { db } from './db';
 import { THEME_COLORS, useSettings } from './settings';
 import { LookPicker } from './components/LookPicker';
-import { Icon, Modal } from './components/ui';
+import { Icon, Modal, useAway } from './components/ui';
+import { ZoomPick } from './components/LookPicker';
 import { FindAll } from './components/FindAll';
 import { StartPage } from './components/GettingStarted';
 import Dashboard from './pages/Dashboard';
@@ -61,7 +62,7 @@ export default function App() {
   const read = (): Route => { const h = location.hash.slice(1) as Route; return ROUTES.includes(h) ? h : 'home'; };
   const [route, setRoute] = useState<Route>(read);
   const [param, setParam] = useState<string | undefined>();
-  const [topMenu, setTopMenu] = useState(false);
+  const [topMenu, setTopMenu] = useState(false); const meRef = useRef<HTMLDivElement>(null); useAway(topMenu, meRef, () => setTopMenu(false));
   const [mini, setMini] = useState(() => { try { return localStorage.getItem('navMini') === '1'; } catch { return false; } });
   const toggleMini = () => setMini((v) => { try { localStorage.setItem('navMini', v ? '0' : '1'); } catch { /* private mode */ } return !v; });
   usePresenceBeat(user, route);
@@ -136,10 +137,10 @@ export default function App() {
   );
 
   // her circle and its menu: in the top bar, and on the sell page (no top bar there) beside the waiting invoices
-  const me = <div className="me" data-tour="topbar">
+  const me = <div className="me" data-tour="topbar" ref={meRef}>
               {sync.status !== 'off' && sync.status !== 'idle' && <button className="topbar-chip" onClick={() => syncNow()} title={sync.error || syncText}><span style={{ width: 8, height: 8, borderRadius: 4, background: syncDot }} /><span className="hide-sm">{syncText}</span></button>}
               <button className="topbar-user" data-tour="topbar-menu" title={user.name} aria-haspopup="menu" aria-expanded={topMenu} aria-label={L('قائمتك', 'Your menu')} onClick={() => setTopMenu((v) => !v)}>{user.name.trim().charAt(0)}{sync.status !== 'off' && <i className="topbar-sync" style={{ background: syncDot }} />}</button>
-              {topMenu && <><div className="top-menu-bg" onClick={() => setTopMenu(false)} /><div className="top-menu" role="menu" onClick={() => setTopMenu(false)}>
+              {topMenu && <><div className="top-menu" role="menu" onClick={() => setTopMenu(false)}>
                 <div className="top-menu-me"><b>{user.name}</b><span className="small muted">{roleLabel(user.role, L)}</span></div>
                 {PAGE_TOURS[route] && <button role="menuitem" onClick={() => setPageTour(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>{L('جولة على هالصفحة', 'Tour of this page')}</button>}
                 <div className="top-menu-look" data-tour="topbar-look" onClick={(e) => e.stopPropagation()}>
@@ -149,6 +150,7 @@ export default function App() {
                   <span className="small muted">{L('لون التطبيق (هالجهاز بس)', 'App colour (this device only)')}</span>
                     <div className="top-menu-colors" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>{THEME_COLORS.map(([k, n, c]) => <button key={k} role="radio" aria-checked={s.theme === k} title={L(n[0], n[1])} aria-label={L(n[0], n[1])} className={s.theme === k ? 'on' : ''} style={{ background: c }} onClick={(e) => revealChange(() => { document.documentElement.dataset.theme = k; void save({ theme: k }); }, e.clientX, e.clientY)} />)}</div>
                   </>}
+                  <ZoomPick />
                 </div>
                 {!inNativeApp() && (/Android/i.test(navigator.userAgent) || !isInstalled()) && <div className="top-menu-install" data-tour="topbar-install" onClick={(e) => e.stopPropagation()}>
                   {/Android/i.test(navigator.userAgent) ? <a className="btn pri" href={APK_URL}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>{L('نزّلي تطبيق الأندرويد', 'Download the Android app')}</a> : <InstallButton />}
@@ -190,7 +192,7 @@ export default function App() {
           <button data-tour="nav-more" className={'nav' + (!mobile.includes(route) ? ' on' : '')} onClick={() => setMore(true)}><Icon n="more" />{L('المزيد', 'More')}</button>
         </nav>
         <FeedbackFab route={route} onList={() => go('feedback')} />
-        <AIFab route={route} onSettings={() => go('settings')} onShortages={() => go('customers', 'shortages')} />
+        <AIFab route={route} onSettings={() => go('settings', 'devices')} onShortages={() => go('customers', 'shortages')} />
         {note && <NoteModal route={route} onClose={() => setNote(false)} onList={() => { setNote(false); go('feedback'); }} />}
         {tour && <Tour go={(r) => go(r as Route)} onClose={endTour} />}
         {!tour && news && <Tour go={(r) => go(r as Route)} onClose={endNews} steps={news} />}

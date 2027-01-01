@@ -124,7 +124,7 @@ with sync_playwright() as p:
         if a.locator('input[type=password]').count(): a.locator('input[type=password]').first.fill('1234'); a.keyboard.press('Enter'); a.wait_for_timeout(1000)
         close_tours(a); nav(a, 'home'); a.wait_for_timeout(1500); check('a pharmacist does not see costs on the home page', not re.search(r'كلفة\s+[\d.]', a.locator('.main').inner_text()) and a.locator('[data-tour="auto-prices"]').count() == 1)
         nav(a, 'items')
-        with a.expect_download() as d: a.locator('button:has-text("تصدير")').first.click()
+        with a.expect_download() as d: (a.click('[data-tour="items-more"]'), a.locator('.pos-menu button:has-text("تصدير")').first.click())
         head = open(d.value.path(), encoding='utf-8-sig').readline(); check('nor in the exported medicines', 'price' in head and 'cost' not in head, head)
         a.locator('table.item-rows tbody tr').first.click(); a.wait_for_timeout(600); check('nor in the boxes of a medicine', a.locator('.modal th:has-text("الكلفة")').count() == 0 and a.locator('.modal th').count() > 0)
     section('hidden', hidden)

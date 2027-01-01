@@ -19,7 +19,7 @@ import { invoiceTotals } from './invoice';
 import { LOOKS, loadLook } from './looks';
 import { matchMedicine } from './match';
 import { setWebState } from './orders';
-import { groupName, pinItem, readPins } from './pins';
+import { groupName, changePins, pinItem, readPins } from './pins';
 import { lineQty, partLine, qtyText, shownQty, splits } from './parts';
 import { firstPrice, newPrice, readAmount, roundMoney } from './prices';
 import { CURRENCY_PRESETS, THEME_COLORS, type AppSettings } from './settings';
@@ -289,9 +289,17 @@ const ACTS: Record<string, Act> = {
     return { title: c.L('إتلاف دوا', 'Dispose of a medicine'), rows: [[fullName(it), qtyText(b.qty, it, c.L)], [c.L('السبب', 'Reason'), c.L(...REASONS[why])]], args: { item: ref(it), qty: a.qty, ...(b.strip ? { unit: 'strip' } : {}), reason: why, ...(has(a.note) ? { note: str(a.note, 200) } : {}) }, run: async () => { await commitDisposal(lines, str(a.note, 200) || undefined); return { text: c.L('طلع من المخزون، وورقة الإتلاف جاهزة للطباعة.', 'Out of stock; the disposal paper is ready to print.'), go: ['dispose'] }; } };
   } },
   pin: { perm: 'items.edit', desc: 'pin {item, group?, remove?: true}: pin a medicine on the sell page in a group (the fastest ones when no group is said), or take it off.', prep: async (a, c) => {
-    const it = await oneItem(a.item), gs = await readPins(), off = yes(a.remove), q = norm(str(a.group)), on = gs.filter((g) => g.ids.includes(it.id)), g = q ? gs.find((x) => norm(groupName(x, c.L)) === q || x.id === str(a.group)) : off ? (on.length === 1 ? on[0] : undefined) : gs[0];
+    const it = await oneItem(a.item), gs = await readPins(), off = yes(a.remove), q = norm(str(a.group)), on = gs.filter((g) => g.ids.includes(it.id)), g = q ? gs.find((x) => norm(groupName(x, c.L)) === q || x.id === str(a.group)) : off ? (on.length === 1 ? on[0] : undefined) : gs.find((x) => x.id === 'quick') || gs[0];
     if (off && !on.length) throw new Ask('it is not pinned'); if (!g) throw new Ask('which group?', gs.map((x) => groupName(x, c.L))); if (g.ids.includes(it.id) !== off) throw new Ask(off ? 'it is not in that group' : 'it is already pinned there');
     return { title: off ? c.L('شيل التثبيت', 'Unpin') : c.L('تثبيت بصفحة البيع', 'Pin on the sell page'), rows: [[fullName(it), groupName(g, c.L)]], args: { item: ref(it), group: g.id, ...(off ? { remove: true } : {}) }, run: async () => { await pinItem(it.id, g.id, !off); return { text: off ? c.L('انشال من المثبّتة.', 'Unpinned.') : c.L('صار مثبّت بصفحة البيع.', 'Pinned on the sell page.') }; } };
+  } },
+  pin_group: { perm: 'items.edit', desc: 'pin_group {name, delete?: true, rename?}: make a new group of medicines (sell page and medicines page), rename one, or delete one (the medicines themselves stay).', prep: async (a, c) => {
+    const name = str(a.name, 60), gs = await readPins(), g = gs.find((x) => norm(groupName(x, c.L)) === norm(name) || x.id === name), to = str(a.rename, 24), del = yes(a.delete); if (!name) throw new Ask('the name of the group is needed');
+    if ((del || to) && !g) throw new Ask('no such group', gs.map((x) => groupName(x, c.L))); if (!del && !to && g) throw new Ask('there is already a group with this name'); const old = g ? groupName(g, c.L) : '';
+    return { title: del ? c.L('حذف مجموعة', 'Delete a group') : to ? c.L('تغيير اسم مجموعة', 'Rename a group') : c.L('مجموعة جديدة', 'New group'), rows: [[old || name, del ? `${g!.ids.length} ${c.L('دوا (بيضلوا بالأصناف)', 'medicines (they stay in the items)')}` : to]], args: { name: g?.id || name, ...(del ? { delete: true } : {}), ...(to ? { rename: to } : {}) }, run: async () => {
+      await changePins((all) => (del ? all.filter((x) => x.id !== g!.id) : to ? all.map((x) => (x.id === g!.id ? { ...x, name: to } : x)) : [...all, { id: uid(), name: name.slice(0, 24), pic: 'box-blue', ids: [] }]));
+      return { text: del ? c.L('انحذفت المجموعة.', 'The group was deleted.') : c.L('انحفظت المجموعة.', 'The group was saved.') };
+    } };
   } },
   receive_goods: { perm: 'suppliers', desc: 'receive_goods {supplier?, lines:[{name, qty (boxes, with the free ones), bonus? (free boxes in qty), cost (one box), expiry: YYYY-MM, batchNo?, isNew?: true, price?}], invoiceNo?, paid?, method?}: goods that arrived from a warehouse; also from a photo of its invoice. isNew: true for a medicine not in the items yet.', prep: async (a, c) => {
     const all = await db.items.toArray(), sup = has(a.supplier) ? await supplier(a.supplier) : undefined, got = list(a.lines); if (!got.length) throw new Ask('what arrived? medicines with quantity, cost and expiry');

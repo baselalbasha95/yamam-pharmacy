@@ -1,3 +1,4 @@
+import { zoom } from './zoom';
 // Visual effects: glass, depth, motion and 3D tilt. No libraries, only transform/opacity animations (GPU, 60fps).
 // <html data-fx="on|off"> decides glass and motion; prefers-reduced-motion always switches motion off.
 export type FxMode = 'auto' | 'on' | 'off';
@@ -55,10 +56,10 @@ export function startRipple() {
     const el = (e.target as HTMLElement).closest?.(RIPPLE) as HTMLElement | null;
     if (!el || (el as HTMLButtonElement).disabled) return;
     const r = el.getBoundingClientRect();
-    const d = Math.max(r.width, r.height) * 2.2;
+    const z = zoom(), d = (Math.max(r.width, r.height) * 2.2) / z;
     const s = document.createElement('span');
     s.className = 'ripple';
-    s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+    s.style.cssText = `width:${d}px;height:${d}px;left:${(e.clientX - r.left) / z - d / 2}px;top:${(e.clientY - r.top) / z - d / 2}px`;
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     el.classList.add('has-ripple');
     el.appendChild(s);
@@ -71,7 +72,7 @@ export function flyToCart(from: Element) {
   const target = [document.querySelector('.cartbar'), document.getElementById('cart')].find((t) => t && (t as HTMLElement).offsetParent !== null) as HTMLElement | undefined;
   from.classList.remove('added'); void (from as HTMLElement).offsetWidth; from.classList.add('added');
   if (!motionOn() || !target) return;
-  const a = from.getBoundingClientRect(); const b = target.getBoundingClientRect();
+  const z = zoom(), at = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left / z, top: r.top / z, width: r.width / z, height: r.height / z }; }, a = at(from), b = at(target);
   const dot = document.createElement('span'); dot.className = 'fly-dot';
   const x0 = a.left + a.width / 2 - 14; const y0 = a.top + a.height / 2 - 14;
   const x1 = b.left + Math.min(b.width / 2, 60) - 14; const y1 = b.top + Math.min(b.height / 2, 30) - 14;

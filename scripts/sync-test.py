@@ -26,7 +26,7 @@ def setup(pg, name, sample, prefix):
     if sample: pg.check("input[type=checkbox]")
     pg.click("button.btn.pri"); pg.wait_for_timeout(1500); close_tours(pg); pg.wait_for_timeout(300)
     make_admin(pg); close_tours(pg)
-    pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(700)
+    pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(700); pg.click('.page-tabs [data-tab="devices"]'); pg.wait_for_timeout(300)
     if not pg.locator("input[placeholder='http://192.168.1.10:8090']").is_visible(): pg.click("summary:has-text('PocketBase')")  # folded where the cloud is available
     pg.fill("input[placeholder='http://192.168.1.10:8090']", URL.rstrip('/'))
     sec = pg.locator("section", has_text="المزامنة بين الأجهزة")
@@ -72,7 +72,7 @@ with sync_playwright() as p:
     A.on("response", lambda r: print("A>", r.status, [(i['table'], i['updated'], (i['data'] or {}).get('no')) for i in r.json()['items']][:6]) if '/api/' in r.url and r.request.method=='GET' else None)
     for _ in range(2):
         for pg in (A,B):
-            pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(400)
+            pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(400); pg.click('.page-tabs [data-tab="devices"]'); pg.wait_for_timeout(300)
             pg.locator("text=زامن هلق").click(); pg.wait_for_timeout(2500)
     print("A since", [x for x in A.evaluate(READ,"settings") if x['key']=='syncSince'], "B since", [x for x in B.evaluate(READ,"settings") if x['key']=='syncSince'])
     print("A synced", snapshot(A)); print("B synced", snapshot(B))
@@ -81,12 +81,12 @@ with sync_playwright() as p:
     A.click("text=أم أحمد"); A.wait_for_timeout(300)
     A.once("dialog", lambda d: d.accept()); A.click(".modal button.btn.danger:text-is('حذف') >> nth=-1"); A.wait_for_timeout(500)
     for pg in (A,B,A,B):
-        pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(400); pg.locator("text=زامن هلق").click(); pg.wait_for_timeout(2500)
-    A.evaluate("location.hash='settings'"); A.wait_for_timeout(500)
+        pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(400); pg.click('.page-tabs [data-tab="devices"]'); pg.wait_for_timeout(300); pg.locator("text=زامن هلق").click(); pg.wait_for_timeout(2500)
+    A.evaluate("location.hash='settings'"); A.wait_for_timeout(500); A.click('.page-tabs [data-tab="devices"]'); A.wait_for_timeout(300)
     print("A sync box:", A.locator("section", has_text="المزامنة بين الأجهزة").locator(".alert").all_inner_texts())
     print("B sync box:", B.locator("section", has_text="المزامنة بين الأجهزة").locator(".alert").all_inner_texts())
     print("after delete A", snapshot(A)["customers"], "B", snapshot(B)["customers"])
-    B.evaluate("location.hash='pos'"); B.wait_for_timeout(500); B.click('[data-tour="pos-more"]'); B.click('[data-tour="pos-history"]'); B.wait_for_timeout(500)
+    B.evaluate("location.hash='pos'"); B.wait_for_timeout(500); B.click('.page-tabs [data-tab="invoices"]'); B.wait_for_timeout(500)
     B.screenshot(path="/home/claude/shots/sync-B-history.jpg", type="jpeg", quality=70)
     A.evaluate("location.hash='home'"); A.wait_for_timeout(800); A.screenshot(path="/home/claude/shots/sync-A-home.jpg", type="jpeg", quality=70)
     b.close()

@@ -34,7 +34,7 @@ with sync_playwright() as p:
     pg.click(".modal >> text=أغلق وطبّع التقرير"); pg.wait_for_timeout(800)
     pg.screenshot(path="/home/claude/shots/v3-report.jpg",type="jpeg",quality=70)
     pg.click(".modal button:text-is('تم')"); pg.wait_for_timeout(300)
-    pg.evaluate("location.hash='customers'"); pg.wait_for_timeout(500); pg.click("text=تذكير الأدوية المزمنة"); pg.wait_for_timeout(500)
+    pg.evaluate("location.hash='customers'"); pg.wait_for_timeout(500); pg.click('.page-tabs [data-tab="refills"]'); pg.wait_for_timeout(500)
     pg.screenshot(path="/home/claude/shots/v3-refills.jpg",type="jpeg",quality=70)
     print("refills:", pg.locator(".cart-line b").all_inner_texts())
     print("wa:", pg.locator("a.btn.pri").first.get_attribute("href")[:200])

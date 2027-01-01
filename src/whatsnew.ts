@@ -16,8 +16,16 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2027-01-01d', steps: [
+    { route: 'pos', sel: '[data-tour="pos-tabs"]', t: ['البيع صار أربع صفحات', 'Sell now has four pages'], b: ['الأدوية، المجموعات، الطلبات، والفواتير. والفاتورة بتضل مفتوحة جنبهن كلهن، فما بتضيع وانتي عم تتنقلي.', 'Medicines, Groups, Orders and Invoices. The invoice stays open beside all of them.'] },
+    { route: 'pos', sel: '[data-tour="grp-page"]', click: '[data-tab="groups"]', t: ['المجموعات صار إلها صفحة', 'Groups have their own page'], b: ['أول مرة؟ «اقترحلي مجموعات» بيجهّزهن بكبسة. و«رتّبي» بيخلّيكي تحذفي وتضيفي وتنقلي بكبسة، وإذا غلطتي: «رجّعيها».', 'First time? "Suggest groups for me" prepares them in one tap. "Arrange" lets you delete, add and move with a tap, and "Put it back" undoes a mistake.'] },
+    { route: 'pos', sel: '[data-tour="pos-orders"]', click: '[data-tab="orders"]', t: ['الطلبات جوّا البيع', 'Orders inside Sell'], b: ['الطلبات الأونلاين والوصفات الناطرة، ومين قرّب دواه يخلص. «حطّيه بالفاتورة» وخلص.', 'Online orders and waiting prescriptions, and whose medicine is due. "Put on the invoice", and done.'] },
+    { route: 'items', sel: '[data-tour="items-tabs"]', click: '[data-tab="items"]', t: ['كل الصفحات بنفس الترتيب', 'Every page in the same order'], b: ['سطر تبويبات واحد فوق، زر واحد كبير، واللي ما بينلزم كتير ورا «⋯». وكبسة على دوا أو زبون بتفتحو جنب القائمة.', 'One row of tabs on top, one main button, and what is rarely needed behind "⋯". A tap on a medicine or customer opens it beside the list.'] },
+    { route: 'items', sel: '[data-tour="items-group-tools"]', click: '[data-tab="groups"]', t: ['شغلة على كل المجموعة', 'One job for a whole group'], b: ['غيّري أسعار مجموعة، اعمليلها عرض، اجرديها أو اطبعي ملصقاتها، كلها سوا.', 'Change the prices of a group, make it an offer, count it or print its labels, all together.'] },
+    { route: 'settings', sel: '[data-tour="zoom-pick"]', click: '[data-tab="look"]', t: ['حجم الشاشة', 'Display size'], b: ['إذا بدك كل شي أكبر أو أصغر: من هون أو من دائرة اسمك. لهالجهاز بس.', 'Want everything larger or smaller? Here, or from the circle with your initial. For this device only.'] },
+  ] },
   { id: '2027-01-01c', steps: [
-    { route: 'pos', sel: '[data-tour="pos-pins"], [data-tour="pos-pin-start"], [data-tour="pos-search"]', t: ['أدويتك المثبّتة', 'Your pinned medicines'], b: ['صار فيكي تثبّتي الأدوية اللي بتبيعيها كتير بمجموعات مع صور. كبسة على المجموعة، وكبسة على الدوا، وصار بالفاتورة. التعبئة من زر الخيارات، أو بكبسة مطوّلة على أي دوا.', 'You can now pin the medicines you sell most in groups with pictures. Tap the group, tap the medicine, and it is on the invoice. Fill them from the options button, or by holding any medicine.'] },
+    { route: 'pos', sel: '[data-tab="groups"]', t: ['أدويتك المثبّتة', 'Your pinned medicines'], b: ['صار فيكي تثبّتي الأدوية اللي بتبيعيها كتير بمجموعات مع صور. كبسة على المجموعة، وكبسة على الدوا، وصار بالفاتورة. التعبئة من تبويب «المجموعات»، أو بكبسة مطوّلة على أي دوا.', 'You can now pin the medicines you sell most in groups with pictures. Tap the group, tap the medicine, and it is on the invoice. Fill them in the Groups tab, or by holding any medicine.'] },
     { route: 'pos', sel: '[data-tour="pos-cart"]', t: ['سعر النت', 'The net price'], b: ['لما يكون في أدوية بالفاتورة بيطلع فوقها زر عين: بيفرجيكي كلفتهن عليكي بلا ربح، وبيختفي لحالو بعد 20 ثانية. الزبون ما بيشوفو.', 'With medicines on the invoice an eye button appears above it: it shows what they cost you without profit, and hides by itself after 20 seconds. The customer never sees it.'] },
     { route: 'dispose', sel: '[data-tour="dispose-new"]', t: ['ورقة إتلاف', 'Disposal paper'], b: ['صفحة جديدة بـ«المزيد»: المنتهي جاهز لحالو، وبتضيفي المكسور أو التالف، وبتنطبع ورقة برقم.', 'A new page under More: expired medicines are ready on it, you add the broken or damaged ones, and a numbered paper is printed.'] },
     { route: 'pos', sel: '[data-tour="pos-more"]', t: ['الترتيب بالسحب صار أوضح', 'Arranging by dragging is clearer'], b: ['لما تمسكي بطاقة لتغيّري مكانها، البطاقة بتمشي مع إصبعك والباقي بيفتحلها الطريق. وسعر الدولار صار يتحدّث لحالو طول النهار.', 'When you hold a card to move it, it follows your finger while the others make room. And the dollar rate now updates by itself through the day.'] },
@@ -87,7 +95,7 @@ export const WHATS_NEW: News[] = [
   ] },
   { id: '2026-12-24a', steps: [
     { route: 'pos', sel: '[data-tour="pos-cart"]', t: ['فحص فوري وانتي عم تبيعي', 'An instant check while you sell'], b: ['التطبيق صار ينبّهك لحالو وبلا نت إذا بالفاتورة دواين بنفس المادة الفعالة، أو إذا الزبون عندو تحسس مسجّل. وإذا الدوا خالص وعندك متلو، بيطلع «في بديل عندك» على بطاقتو وبتضيفيه بكبسة.', 'The app now warns by itself, offline, when two medicines on the invoice share an ingredient or the customer has a recorded allergy. When a medicine is out and you have an equivalent, its card shows "Substitute in stock".'] },
-    { route: 'items', sel: '.tabs button', text: 'بلا مادة فعالة', t: ['كمّلي المواد الفعالة', 'Fill in the ingredients'], b: ['مشان الفحص والبدائل يشتغلوا على كل الأدوية: هالفلتر بيفرجيكي مين ناقصو مادة فعالة، والتطبيق بيقترح وانتي بتراجعي.', 'So the check and substitutes cover every medicine: this filter shows which lack an ingredient; the app suggests and you review.'] },
+    { route: 'items', sel: '[data-tour="items-filter"]', t: ['كمّلي المواد الفعالة', 'Fill in the ingredients'], b: ['مشان الفحص والبدائل يشتغلوا على كل الأدوية: هالفلتر بيفرجيكي مين ناقصو مادة فعالة، والتطبيق بيقترح وانتي بتراجعي.', 'So the check and substitutes cover every medicine: this filter shows which lack an ingredient; the app suggests and you review.'] },
     { route: 'items', sel: '[data-tour="items-pricechange"]', topic: 'items.pricechange' },
     { route: 'items', sel: '[data-tour="items-tabs"]', topic: 'items.fridge' },
     { route: 'customers', topic: 'customers.meds' },
@@ -243,7 +251,7 @@ export const WHATS_NEW: News[] = [
     { route: 'ai', t: ['المايك والمكالمة', 'Microphone and call'], b: ['لما تبعتي ملاحظة أو سؤال والمايك شغّال، بيوقف لحالو وبتفضى الخانة. وبالمكالمة الصوتية المساعد بيستنى لحتى تخلصي حكيك قبل ما يجاوب.', 'Sending a note or question stops the microphone and clears the box. In a voice call the assistant waits until you finish talking.'] },
   ] },
   { id: '2026-12-13a', steps: [
-    { sel: '[data-tour="pos-day"]', route: 'pos', click: 'الفواتير والمرتجعات', t: ['مبيعات كل يوم بالتفصيل', 'Each day\'s sales in detail'], b: ['من البيع › "الفواتير والمرتجعات": اختاري اليوم، وبيطلعلك عدد الفواتير ومجموع مبيع اليوم، وبكل فاتورة كل صنف انباع مع الكمية والسعر. اكبسي على الفاتورة لتشوفيها كاملة.', 'Sell › Invoices & returns: pick a day to see the invoice count and day total; each invoice lists every item with quantity and price.'] },
+    { sel: '[data-tour="pos-day"]', route: 'pos', click: '[data-tab="invoices"]', t: ['مبيعات كل يوم بالتفصيل', 'Each day\'s sales in detail'], b: ['من البيع › "الفواتير والمرتجعات": اختاري اليوم، وبيطلعلك عدد الفواتير ومجموع مبيع اليوم، وبكل فاتورة كل صنف انباع مع الكمية والسعر. اكبسي على الفاتورة لتشوفيها كاملة.', 'Sell › Invoices & returns: pick a day to see the invoice count and day total; each invoice lists every item with quantity and price.'] },
   ] },
   { id: '2026-12-12m', steps: [
     { sel: '[data-tour="settings-store"]', route: 'settings', t: ['صفحة الزبائن أسهل عالتلفون', 'Customer page easier on phones'], b: ['الأدوية صارت بقائمة لحالها بتتمرّر جوّاتها، فالزبون بيوصل لـ"عنّا" والخدمات والتواصل بسرعة. وبطاقة "متوفّر" صارت أوضح بالوضع الغامق.', 'The catalogue scrolls inside its own box, so the rest of the page is quick to reach.'] },
@@ -272,7 +280,7 @@ export const WHATS_NEW: News[] = [
   { id: '2026-12-12g', steps: [
     { route: 'rx', topic: 'rx.answer' },
     { sel: '[data-tour="rx-doctors"]', route: 'rx', topic: 'rx.doctors' },
-    { sel: '.tabs button', text: 'مين بيجيب', route: 'suppliers', topic: 'suppliers.find' },
+    { sel: '[data-tour="suppliers-more"]', route: 'suppliers', topic: 'suppliers.find' },
     { route: 'items', topic: 'items.recall' },
     { route: 'settings', t: ['صفحة الزبائن صارت تطبيق', 'The customer page is now an app'], b: ['الزبون أول ما يفتح صفحة الصيدلية بيطلعلو "ثبّت التطبيق"، وبكبسة بتصير أيقونة صيدليتك على تلفونو. وإذا حط بالسلة دوا بوصفة، بيطلعلو تنبيه يبعت صورة الوصفة.', 'Customers see "Install the app" on the customer page; one tap puts your pharmacy on their phone. A prescription-only item in the basket reminds them to send the prescription.'] },
   ] },
@@ -295,8 +303,8 @@ export const WHATS_NEW: News[] = [
     { sel: '[data-tour="sync-cloud"]', route: 'settings', t: ['المزامنة', 'Sync'], b: ['هون بتشوفي إنها شغّالة. ما في روابط ولا رموز لازم تحفظيها.', 'See here that it is on. No links or codes to keep.'] },
   ] },
   { id: '2026-12-12a', steps: [
-    { sel: '.tabs button:nth-child(2)', route: 'suppliers', t: ['ترجيع وتبديل من الفاتورة', 'Return or exchange from an invoice'], b: ['متل ما طلبتي: بـ "فواتير الشراء" اكبسي على أي فاتورة، بتشوفي شو كان فيها بالزبط وقديش باقي من كل دوا. اختاري كل الفاتورة أو بعض الأدوية، وكبسي "ترجيع" أو "تبديل".', 'As you asked: open any purchase invoice to see exactly what was on it and what is left, then return or exchange all or some of it.'] },
-    { sel: '.tabs button:nth-child(3)', route: 'suppliers', topic: 'suppliers.exchange' },
+    { sel: '[data-tab="pur"]', route: 'suppliers', t: ['ترجيع وتبديل من الفاتورة', 'Return or exchange from an invoice'], b: ['متل ما طلبتي: بـ "فواتير الشراء" اكبسي على أي فاتورة، بتشوفي شو كان فيها بالزبط وقديش باقي من كل دوا. اختاري كل الفاتورة أو بعض الأدوية، وكبسي "ترجيع" أو "تبديل".', 'As you asked: open any purchase invoice to see exactly what was on it and what is left, then return or exchange all or some of it.'] },
+    { sel: '[data-tab="ex"]', route: 'suppliers', topic: 'suppliers.exchange' },
   ] },
   { id: '2026-12-11i', steps: [
     { sel: '[data-tour="settings-look"]', route: 'settings', t: ['ألوان أكتر', 'More colours'], b: ['انضافوا ٦ ألوان، منهن غامقين: فيروزي، كحلي، زيتي، خمري، برقوقي، فحمي. اللون بيمشي على التطبيق وصفحة الزبائن.', 'Six more colours, some deep: teal, navy, olive, burgundy, plum, charcoal.'] },

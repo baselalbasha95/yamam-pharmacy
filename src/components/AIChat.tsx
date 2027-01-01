@@ -1,3 +1,4 @@
+import { zoom } from '../zoom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { db, uid, addShortage, recordPayment, deviceId, getCurrentUser, usableMap, type ChatAction, type ChatMsg, type Customer, type DoAction, type Role, type Feedback } from '../db';
@@ -367,7 +368,7 @@ function CallBar({ info, onClose }: { info: CallInfo; onClose: () => void }) {
   const { go } = useNav();
   const [st, setSt] = useState<CallState>('listening');
   const [heard, setHeard] = useState(''); const [reply, setReply] = useState(''); const [err, setErr] = useState('');
-  const [open, setOpen] = useState(false); const [lastId, setLastId] = useState(''); const [textH, setTextH] = useState(Math.round(innerHeight * 0.3));
+  const [open, setOpen] = useState(false); const [lastId, setLastId] = useState(''); const [textH, setTextH] = useState(Math.round((innerHeight * 0.3) / zoom()));
   const lastMsg = useLiveQuery(() => (lastId ? db.chats.get(lastId) : undefined), [lastId]);
   const alive = useRef(true); const paused = useRef(false);
   const lis = useRef<Listening | null>(null); const talk = useRef<{ cancel: () => void } | null>(null);
@@ -408,7 +409,7 @@ function CallBar({ info, onClose }: { info: CallInfo; onClose: () => void }) {
   // drag the little handle down to open the text (and make it taller), up to fold it back into a small bar
   const drag = (e: { clientY: number }) => {
     const y0 = e.clientY; const h0 = open ? textH : 0; let moved = false;
-    const mv = (ev: PointerEvent) => { const dy = ev.clientY - y0; if (Math.abs(dy) > 6) moved = true; if (!moved) return; const h = Math.max(0, Math.min(innerHeight * 0.75, h0 + dy)); setOpen(h > 40); if (h > 40) setTextH(h); };
+    const mv = (ev: PointerEvent) => { const dy = (ev.clientY - y0) / zoom(); if (Math.abs(dy) > 6) moved = true; if (!moved) return; const h = Math.max(0, Math.min((innerHeight * 0.75) / zoom(), h0 + dy)); setOpen(h > 40); if (h > 40) setTextH(h); };
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (!moved) setOpen((o) => !o); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   };

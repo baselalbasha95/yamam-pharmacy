@@ -41,7 +41,7 @@ CHECK = r"""() => {
   return out;
 }"""
 errs=[]; report=[]
-OPENERS={'items':['صنف جديد','استيراد','نشرة الأسعار','ملصقات'],'customers':['زبون جديد'],'suppliers':['مورد جديد','استلام بضاعة','تبديل جديد'],'rx':['وصفة جديدة'],'cash':['مصروف من الصندوق','افتح الصندوق'],'settings':['موظف جديد'],'home':['كيف تبلّشي']}
+OPENERS={'items':['صنف جديد'],'customers':['زبون جديد'],'suppliers':['مورد جديد','استلام بضاعة','تبديل جديد'],'rx':['وصفة جديدة'],'cash':['مصروف من الصندوق','افتح الصندوق'],'settings':['موظف جديد'],'home':['كيف تبلّشي']}
 def login(m):
     m.goto(BASE); m.wait_for_timeout(3500)
     if m.locator("input.in").count()>=3:
@@ -67,7 +67,7 @@ with sync_playwright() as p:
         m=ctx.new_page(); m.on("pageerror",lambda e,t=tag:errs.append(t+": "+str(e)))
         login(m)
         if 'en' in LANGS:
-            m.evaluate("location.hash='settings'"); m.wait_for_timeout(800); close_tours(m)
+            m.evaluate("location.hash='settings'"); m.wait_for_timeout(800); close_tours(m); m.click('.page-tabs [data-tab="pharmacy"]'); m.wait_for_timeout(300)
             m.locator('select:has(option[value=en])').first.select_option('en'); m.wait_for_timeout(300)
             m.locator('button:has-text("حفظ")').first.click(); m.wait_for_timeout(1500); close_tours(m)
         for r in ROUTES:
@@ -84,6 +84,10 @@ with sync_playwright() as p:
                     name=t.inner_text(timeout=3000).strip()[:14]; t.click(timeout=3000); m.wait_for_timeout(450); check(m,f"{tag}/{r}/tab:{name}")
                     if tag in ('ph',): m.screenshot(path=f"/tmp/au-{tag}-{r}-t{i}.jpg",type="jpeg",quality=40)
                 except Exception as e: errs.append(f"{tag}/{r} tab {i}: {str(e)[:80]}")
+            # the "⋯" menu, and a row open beside the list
+            if m.locator('.main .more-btn').count(): m.locator('.main .more-btn').first.click(); m.wait_for_timeout(300); check(m,f"{tag}/{r}/more"); m.keyboard.press('Escape'); m.wait_for_timeout(200)
+            if m.locator('.main .page-tabs button').count(): m.locator('.main .page-tabs button').first.click(); m.wait_for_timeout(400)
+            if r!='pos' and m.locator('.main tr.click').count(): m.locator('.main tr.click').first.click(); m.wait_for_timeout(500); check(m,f"{tag}/{r}/open-row"); m.locator('.modal button[aria-label]').first.click(); m.wait_for_timeout(300)
             # the page's "new …" windows
             for lab in OPENERS.get(r,[]):
                 bt=m.locator(f".main button:has-text('{lab}')")

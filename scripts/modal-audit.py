@@ -17,6 +17,7 @@ def close_tours(pg):
 with sync_playwright() as p:
     br = p.chromium.launch()
     for (w, h, touch, tag) in [(1180, 820, True, 'tablet'), (390, 844, True, 'phone'), (1366, 860, False, 'pc')]:
+        if os.environ.get('ONLY', tag) != tag: continue
         pg = br.new_context(viewport={'width': w, 'height': h}, has_touch=touch, is_mobile=touch).new_page(); pg.on('dialog', lambda d: d.dismiss())
         pg.goto(B); pg.wait_for_timeout(3000)
         if pg.locator('input.in').count() >= 3:
@@ -28,26 +29,41 @@ with sync_playwright() as p:
         for r in ROUTES:
             pg.evaluate(f"location.hash='{r}'"); pg.wait_for_timeout(900); close_tours(pg)
             pg.evaluate("document.documentElement.dataset.fx='on'")
-            n = pg.locator('.main button').count()
-            for i in range(n):
-                b = pg.locator('.main button').nth(i)
-                try:
-                    if not b.is_visible(): continue
-                    t = b.inner_text().strip()
-                except Exception: continue
-                if not t or any(s in t for s in SKIP) or not (t.startswith('+') or any(x in t for x in WORDS)): continue
-                try: b.scroll_into_view_if_needed(timeout=1500); b.click(timeout=1500)
-                except Exception: continue
-                pg.wait_for_timeout(700)
-                if pg.locator('.modal').count():
-                    seen += 1
-                    res = pg.evaluate("""() => { const m = document.querySelector('.modal'); const r = m.getBoundingClientRect();
-                      const x = r.left + r.width / 2, y = r.top + Math.min(40, r.height / 2); const top = document.elementFromPoint(x, y);
-                      return { inside: r.top >= -1 && r.left >= -1 && r.right <= innerWidth + 1 && r.top < innerHeight - 60, onTop: !!top && m.contains(top), parent: m.parentElement.parentElement === document.body } }""")
-                    if not (res['inside'] and res['onTop'] and res['parent']): bad.append(f'{tag} #{r} "{t[:30]}" {res}'); print('✗', bad[-1], flush=True)
-                    pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
-                    if pg.locator('.modal').count(): pg.locator('.modal button[aria-label]').first.click(); pg.wait_for_timeout(300)
-                if not pg.evaluate("location.hash").endswith(r): pg.evaluate(f"location.hash='{r}'"); pg.wait_for_timeout(700)
+            keys = dict.fromkeys(pg.locator('.main .page-tabs button').evaluate_all('e => e.map((x) => x.dataset.tab)')) or {None: 0}
+            if pg.locator('.main .more-btn').count(): keys['⋯'] = 0
+            keys.pop(None, None) if len(keys) > 1 else None
+            def show(k):
+                if pg.locator('.modal').count(): pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+                if pg.locator('.modal').count(): pg.locator('.modal button[aria-label]').first.click(); pg.wait_for_timeout(200)
+                if pg.evaluate("location.hash.split('/')[0]") != '#' + r: pg.evaluate(f"location.hash='{r}'"); pg.wait_for_timeout(600)
+                if k and not pg.locator('.main .more-btn' if k == '⋯' else f'.main .page-tabs [data-tab="{k}"]').count(): pg.evaluate("location.hash='cash'"); pg.wait_for_timeout(400); pg.evaluate(f"location.hash='{r}'"); pg.wait_for_timeout(800)
+                # the tab, or the menu behind ⋯ (its buttons close it, so it is opened again each time)
+                if k == '⋯':
+                    if not pg.locator('.main .pos-menu').count(): pg.locator('.main .more-btn').first.click(); pg.wait_for_timeout(200)
+                elif k and not pg.locator(f'.main .page-tabs [data-tab="{k}"].on').count(): pg.locator(f'.main .page-tabs [data-tab="{k}"]').click(); pg.wait_for_timeout(500)
+            for k in keys:
+                show(k); scope = '.main .pos-menu button' if k == '⋯' else '.main button:not(.tab):not(.pos-menu button)'; n = pg.locator(scope).count()
+                for i in range(n):
+                    try: show(k)
+                    except Exception: pass
+                    b = pg.locator(scope).nth(i)
+                    try:
+                        if not b.is_visible(): continue
+                        t = b.inner_text().strip()
+                    except Exception: continue
+                    if not t or any(s in t for s in SKIP) or not (t.startswith('+') or any(x in t for x in WORDS)): continue
+                    try: b.scroll_into_view_if_needed(timeout=1500); b.click(timeout=1500)
+                    except Exception: continue
+                    pg.wait_for_timeout(700)
+                    if pg.locator('.modal').count():
+                        seen += 1
+                        res = pg.evaluate("""() => { const m = document.querySelector('.modal'); const r = m.getBoundingClientRect();
+                          const x = r.left + r.width / 2, y = r.top + Math.min(40, r.height / 2); const top = document.elementFromPoint(x, y);
+                          return { inside: r.top >= -1 && r.left >= -1 && r.right <= innerWidth + 1 && r.top < innerHeight - 60, onTop: !!top && m.contains(top), parent: m.parentElement.parentElement === document.body } }""")
+                        if not (res['inside'] and res['onTop'] and res['parent']): bad.append(f'{tag} #{r} "{t[:30]}" {res}'); print('✗', bad[-1], flush=True)
+                        pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+                        if pg.locator('.modal').count(): pg.locator('.modal button[aria-label]').first.click(); pg.wait_for_timeout(300)
+                    if not pg.evaluate("location.hash").endswith(r): pg.evaluate(f"location.hash='{r}'"); pg.wait_for_timeout(700)
         pg.context.close()
     br.close()
 print(f'{seen} windows opened, {len(bad)} wrong')

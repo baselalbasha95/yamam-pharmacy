@@ -64,8 +64,8 @@ html.lk[data-look=shop][data-motion=on] .shop-pin:not(.done){animation:look-pin 
   html.lk[data-look=shop] .at-home .topbar{background:#fff}
   html.lk[data-look=shop] .at-home .find{background:var(--bg)}
   html.lk[data-look=shop] .at-home .wrap{grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto auto 1fr}
-  html.lk[data-look=shop] .at-home .wrap>.look-shop{grid-column:2;grid-row:1/5;position:sticky;top:76px;height:calc(100dvh - 110px);min-height:500px;max-height:820px;width:100%;aspect-ratio:auto}
-  html.lk[data-look=shop] .at-home .wrap>.home-nums{grid-column:2;grid-row:1/5;position:sticky;top:calc(min(100dvh - 110px,820px) + 76px - 176px);margin:calc(max(500px,min(100dvh - 110px,820px)) - 164px) 14px 0;align-self:start;z-index:2}
+  html.lk[data-look=shop] .at-home .wrap>.look-shop{grid-column:2;grid-row:1/5;position:sticky;top:76px;height:calc(var(--vh) - 110px);min-height:500px;max-height:820px;width:100%;aspect-ratio:auto}
+  html.lk[data-look=shop] .at-home .wrap>.home-nums{grid-column:2;grid-row:1/5;position:sticky;top:calc(min(var(--vh) - 110px,820px) + 76px - 176px);margin:calc(max(500px,min(var(--vh) - 110px,820px)) - 164px) 14px 0;align-self:start;z-index:2}
 }
 /* selling: shelves */
 html.lk[data-look=shop] .at-pos .results{gap:14px 0}

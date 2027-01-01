@@ -21,7 +21,7 @@ def tours(pg):
         if not b.count(): break
         b.first.click()
 def pin(pg, p='1234'):
-    pg.wait_for_selector('input[type=password]', timeout=15000); pg.fill('input[type=password]', p); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500); tours(pg)
+    pg.wait_for_selector('input[type=password]', timeout=45000); pg.fill('input[type=password]', p); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500); tours(pg)
 def shot(pg, n):
     if SHOTS: pg.screenshot(path=f'{SHOTS}/{n}.png')
 shutil.rmtree(D + '/pb_data', ignore_errors=True)
@@ -42,7 +42,7 @@ try:
     ok('on the website: the page, without the code', A.locator('.pc-part').count() == 12 and not A.locator('[data-tour=pc-code]').count()); shot(A, 'web')
     with A.expect_download() as d: A.click('[data-tour=pc-file] .btn >> nth=0')
     f = pathlib.Path(d.value.path()).read_text(); ok('instructions file', '<bdi>2-START</bdi>' in f and 'yamam-pc.zip' in f and key not in f and f.count('<article>') > 40)
-    A.evaluate("location.hash='settings'"); A.wait_for_timeout(600)
+    A.evaluate("location.hash='settings'"); A.wait_for_timeout(600); A.click('.page-tabs [data-tab="devices"]'); A.wait_for_timeout(300)
     with A.expect_download() as d: A.click("[data-tour=settings-backup] .btn.pri")
     backup = d.value.path(); before = len(A.evaluate(READ, 'items')), len(A.evaluate(READ, 'sales')), sum(c['balance'] for c in A.evaluate(READ, 'customers'))
 

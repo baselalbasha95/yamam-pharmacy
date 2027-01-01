@@ -14,7 +14,7 @@ interface Row { b: Batch; i?: Item; qty: number; reason: DisposeReason }
 type LL = (a: string, e: string) => string;
 const day = (d: string, L: LL) => (d >= '9999' ? L('بلا تاريخ', 'no date') : d);
 
-export default function Dispose() {
+export default function Dispose({ inside }: { /** a tab of the medicines page */ inside?: boolean }) {
   const { L } = useSettings(); const { can } = useAuth(); const money = can('profit'); // what it cost
   const d = useLiveQuery(async () => {
     const [items, batches, papers, users] = await Promise.all([db.items.orderBy('name').toArray(), db.batches.filter((b) => b.qty > 0).toArray(), db.adjusts.filter((a) => !!a.doc).toArray(), db.users.toArray()]);
@@ -51,9 +51,9 @@ export default function Dispose() {
     </div>); };
   return (
     <>
-      <div className="head"><h1>{L('إتلاف أدوية', 'Dispose of medicines')}<Help id="dispose" /></h1></div>
+      {!inside && <div className="head"><h1>{L('إتلاف أدوية', 'Dispose of medicines')}<Help id="dispose" /></h1></div>}
       <div className="card col" data-tour="dispose-new" style={{ gap: 12 }}>
-        <h2>{L('ورقة إتلاف جديدة', 'New disposal paper')}</h2>
+        <h2>{L('ورقة إتلاف جديدة', 'New disposal paper')}{inside && <Help id="dispose" />}</h2>
         <Field label={L('في شي انكسر أو تلف؟ ضيفيه', 'Something broken or damaged? Add it')}><input className="in" data-tour="dispose-add" placeholder={L('اسم الدوا أو الباركود…', 'Medicine name or barcode…')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && found.length === 1) pick(found[0]); }} /></Field>
         {found.length > 0 && <div className="pin-list">{found.map((i) => <button key={i.id} onClick={() => pick(i)}><span>{fullName(i)}</span><Icon n="plus" /></button>)}</div>}
         {q.trim() && !found.length && <span className="small muted">{L('ما في دوا صالح بهالاسم بالمخزون. المنتهي جاهز تحت لحالو.', 'No valid stock with that name. Expired ones are already listed below.')}</span>}

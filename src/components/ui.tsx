@@ -1,12 +1,16 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type Ref, type RefObject } from 'react';
 import { readAmount, typeAmount } from '../prices';
 import { useSettings } from '../settings';
 import { boxesAnd, partWord, splits, type PartOf, type Split } from '../parts';
 
-/** `side`: on wide screens the window slides in from the side as a detail panel (the list stays visible beside it). */
+let sideOpen = 0;
+/** `side`: on wide screens the window is a panel beside the list (v0.44): the list stays usable, a tap on another row shows that one.
+ *  Once something is typed in it the page behind is closed off, so a tap outside cannot throw the change away. */
 export function Modal({ title, onClose, children, footer, side }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; side?: boolean }) {
-  const { L } = useSettings();
+  const { L } = useSettings(); const [typed, setTyped] = useState(false);
+  const [still] = useState(() => !!side && sideOpen > 0); // another row of the same list: no sliding in again
+  useEffect(() => { if (!side) return; sideOpen++; return () => { sideOpen--; }; }, [side]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -15,8 +19,8 @@ export function Modal({ title, onClose, children, footer, side }: { title: strin
   // portal to <body>: a card with a transform (reveal/tilt effects) would trap position:fixed inside it
   // (Basel's tablet: "new employee" opened at the bottom of the staff card, under the sync section)
   return createPortal(
-    <div className={'modal-bg' + (side ? ' panel-side' : '')} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+    <div className={'modal-bg' + (side ? ' panel-side' + (typed ? ' typed' : '') + (still ? ' still' : '') : '')} onMouseDown={(e) => e.target === e.currentTarget && !(side && typed) && onClose()}>
+      <div className="modal" role="dialog" aria-modal={!side || typed} aria-label={title} onInput={side ? (e) => { if (e.currentTarget.contains(e.target as Node)) setTyped(true); } : undefined}>
         <div className="spread"><h2>{title}</h2><button className="btn ghost sm" onClick={onClose} aria-label={L('إغلاق', 'Close')}><Icon n="x" /></button></div>
         {children}
         {footer && <div className="row modal-foot" style={{ justifyContent: 'flex-end' }}>{footer}</div>}
@@ -24,6 +28,30 @@ export function Modal({ title, onClose, children, footer, side }: { title: strin
     </div>,
     document.body,
   );
+}
+
+/** The one row of tabs on top of a page. `tour` marks the row, and every tab gets data-tab. */
+export function PageTabs<K extends string>({ tabs, value, onPick, tour }: { tabs: readonly (readonly [K, string, number?])[]; value: K; onPick: (k: K) => void; tour: string }) {
+  return <div className="tabs page-tabs" data-tour={tour}>{tabs.map(([k, label, n]) => <button key={k} data-tab={k} className={'tab' + (value === k ? ' on' : '')} aria-pressed={value === k} onClick={() => onPick(k)}>{label}{!!n && n > 0 && <i className="tab-n num">{n}</i>}</button>)}</div>;
+}
+
+/** Close a menu with a tap anywhere outside it (the guided tour's own buttons do not count). That tap only closes: it must not put a medicine on the invoice. */
+export function useAway(on: boolean, ref: RefObject<HTMLElement | null>, close: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    const f = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('.tour')) { const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', eat, true), 600); close(); } };
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    document.addEventListener('pointerdown', f, true); window.addEventListener('keydown', k);
+    return () => { document.removeEventListener('pointerdown', f, true); window.removeEventListener('keydown', k); };
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** The "⋯" beside the main button: what is rarely needed. A tap on one of its buttons closes it. */
+export function MoreMenu({ tour, label, icon = 'more', className = 'btn', stay, children }: { tour: string; label: string; icon?: string; className?: string; stay?: boolean; children: ReactNode }) {
+  const [on, setOn] = useState(false); const ref = useRef<HTMLDivElement>(null); useAway(on, ref, () => setOn(false));
+  return <div className="sq-wrap" ref={ref}>
+    <button className={className + ' more-btn' + (on ? ' on' : '')} data-tour={tour} aria-expanded={on} aria-label={label} title={label} onClick={() => setOn(!on)}><Icon n={icon} /></button>
+    {on && <div className="top-menu pos-menu" onClick={(e) => { if (!stay && (e.target as Element).closest('button,a')) setOn(false); }}>{children}</div>}
+  </div>;
 }
 
 export function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -113,6 +141,8 @@ const P: Record<string, string> = {
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   spark: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   x: 'M18 6L6 18M6 6l12 12',
   plus: 'M12 5v14M5 12h14',

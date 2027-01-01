@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { applyFx } from './fx';
+import { applyZoom, type Zoom } from './zoom';
 import { applyLook, knownLook, loadLook, type Look } from './looks';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
@@ -22,6 +23,7 @@ export interface AppSettings {
   autoLockMin: number;          // 0 = never
   effects: 'auto' | 'on' | 'off'; // glass + motion on this device (auto: off on weak phones / reduced motion)
   scheme: 'auto' | 'light' | 'dark'; // light/dark on this device
+  zoom: Zoom;                   // how big everything is, on this device only (zoom.ts)
   look: Look;                   // the whole look of the app, on this device only (looks.ts)
   theme: 'green' | 'rose' | 'blue' | 'violet' | 'amber' | 'teal' | 'navy' | 'olive' | 'burgundy' | 'plum' | 'charcoal'; // accent colour, on this device only (the customer page has its own: store.theme)
   refillMsg: string;            // WhatsApp refill reminder; {name} {med} {pharmacy} {date}
@@ -65,6 +67,7 @@ export const DEFAULTS: AppSettings = {
   effects: 'auto',
   scheme: 'auto',
   look: 'classic',
+  zoom: 'auto',
   theme: 'green',
   refillMsg: 'مرحباً {name}، معك {pharmacy}. حسب حساباتنا دواءك {med} قرب يخلص (تقريباً {date}). بتحب نحضّرلك ياه؟ نتمنالك دوام الصحة.',
   refillDaysBefore: 3,
@@ -125,7 +128,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     document.documentElement.dir = dir;
     document.title = s.pharmacyName;
     applyFx(s.effects);
-    applyLook(s.look, s.theme, s.scheme);
+    applyZoom(s.zoom); applyLook(s.look, s.theme, s.scheme);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#0f6b4f');
   }, [s, dir]);
   if (!s) return null;

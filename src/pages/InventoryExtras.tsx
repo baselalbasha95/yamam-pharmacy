@@ -36,9 +36,9 @@ export function OffersTab() {
   );
 }
 
-function OfferModal({ o, items, onClose }: { o: Offer | null; items: Item[]; onClose: () => void }) {
+export function OfferModal({ o, items, only, onClose }: { o: Offer | null; items: Item[]; /** a new offer on these */ only?: { name: string; ids: string[] }; onClose: () => void }) {
   const { L } = useSettings();
-  const [v, setV] = useState<Offer>(o || { id: uid(), name: '', type: 'bxgy', itemIds: [], buy: 2, free: 1, pct: 10, active: true, createdAt: Date.now() });
+  const [v, setV] = useState<Offer>(o || { id: uid(), name: only ? `${L('عرض', 'Offer')} ${only.name}` : '', type: only ? 'pct' : 'bxgy', itemIds: only?.ids || [], buy: 2, free: 1, pct: 10, active: true, createdAt: Date.now() });
   const [pick, setPick] = useState('');
   const set = (p: Partial<Offer>) => setV({ ...v, ...p });
   const cats = [...new Set(items.map((i) => i.category).filter(Boolean))] as string[];
@@ -239,7 +239,8 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
 }
 
 // ---------------- Stock count ----------------
-export function CountTab() {
+/** `only`: count just these (one of her groups); `items` stays the whole list for barcodes of a count already open. */
+export function CountTab({ only }: { only?: { name: string; ids: string[] } }) {
   const { L } = useSettings();
   const open = useLiveQuery(() => db.counts.where('status').equals('open').first().then((x) => x ?? null), []);
   const past = useLiveQuery(() => db.counts.where('status').equals('applied').filter((c) => !c.id.startsWith('daily-')).reverse().sortBy('at'), []) || [];
@@ -247,9 +248,9 @@ export function CountTab() {
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [onlyDiff, setOnlyDiff] = useState(false); const [busy, once] = useOnce();
   const qtyRef = useRef<HTMLInputElement>(null);
   const [cur, setCur] = useState<string | null>(null); const [qty, setQty] = useState(NaN); const byId = new Map(items.map((i) => [i.id, i]));
-  async function start() {
+  async function start(ids?: string[]) {
     const sm = await stockMap(); // everything on the shelf is counted, expired boxes too
-    await db.counts.add({ id: uid(), at: Date.now(), userId: getCurrentUser(), status: 'open', lines: items.map((i) => ({ itemId: i.id, name: fullName(i), expected: sm.get(i.id) || 0, counted: -1 })) });
+    await db.counts.add({ id: uid(), at: Date.now(), userId: getCurrentUser(), status: 'open', lines: items.filter((i) => !ids || ids.includes(i.id)).map((i) => ({ itemId: i.id, name: fullName(i), expected: sm.get(i.id) || 0, counted: -1 })) });
   }
   function choose(code: string) {
     const it = items.find((i) => i.barcode === code) || items.find((i) => norm(i.name).includes(norm(code)));
@@ -273,7 +274,7 @@ export function CountTab() {
     <div className="card col">
       <h2>{L('جرد كامل', 'Full stock count')}<Help id="items.count" /></h2>
       <p className="muted" style={{ margin: 0 }}>{L('بتمشي على الرفوف، بتمسح الباركود أو بتكتب الاسم، وبتكتب الكمية الموجودة فعلاً. بالآخر التطبيق بيورجيك الفروقات، وبتطبّقها بكبسة. خلّي البيع خفيف وقت الجرد.', 'Walk the shelves, scan or type each item and enter what is really there. At the end you see the differences and apply them in one go. Keep selling light during the count.')}</p>
-      <button className="btn pri" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => once(start)}>{L('ابدأ جرد', 'Start a count')}</button>
+      <div className="row">{only && <button className="btn pri" data-tour="count-group" disabled={busy} onClick={() => once(() => start(only.ids))}>{L('اجردي مجموعة', 'Count the group')} «{only.name}» (<span className="num">{only.ids.length}</span>)</button>}<button className={'btn' + (only ? '' : ' pri')} disabled={busy} onClick={() => once(() => start())}>{L('ابدأ جرد', 'Start a count')}</button></div>
       {past.length > 0 && <><h3>{L('جرود سابقة', 'Past counts')}</h3>{past.slice(0, 10).map((c) => <div key={c.id} className="small"><span className="num">{fmtDate(c.at)}</span> · <span className="num">{c.lines.filter((l) => l.counted >= 0).length}</span> {L('صنف', 'items')} · <span className="num">{c.lines.filter((l) => l.counted >= 0 && differ(l.counted, l.expected)).length}</span> {L('فرق', 'differences')}</div>)}</>}
     </div>
   );
@@ -283,7 +284,7 @@ export function CountTab() {
   const curLine = open.lines.find((l) => l.itemId === cur);
   return (
     <div className="card col">
-      <div className="spread"><h2>{L('جرد شغّال', 'Count in progress')}</h2><span className="small muted"><span className="num">{done.length}</span> / <span className="num">{open.lines.length}</span></span></div>
+      <div className="spread"><h2>{L('جرد شغّال', 'Count in progress')}</h2>{only && <span className="small muted">{L('خلّصي هالجرد أول، وبعدها اجردي المجموعة.', 'Finish this count first, then count the group.')}</span>}<span className="small muted"><span className="num">{done.length}</span> / <span className="num">{open.lines.length}</span></span></div>
       <div className="hbar"><i style={{ width: `${(done.length / Math.max(1, open.lines.length)) * 100}%` }} /></div>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <input className="in" placeholder={L('امسح الباركود أو اكتب الاسم واكبس Enter', 'Scan barcode or type name, then Enter')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && choose(q)} autoFocus={!isTouch} aria-label={L('بحث', 'Search')} />

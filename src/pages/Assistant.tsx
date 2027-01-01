@@ -9,7 +9,7 @@ export default function Assistant() {
   return (
     <>
       <div className="head"><h1>{L('المساعد الذكي', 'AI assistant')}<Help id="ai.do" /></h1></div>
-      <ChatPanel onSettings={() => go('settings')} onShortages={() => go('customers', 'shortages')} />
+      <ChatPanel onSettings={() => go('settings', 'devices')} onShortages={() => go('customers', 'shortages')} />
     </>
   );
 }

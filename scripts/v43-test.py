@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """v0.43 on a FRESH site (wrangler dev, clean state), after `npm run build`:  BASE=http://127.0.0.1:8787/ [SHOTS=dir] python3 scripts/v43-test.py
-Pinned groups on the sell page, net price, dollar rate without linked medicines, disposal paper, the held card while arranging."""
+Net price, dollar rate without linked medicines, disposal paper, the held card while arranging."""
 import os, re, time
 from datetime import date
 from playwright.sync_api import sync_playwright
@@ -35,31 +35,10 @@ with sync_playwright() as p:
     if a.locator('input[type=password]').count(): a.locator('input[type=password]').fill('1234'); a.locator('button:has-text("دخول")').click(); a.wait_for_timeout(1500)
     tours(a); nav('cash'); a.locator('.main input.in').first.fill('5000'); a.locator('.main button:has-text("افتح الصندوق")').last.click(); a.wait_for_timeout(600); nav('pos'); cart = a.locator('#cart')
     lines = lambda: [x.split('\n')[0] for x in cart.locator('.cl-name').all_inner_texts()]
-    # ---- pins
-    check('no pins yet: the page as before, with an invitation', a.locator('.results .prod').count() == 18 and a.locator('[data-tour="pos-pin-start"]').count() == 1 and not a.locator('.pins').count())
-    r, c = a.locator('.results').bounding_box(), cart.bounding_box(); check('at 980 px the invoice is beside the medicines', c['x'] + c['width'] <= r['x'] + 2 and c['y'] < 300, (r, c))
-    a.click('[data-tour="pos-pin-start"]'); a.wait_for_timeout(400)
-    for n in range(18): a.locator(f'[data-pin-add]').first.click(); a.wait_for_timeout(60)
-    a.locator('.modal .chip', has_text='مسكنات').click()
-    for n in ('سيتامول', 'بروفين'): a.fill('[data-tour="pins-search"]', n); a.wait_for_timeout(150); a.locator('[data-pin-add]').first.click(); a.wait_for_timeout(150)
-    a.fill('[data-tour="pins-search"]', ''); a.wait_for_timeout(200); shot('pins-window')
-    v = one('shared', 'posPins')['value']; check('saved, and shared between devices', [len(g['ids']) for g in v[:2]] == [18, 2] and v[1]['ids'] == ['m0', 'm1'] and one('shared', 'posPins').get('_dirty') in (0, 1), v[:2])
-    a.locator('.modal details summary').click(); a.locator('.pin-forms button').nth(3).click(); a.wait_for_timeout(250); check('the group picture changes', one('shared', 'posPins')['value'][1]['pic'] == 'gel-red')
-    a.locator('.modal input[maxlength]').fill('وجع'); a.click('[data-tour="pins-done"]'); a.wait_for_timeout(500)
-    g = a.locator('.pin-g'); check('only filled groups show, with the new name', g.count() == 2 and 'وجع' in g.nth(1).inner_text(), g.all_inner_texts())
-    check('the first group is open with its cards; the long list is folded', a.locator('.pin').count() == 18 and not a.locator('.results').is_visible())
-    last = a.locator('.pin').last.bounding_box(); check('18 medicines fit on a 980 screen without scrolling', last['y'] + last['height'] <= 760, last)
-    a.locator('.pin').nth(1).click(); a.locator('.pin').nth(1).click(); a.wait_for_timeout(200); check('two taps = two on the invoice, and the card says so', a.locator('.pin').nth(1).get_attribute('data-in') == '2' and len(lines()) == 1, lines()); shot('pins-980')
-    g.nth(1).click(); a.wait_for_timeout(200); check('the other group', a.locator('.pin').count() == 2); a.locator('[data-pin="m0"]').locator('xpath=..').locator('.pin-part').click(); a.wait_for_timeout(200); check('a strip from a pinned card', a.locator('[data-pin="m0"]').get_attribute('data-in') in ('½', '0.5', '1/2') or 'ظرف' in cart.inner_text(), (a.locator('[data-pin="m0"]').get_attribute('data-in')))
-    a.click('[data-tour="pos-all"]'); a.wait_for_timeout(300); check('"All medicines" shows every one', a.locator('.results .prod').count() == 26); a.click('[data-tour="pos-all"]')
-    a.fill('[data-tour="pos-search"] input', 'ين'); a.wait_for_timeout(300); check('search looks in everything and hides the groups', a.locator('.results').is_visible() and not a.locator('.pins').count()); a.fill('[data-tour="pos-search"] input', ''); a.wait_for_timeout(200)
-    a.click('[data-tour="pos-all"]'); a.locator('.results .prod', has_text='زيثروماكس').click(button='right'); a.wait_for_timeout(500); a.locator('[data-tour="pos-pin-item"] .chip', has_text='عيون').click(); a.wait_for_timeout(300); check('pinned from the medicine details', [x['ids'] for x in one('shared', 'posPins')['value'] if x['id'] == 'eyes'] == [['m25']]); a.keyboard.press('Escape'); a.wait_for_timeout(200)
-    a.locator('.modal button[aria-label]').first.click() if a.locator('.modal').count() else None
-    a.click('[data-tour="pos-all"]'); a.click('[data-tour="pos-clear"]'); a.wait_for_timeout(300)
-    a.evaluate(PUT, ['items', [{**one('items', k), 'generic': 'ibuprofen', 'form': 'tablet', 'strength': '400 mg'} for k in ('m5', 'm6')]]); a.evaluate(PUT, ['shared', [{'key': 'posPins', 'value': [*one('shared', 'posPins')['value'][:2], {'id': 'cold', 'pic': 'syrup-orange', 'ids': ['m5']}], **S}]]); a.reload(); a.wait_for_timeout(1800)
-    if a.locator('input[type=password]').count(): a.locator('input[type=password]').fill('1234'); a.locator('button:has-text("دخول")').click(); a.wait_for_timeout(1200)
-    tours(a); nav('pos'); a.click('[data-group="cold"]'); a.wait_for_timeout(300); a.locator('.pin-w button:text-is("بديل")').click(); a.wait_for_timeout(400); check('an empty pinned medicine offers its substitute', 'كونجستال' in a.locator('.modal').inner_text()); a.keyboard.press('Escape'); a.wait_for_timeout(200)
-    if a.locator('.modal').count(): a.locator('.modal button[aria-label]').first.click()
+    # ---- groups (their page has its own test: v44-test.py)
+    a.evaluate(PUT, ['shared', [{'key': 'posPins', 'value': [{'id': 'quick', 'pic': 'box-teal', 'ids': [f'm{k}' for k in range(18)]}, {'id': 'pain', 'pic': 'gel-red', 'ids': ['m0', 'm1']}], **S}]])
+    a.wait_for_timeout(300); a.click('.page-tabs [data-tab="groups"]'); a.wait_for_timeout(400); g = a.locator('.pin-g')
+    r, c = a.locator('.pos-left').bounding_box(), cart.bounding_box(); check('at 980 px the invoice is beside the medicines', c['x'] + c['width'] <= r['x'] + 2 and c['y'] < 300, (r, c))
     # ---- net price
     g.nth(0).click(); g.nth(1).click(); a.locator('[data-pin="m1"]').click(); a.locator('[data-pin="m1"]').click(); g.nth(0).click(); a.wait_for_timeout(150); a.locator('[data-pin="m3"]').click() if a.locator('[data-pin="m3"]').count() else None; a.wait_for_timeout(200)
     check('no net price until the eye is tapped', not cart.locator('.cl-net').count()); a.click('[data-tour="pos-net"]'); a.wait_for_timeout(400); t = cart.locator('[data-net="m1"]').inner_text(); check('net of 2 = the near batch (500) + the next (700)', '1,200' in t and '600' in t, t)
@@ -94,11 +73,10 @@ with sync_playwright() as p:
     t = a.locator('.disp-paper').inner_text(); check('the paper: name, batch number, reason, total at cost (2×700 + 3×700)', all(x in t for x in ('بروفين', 'X9', 'تالف', '3,500', 'التوقيع')), t)
     a.emulate_media(media='print'); a.wait_for_timeout(200); shot('paper-print'); check('it prints', a.locator('.print-area .disp-paper').is_visible()); a.emulate_media(media='screen')
     a.locator('.modal button:text-is("إغلاق")').click(); a.wait_for_timeout(300); check('kept in the earlier papers', a.locator('.disp-doc').count() == 1)
-    nav('pos'); a.locator('.pin').first.click(); a.wait_for_timeout(300)
+    nav('pos'); a.click('.page-tabs [data-tab="groups"]'); a.wait_for_timeout(300); a.locator('.pin').first.click(); a.wait_for_timeout(300)
     state = ctx.storage_state()
     # ---- phone
-    a.set_viewport_size({'width': 390, 'height': 780}); a.wait_for_timeout(600); tours(a); gb, cb = a.locator('.pin-groups').bounding_box(), cart.bounding_box(); check('phone: no cards on the page, the invoice is right under the groups', not a.locator('.pin').count() and cb['y'] - (gb['y'] + gb['height']) < 130, (gb, cb)); shot('phone')
-    a.locator('.pin-g').first.click(); a.wait_for_timeout(600); w = a.locator('.modal'); lb = w.locator('.pin').last.bounding_box(); fb = w.locator('.modal-foot').bounding_box(); check('phone: a group opens as a window with its 18 cards, no scrolling', w.locator('.pin').count() == 18 and lb['y'] + lb['height'] <= fb['y'] + 1, (lb, fb)); w.locator('.pin').nth(2).click(); a.wait_for_timeout(200); check('it stays open after a tap', w.count() == 1 and w.locator('.pin[data-in]').count() >= 1); shot('phone-group'); w.locator('[data-tour="pos-pins-done"]').click(); a.wait_for_timeout(300); check('two on the invoice', len(lines()) == 2, lines())
+    a.set_viewport_size({'width': 390, 'height': 780}); a.wait_for_timeout(600); tours(a)
     check('no page is wider than the phone', a.evaluate('document.documentElement.scrollWidth') <= 390)
     nav('dispose'); check('disposal page fits the phone', a.evaluate('document.documentElement.scrollWidth') <= 390); shot('phone-dispose')
     br.close()

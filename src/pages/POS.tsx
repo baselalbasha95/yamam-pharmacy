@@ -11,19 +11,19 @@ import { takeCart } from '../cartQueue';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSavedOrder, useDragOrder } from '../components/Sortable';
 import { invoiceTotals } from '../invoice';
-import { db, uid, audit, commitSale, returnSale, currentShift, stockSplit, type Item, type PayMethod, type Prescription, type Sale, type UsdRate } from '../db';
+import { db, uid, audit, commitSale, returnSale, currentShift, stockSplit, type Customer, type Item, type PayMethod, type Prescription, type Sale, type UsdRate } from '../db';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
-import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, LineQty, Qty, Skeleton, useOnce } from '../components/ui';
+import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, LineQty, Qty, Skeleton, useOnce, PageTabs, MoreMenu } from '../components/ui';
 import { fmtDate, fmtTime, fullName, matches, startOfDay, today, addDays, isTouch } from '../util';
 import { aiChat, SAFETY_NOTE_AR } from '../ai';
 import { BarcodeScanner } from '../components/Scanner';
 import { useAuth } from '../auth';
 import { bigJump, inApp, type Quotes } from '../dollar';
 import { netOf } from '../net';
-import { PinChips, PinsModal, GroupPic } from '../components/Pins';
-import { usePins, groupName } from '../pins';
+import { Groups, PinChips } from '../components/Pins';
+import { dueRefills } from './Refills';
 import { RequestModal } from './Shortages';
 import { ItemInfoModal } from '../components/ItemInfo';
 import { ControlledModal, rxCovers } from './RxExtras';
@@ -86,11 +86,16 @@ function useWide() {
   return on;
 }
 
+type Tab = 'sell' | 'groups' | 'orders' | 'invoices';
+const TABS: Tab[] = ['sell', 'groups', 'orders', 'invoices'];
+/** Medicines or groups, whichever this device used last. */
+const lastTab = (): Tab => { try { return localStorage.getItem('posTab') === 'groups' ? 'groups' : 'sell'; } catch { return 'sell'; } };
+
 export default function POS() {
   const { L, s, money } = useSettings();
   const { param, go, me } = useNav();
-  const [menu, setMenu] = useState(false); // sort, invoices & returns, customer display
-  const [tab, setTab] = useState<'sell' | 'history'>('sell');
+  const [tab, setTabNow] = useState<Tab>(() => (TABS.includes(param as Tab) ? (param as Tab) : lastTab()));
+  const setTab = (x: Tab) => { setTabNow(x); try { localStorage.setItem('posTab', x === 'groups' ? x : 'sell'); } catch { /* private mode */ } };
   const [q, setQ] = useState('');
   const [draft] = useState(readDraft);
   const [cart, setCart] = useState<Line[]>(draft?.cart || []);
@@ -132,27 +137,24 @@ export default function POS() {
 
   // Load a prescription into the cart (from the Prescriptions page)
   useEffect(() => { if (param?.startsWith('sale:')) void db.sales.get(param.slice(5)).then((x) => x && setReceipt(x)); }, [param]); // the invoice the assistant just made
-  useEffect(() => {
-    if (!param?.startsWith('rx:')) return;
-    let on = true;
-    void (async () => {
-      const rx = await db.prescriptions.get(param.slice(3));
-      if (!rx || rx.status === 'dispensed') return; // already sold: the page only opened again (another employee signed in)
-      let lines: Line[] = []; const left: Left = { refused: [], missing: [] };
-      for (const l of rx.lines) {
-        const it = l.itemId ? await db.items.get(l.itemId) : undefined, name = it ? fullName(it) : l.name;
-        if (l.refused) left.refused.push(name);
-        else if (it) lines = addLines(lines, [partLine(it, l.qty || 1, !Number.isInteger(l.qty || 1))]);
-        else if (name.trim()) left.missing.push(name);
-      }
-      const h = (await listHeld()).find((x) => x.draft.rxId === rx.id);
-      if (!on) return;
-      if (h) { await resume(h); if (h.draft.rxAt !== rx.updatedAt) setAsking({ rx, lines, left }); return; } // it is already on an invoice put aside
-      if (!draft?.cart.length) loadRx({ rx, lines, left }, false);
-      else if (draft.rxId !== rx.id || draft.rxAt !== rx.updatedAt) setAsking({ rx, lines, left });
-    })();
-    return () => { on = false; };
-  }, [param]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let on = true; if (param?.startsWith('rx:')) void openRx(param.slice(3), draft, () => on); return () => { on = false; }; }, [param]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Put a prescription or an online order on the invoice. `cur` = what is on the invoice now. */
+  async function openRx(id: string, cur: { cart: Line[]; rxId?: string; rxAt?: number } | null, still = () => true) {
+    const rx = await db.prescriptions.get(id);
+    if (!rx || rx.status === 'dispensed') return; // already sold: the page only opened again (another employee signed in)
+    let lines: Line[] = []; const left: Left = { refused: [], missing: [] };
+    for (const l of rx.lines) {
+      const it = l.itemId ? await db.items.get(l.itemId) : undefined, name = it ? fullName(it) : l.name;
+      if (l.refused) left.refused.push(name);
+      else if (it) lines = addLines(lines, [partLine(it, l.qty || 1, !Number.isInteger(l.qty || 1))]);
+      else if (name.trim()) left.missing.push(name);
+    }
+    const h = (await listHeld()).find((x) => x.draft.rxId === rx.id);
+    if (!still()) return;
+    if (h) { await resume(h); if (h.draft.rxAt !== rx.updatedAt) setAsking({ rx, lines, left }); return; } // it is already on an invoice put aside
+    if (!cur?.cart.length) loadRx({ rx, lines, left }, false);
+    else if (cur.rxId !== rx.id || cur.rxAt !== rx.updatedAt) setAsking({ rx, lines, left });
+  }
   function loadRx({ rx, lines, left }: RxLoad, add: boolean) {
     if (!lines.length) { setLeft(left); setAsking(null); return; } // nothing to sell from it: the next sale must not be linked to it
     const f = rx.delivery && !rx.delivery.done ? rx.delivery.fee || 0 : 0; // home delivery: its fee goes on the invoice (editable)
@@ -167,7 +169,7 @@ export default function POS() {
   const posOrder = useSavedOrder('posOrder');
   const sortMode = (useLiveQuery(async () => (await db.shared.get('posSort'))?.value as string | undefined, []) || (posOrder.has ? 'mine' : 'default')) as 'mine' | 'top' | 'az' | 'default';
   const setSortMode = (m: string) => db.shared.put({ key: 'posSort', value: m });
-  const [arrange, setArrange] = useState(false);
+  const [arrange, setArrange] = useState(false), [all, setAll] = useState(false); // all: every medicine, not only the first ones
   const sold30 = useLiveQuery(async () => { const m = new Map<string, number>(); (await db.sales.where('at').above(Date.now() - 30 * 864e5).toArray()).forEach((x) => { if (!x.returned) x.lines.forEach((l) => m.set(l.itemId, (m.get(l.itemId) || 0) + l.qty)); }); return m; }, []);
   const sorted = useMemo(() => {
     if (sortMode === 'mine') { const by = new Map(items.map((i) => [i.id, i])); return posOrder.sort(items.map((i) => i.id)).map((id) => by.get(id)!); }
@@ -176,17 +178,14 @@ export default function POS() {
     return items;
   }, [items, sortMode, posOrder.order, sold30]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = useDragOrder('pos-items', sorted.map((i) => i.id), (ids) => { void posOrder.save(ids); void setSortMode('mine'); });
-  // pinned medicines in groups (v0.43): they take the place of the long list, which opens from "All medicines" or a search
-  const pins = usePins(), groups = useMemo(() => { const have = new Set(items.map((i) => i.id)); return (pins || []).map((g) => ({ ...g, ids: g.ids.filter((id) => have.has(id)) })).filter((g) => g.ids.length); }, [pins, items]);
-  const wide = useWide(); const [grp, setGrp] = useState<string | null>(null), [showAll, setShowAll] = useState(false), [editPins, setEditPins] = useState<string | boolean>(false);
-  const open = groups.find((g) => g.id === grp) || (wide ? groups[0] : undefined), pinned = useMemo(() => new Set(groups.flatMap((g) => g.ids)), [groups]);
-  const pinView = groups.length > 0 && !q && !arrange;
+  const wide = useWide();
+  const waiting = useLiveQuery(async () => (await db.prescriptions.where('status').equals('open').toArray()).filter((p) => p.webState !== 'unavailable').sort((a, b) => b.at - a.at), []) || [];
   const inCart = new Map(cart.map((l) => [l.item.id, shownQty(l)])); // how many are on the invoice, marked on the tile
   const results = useMemo(() => {
     if (arrange) { const by = new Map(items.map((i) => [i.id, i])); return drag.ids.map((id) => by.get(id)!).filter(Boolean); }
-    return q ? sorted.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).sort((a, b) => +pinned.has(b.id) - +pinned.has(a.id)).slice(0, 24) : sorted.slice(0, showAll ? undefined : 18);
-  }, [q, sorted, arrange, drag.ids, items, pinned, showAll]);
-  const subCount = useMemo(() => { const m = new Map<string, number>(); if (usable && !arrange) for (const i of pinView && !showAll ? [] : results) if ((usable.get(i.id) || 0) <= 0) m.set(i.id, substitutesFor(i, items, usable).length); return m; }, [results, items, usable, arrange, pinView, showAll]);
+    return q ? sorted.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : sorted.slice(0, all ? undefined : 18);
+  }, [q, sorted, arrange, drag.ids, items, all]);
+  const subCount = useMemo(() => { const m = new Map<string, number>(); if (usable && !arrange) for (const i of results) if ((usable.get(i.id) || 0) <= 0) m.set(i.id, substitutesFor(i, items, usable).length); return m; }, [results, items, usable, arrange]);
   const offers = useLiveQuery(() => db.offers.toArray(), []) || [];
   const insurers = useLiveQuery(() => db.insurers.orderBy('name').toArray(), []) || [];
   const [usePoints, setUsePoints] = useState(draft?.usePoints || false);
@@ -372,32 +371,28 @@ export default function POS() {
     } catch (e) { if (basketRef.current === asked) setCheck('⚠ ' + (e as Error).message); }
   }
 
-  /** The cards of one group: the sell card, smaller. */
-  const pinCards = (ids: string[]) => <div className="pin-cards">{ids.map((id) => { const i = byId.get(id); if (!i) return null; const st = stock.get(id) || 0; return (
-    <div key={id} className="pin-w"><button data-pin={id} data-in={inCart.get(id)} className={'pin' + (st <= 0 ? ' none' : '')} {...pressOn(i)} onClick={(e) => { if (press.current.hit && e.detail) return; flyToCart(e.currentTarget); add(i); }}>
-      <ItemPic item={i} size={34} /><b>{i.name}</b>{i.strength && <small>{i.strength}</small>}<Money v={i.price} />
-      {usable && st <= i.minStock && <span className={'pill ' + (st <= 0 ? 'r' : 'a')}>{st <= 0 ? L('خالص', 'Out') : <>{L('باقي', 'left')} <Qty v={st} i={i} /></>}</span>}
-    </button>{splits(i) > 0 && <button className="pin-part" onClick={(e) => { flyToCart(e.currentTarget); add(i, true); }}>+ {L(...partWord(i.partName))}</button>}{usable && st <= 0 && substitutesFor(i, items, usable).length > 0 && <button className="pin-part" onClick={() => setSubs({ item: i, swap: false })}>{L('بديل', 'Substitute')}</button>}</div>); })}</div>;
-
+  /** Hers today: one medicine for a customer whose time has come. Another customer's invoice is put aside first, so nobody's medicines are mixed. */
+  const refill = (c: string, itemId: string) => once(async () => {
+    const it = await db.items.get(itemId); if (!it) return;
+    if (cart.length && customerId !== c) { await swapHeld({ draft: now, total }); resetInvoice(); setCart([partLine(it, 1)]); } else setCart((x) => addLines(x, [partLine(it, 1)]));
+    setCustomerId(c); if (!wide) setTimeout(goToCart, 150);
+  });
   const MAIN_PAY: PayMethod[] = ['cash', 'debt', 'shamcash'], morePay = more.pay || !MAIN_PAY.includes(method);
   const typedOwn = more.paid || (paidStr !== '' && !(method === 'cash' && quick.includes(typed)));
   function pay(m: PayMethod) { setMethod(m); if (paid >= due) setPaidStr(''); setMore({ ...more, paid: false, quick: false }); }
   const showDisc = can('discount') && (more.disc || discount > 0), showIns = insurers.length > 0 && (more.ins || !!insurerId);
+  const heldTotal = (h: Held) => h.total * ((conv?.done ? conv.total ?? conv.factor : 1) / (h.conv || 1));
   const closed = shift === null && <button className="alert small pos-closed" onClick={() => go('cash')}>{L('الصندوق مسكّر على هالجهاز. افتحيه مشان ينحسب النقدي صح آخر النهار.', 'The cash drawer is closed on this device. Open it so cash adds up at closing.')} <b>{L('افتحي', 'Open')}</b></button>;
   return (
     <>
-      {tab === 'history' ? <>
-        <div className="head"><h1>{L('الفواتير والمرتجعات', 'Invoices & returns')}<Help id="pos.history" /></h1><div className="row"><button className="btn pri" data-tour="pos-back" onClick={() => setTab('sell')}><Icon n="cart" />{L('رجوع للبيع', 'Back to selling')}</button>{me}</div></div>
-        <History onShow={setReceipt} />
-      </> : (
         <div className="pos">
           <div className="pos-left">
-            <div className="sbar" data-tour="pos-search">
+            <div className="pos-top"><PageTabs tour="pos-tabs" value={tab} onPick={(k) => { setTab(k); setArrange(false); }} tabs={[['sell', L('الأدوية', 'Medicines')], ['groups', L('المجموعات', 'Groups')], ['orders', L('الطلبات', 'Orders'), waiting.length], ['invoices', L('الفواتير', 'Invoices'), held.length]]} />{wide && <UsdChip />}{me}</div>
+            {(tab === 'sell' || tab === 'groups') && <div className="sbar" data-tour="pos-search">
               <div className="find big"><Icon n="search" /><input ref={inp} autoFocus={!isTouch} className="in" placeholder={L('اسم الدوا أو الباركود…', 'Medicine name or barcode…')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter()} aria-label={L('بحث', 'Search')} />{q && <button className="find-x" onClick={() => { setQ(''); inp.current?.focus(); }} aria-label={L('امسحي البحث', 'Clear the search')}><Icon n="x" /></button>}</div>
               <MicButton append={false} onText={setQ} />
               <button className="sq" onClick={() => setScan(true)} aria-label={L('مسح بالكاميرا', 'Scan with camera')}><Icon n="barcode" /></button>
-              <div className="sq-wrap"><button className={'sq' + (menu ? ' on' : '')} data-tour="pos-more" aria-expanded={menu} aria-label={L('خيارات البيع', 'Selling options')} onClick={() => setMenu(!menu)}><Icon n="sort" /></button>
-                {menu && <><div className="top-menu-bg" onClick={() => setMenu(false)} /><div className="top-menu pos-menu">
+              <MoreMenu tour="pos-more" className="sq" icon="sort" label={L('خيارات البيع', 'Selling options')}>
                   <label className="col small" data-tour="pos-sort" style={{ gap: 4 }}><span className="muted">{L('ترتيب الأدوية', 'Order of medicines')}</span>
                     <select className="in" value={sortMode} disabled={!can('items.edit') || arrange} onChange={(e) => setSortMode(e.target.value)}>
                       <option value="default">{L('متل ما انضافوا', 'As added')}</option>
@@ -405,27 +400,28 @@ export default function POS() {
                       <option value="top">{L('الأكثر مبيعاً', 'Best sellers')}</option>
                       <option value="az">{L('أبجدي', 'A–Z')}</option>
                     </select></label>
-                  {can('items.edit') && <button data-tour="pos-arrange" onClick={() => { setQ(''); setArrange(!arrange); setMenu(false); }}><Icon n="move" />{L('رتّبي بالسحب', 'Arrange by dragging')}</button>}
-                  {can('items.edit') && <button data-tour="pos-pins-edit" onClick={() => { setMenu(false); setEditPins(true); }}><Icon n="pin" />{L('الأدوية المثبّتة', 'Pinned medicines')}</button>}
-                  <button data-tour="pos-history" onClick={() => { setMenu(false); setTab('history'); }}><Icon n="file" />{L('الفواتير والمرتجعات', 'Invoices & returns')}</button>
-                  <button data-tour="pos-display" onClick={() => { setMenu(false); setDisp(true); }}><Icon n="users" />{L('شاشة الزبون', 'Customer display')}</button>
-                </div></>}</div>
-            </div>
-            <div className="held">
-              <div className="held-list" data-tour="pos-held">
-                <button className="hchip on" onClick={() => { if (cart.length) goToCart(); }}>{L('فاتورة هلق', 'This invoice')}</button>
-                {held.map((h) => <button key={h.id} className="hchip" data-held={h.id} disabled={busy} title={fmtTime(h.at)} aria-label={L('كمّلي فاتورة', 'Continue the invoice of') + ' ' + (h.name || L('زبون', 'Customer'))} onClick={() => resume(h)}><Icon n="pause" />{h.name || L('زبون', 'Customer')} · <Money v={h.total * ((conv?.done ? conv.total ?? conv.factor : 1) / (h.conv || 1))} /></button>)}
-              </div><UsdChip />{me}
-            </div>
-            {closed}
-            {arrange && <div className="alert g small spread"><span>{L('امسكي بطاقة الدوا واسحبيها لمكانها (عالتلفون: كبسة مطوّلة شوي وبعدين اسحبي). الترتيب بيطلع على كل الأجهزة.', 'Hold a card and drag it to its place (on a phone: press for a moment, then drag). The order shows on every device.')}</span><button className="btn sm pri" data-tour="pos-arrange-done" onClick={() => setArrange(false)}>{L('خلصت الترتيب', 'Done')}</button></div>}
-            {!groups.length && !q && !arrange && !!pins && items.length > 0 && can('items.edit') && <button className="btn sm pin-start" data-tour="pos-pin-start" onClick={() => setEditPins(true)}><Icon n="pin" />{L('ثبّتي الأدوية اللي بتبيعيها كتير', 'Pin the medicines you sell most')}</button>}
-            {pinView && <div className="pins" data-tour="pos-pins">
-              <div className="pin-groups" role="group" aria-label={L('المجموعات', 'Groups')}>{groups.map((g) => { const on = open?.id === g.id, n = g.ids.filter((id) => inCart.has(id)).length; return <button key={g.id} data-group={g.id} className={'pin-g' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setGrp(g.id)}><GroupPic pic={g.pic} size={34} /><span>{groupName(g, L)}</span>{n > 0 && <i className="num">{n}</i>}</button>; })}</div>
-              {wide && open && pinCards(open.ids)}
-              <div className="row pin-tools"><button className="btn sm ghost" data-tour="pos-all" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? L('خبّي كل الأدوية', 'Hide all medicines') : L('كل الأدوية', 'All medicines')}</button>{can('items.edit') && <button className="btn sm ghost" onClick={() => setEditPins(open?.id || true)}>{L('عدّلي المثبّتة', 'Edit the pinned')}</button>}</div>
+                  {can('items.edit') && <button data-tour="pos-arrange" onClick={() => { setQ(''); setTab('sell'); setArrange(!arrange); }}><Icon n="move" />{L('رتّبي بالسحب', 'Arrange by dragging')}</button>}
+                  <button data-tour="pos-display" onClick={() => setDisp(true)}><Icon n="users" />{L('شاشة الزبون', 'Customer display')}</button>
+              </MoreMenu>
             </div>}
-            <div className="results" hidden={pinView && !showAll}>
+            {(held.length > 0 || !wide) && tab !== 'invoices' && <div className="held">
+              <div className="held-list" data-tour="pos-held">
+                {held.length > 0 && <button className="hchip on" onClick={() => { if (cart.length) goToCart(); }}>{L('فاتورة هلق', 'This invoice')}</button>}
+                {held.map((h) => <button key={h.id} className="hchip" data-held={h.id} disabled={busy} title={fmtTime(h.at)} aria-label={L('كمّلي فاتورة', 'Continue the invoice of') + ' ' + (h.name || L('زبون', 'Customer'))} onClick={() => resume(h)}><Icon n="pause" />{h.name || L('زبون', 'Customer')} · <Money v={heldTotal(h)} /></button>)}
+              </div>{!wide && <UsdChip />}
+            </div>}
+            {closed}
+            {tab === 'groups' && !q && <Groups items={items} stock={usable} canEdit={can('items.edit')} inCart={inCart} press={pressOn} onTap={(i, el) => { if (press.current.hit) { press.current.hit = false; return; } flyToCart(el); add(i); }}
+              extra={(i) => <>{splits(i) > 0 && <button className="pin-part" onClick={(e) => { flyToCart(e.currentTarget); add(i, true); }}>+ {L(...partWord(i.partName))}</button>}{usable && (usable.get(i.id) || 0) <= 0 && substitutesFor(i, items, usable).length > 0 && <button className="pin-part" onClick={() => setSubs({ item: i, swap: false })}>{L('بديل', 'Substitute')}</button>}</>} />}
+            {tab === 'orders' && <Orders list={waiting} customers={customers} days={Math.max(7, s.refillDaysBefore)} busy={busy} current={rxId} onPut={(id) => { void openRx(id, { cart, rxId, rxAt }).then(() => { if (!wide) setTimeout(goToCart, 150); }); }} onRefill={refill} />}
+            {tab === 'invoices' && <>
+              {held.length > 0 && <div className="card col" data-tour="pos-waiting" style={{ gap: 0 }}><h2>{L('ناطرين', 'Put aside')}</h2>
+                {held.map((h) => <div key={h.id} className="ord"><div className="ord-t"><b>{h.name || L('زبون', 'Customer')} · <Money v={heldTotal(h)} /></b><small>{h.draft.cart.map((l) => l.item.name).join('، ')} · <span className="num">{fmtTime(h.at)}</span></small></div><button className="btn sm pri" disabled={busy} onClick={() => resume(h)}>{L('كمّليها', 'Continue')}</button></div>)}</div>}
+              <History onShow={setReceipt} />
+            </>}
+            {(tab === 'sell' || (tab === 'groups' && !!q)) && <>
+            {arrange && <div className="alert g small spread"><span>{L('امسكي بطاقة الدوا واسحبيها لمكانها (عالتلفون: كبسة مطوّلة شوي وبعدين اسحبي). الترتيب بيطلع على كل الأجهزة.', 'Hold a card and drag it to its place (on a phone: press for a moment, then drag). The order shows on every device.')}</span><button className="btn sm pri" data-tour="pos-arrange-done" onClick={() => setArrange(false)}>{L('خلصت الترتيب', 'Done')}</button></div>}
+            <div className="results">
               {results.map((i) => { const st = stock.get(i.id) || 0, old = expired.get(i.id) || 0; return (
                 <button key={i.id} data-in={inCart.get(i.id)} data-tone={lookPack(i).color} className={'prod' + (st <= 0 ? ' none' : '') + (arrange ? ' arr' : '') + (drag.dragging === i.id ? ' drag' : '')} data-sort-group="pos-items" data-sort-id={i.id} {...(arrange ? drag.handle(i.id, true) : { ...pressOn(i), onClick: (e: React.MouseEvent<HTMLButtonElement>) => { if (press.current.hit && e.detail) return; flyToCart(e.currentTarget); add(i); } })}>
                   <ItemPic item={i} size={42} />
@@ -444,6 +440,8 @@ export default function POS() {
                 <span className="small muted">{L('المخزون صفر لحد ما تستلم بضاعة.', 'Stock stays zero until you receive goods.')}</span>
               </div>}
             </div>
+            {!q && !arrange && sorted.length > 18 && <button className="btn sm ghost" data-tour="pos-all" style={{ alignSelf: 'flex-start' }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? L('خبّي الباقي', 'Show fewer') : <>{L('كل الأدوية', 'All medicines')} (<span className="num">{sorted.length}</span>)</>}</button>}
+            </>}
           </div>
 
           {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={goToCart}><span>{L('الفاتورة', 'Invoice')} · <span className="num">{cart.reduce((a, l) => a + shownQty(l), 0)}</span></span><Money v={total} /></button>}
@@ -523,7 +521,6 @@ export default function POS() {
             </>}
           </div>
         </div>
-      )}
       {disp && <Modal title={L('شاشة الزبون', 'Customer display')} onClose={() => setDisp(false)} footer={<><button className="btn" onClick={() => setDisp(false)}>{L('إغلاق', 'Close')}</button><button className="btn pri" onClick={() => { location.hash = '#display'; }}>{L('اعرض على هالجهاز', 'Show on this device')}</button></>}>
         <p style={{ margin: 0, lineHeight: 1.8 }}>{L('حطّي تابلت (أو تلفون قديم) عالطاولة ووجهو للزبون. فوتي عليه بحساب أي موظف، وافتحي هالشاشة منو (زر «اعرض على هالجهاز»). كل ما تضيفي دوا للفاتورة هون، بيطلع عندو مع السعر والمجموع، وQR المحفظة إذا اختاري الدفع بالمحفظة.', 'Put a tablet (or an old phone) on the counter facing the customer. Sign in on it with any staff account and open this screen there ("Show on this device"). Whatever you add to the invoice here appears there with prices, the total and the wallet QR when paying by wallet.')}</p>
         <span className="small muted">{L('بدها المزامنة السحابية ونت. للرجوع من شاشة الزبون اكبسي × بالزاوية.', 'Needs cloud sync and internet. To leave the display, tap × in the corner.')}</span>
@@ -542,8 +539,6 @@ export default function POS() {
           <span className="small muted">{rxId ? L('هالفاتورة من وصفة، وكل فاتورة بتنربط بوصفة وحدة: خلّصيها أول وبعدين ارجعي اصرفي هي، أو ابدليها.', 'This invoice already comes from a prescription, and an invoice is linked to one only: finish it first and then dispense this one, or replace it.') : L('إذا خلّيتيها، الوصفة بتضل بانتظار الصرف. إذا ضفتي عليها، بتضل عالزبون المختار بالفاتورة.', 'If you keep it, the prescription stays waiting. If you add to it, the customer chosen on the invoice stays.')}</span>
         </div>
       </Modal>}
-      {!wide && open && pinView && <Modal title={groupName(open, L)} onClose={() => setGrp(null)} footer={<>{cart.length > 0 && <span className="small" style={{ marginInlineEnd: 'auto' }}>{L('بالفاتورة', 'On the invoice')} <b><Money v={total} /></b></span>}<button className="btn pri" data-tour="pos-pins-done" onClick={() => setGrp(null)}>{L('خلصت', 'Done')}</button></>}>{pinCards(open.ids)}</Modal>}
-      {editPins && <PinsModal items={items} start={typeof editPins === 'string' ? editPins : undefined} onClose={() => setEditPins(false)} />}
       {subs && usable && <SubstitutesModal item={subs.item} items={items} usable={usable} swap={subs.swap} allergies={cust?.allergies} onPick={useSubstitute} onClose={() => setSubs(null)} />}
       {info && <ItemInfoModal extra={can('items.edit') ? <PinChips item={info} /> : undefined} onSubs={usable && substitutesFor(info, items, usable).length > 0 ? () => { setSubs({ item: info, swap: false }); setInfo(null); } : undefined} item={info} stock={stock.get(info.id) || 0} expired={expired.get(info.id)} onClose={() => setInfo(null)} onAdd={() => { add(info); setInfo(null); }} on3D={() => go('shop', 'item:' + info.id)} />}
       {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(code) => { setScan(false); if (cardHit(code)) return; const it = items.find((i) => i.barcode === code); if (it) add(it); else setQ(code); }} />}
@@ -554,6 +549,22 @@ export default function POS() {
   );
 }
 
+/** Orders and prescriptions waiting, and the customers whose regular medicine is due: one tap puts it on the invoice. */
+function Orders({ list, customers, days, busy, current, onPut, onRefill }: { list: Prescription[]; customers: Customer[]; days: number; busy: boolean; current?: string; onPut: (id: string) => void; onRefill: (customerId: string, itemId: string) => void }) {
+  const { L } = useSettings(), { go } = useNav(), due = dueRefills(customers, days);
+  return <>
+    <div className="card col" data-tour="pos-orders" style={{ gap: 0 }}><h2>{L('طلبات ووصفات ناطرة', 'Waiting orders and prescriptions')}<Help id="pos.orders" /></h2>
+      {list.map((p) => { const can = p.lines.some((l) => l.itemId && !l.refused); return <div key={p.id} className="ord" data-order={p.id}>
+        <div className="ord-t"><b>{p.patient || customers.find((c) => c.id === p.customerId)?.name || L('بدون اسم', 'No name')} {p.source === 'online' && <span className="pill g">{L('أونلاين', 'Online')}</span>} {p.delivery && <span className="pill a">{L('توصيل', 'Delivery')}</span>}</b><small>{p.lines.map((l) => l.name).join('، ') || L('صورة وصفة', 'A prescription photo')} · <span className="num">{fmtDate(p.at)}</span></small></div>
+        {p.id === current ? <span className="pill g">{L('بالفاتورة', 'On the invoice')}</span> : <><button className="btn sm" onClick={() => go('rx', 'open:' + p.id)}>{L('افتحيه', 'Open')}</button>{can && <button className="btn sm pri" disabled={busy} onClick={() => onPut(p.id)}>{L('حطّيه بالفاتورة', 'Put on the invoice')}</button>}</>}
+      </div>; })}
+      {!list.length && <Empty>{L('ما في طلبات ناطرة.', 'Nothing is waiting.')}</Empty>}</div>
+    <div className="card col" data-tour="pos-due" style={{ gap: 0 }}><h2>{L('موعد دواهن قرّب', 'Regular medicine due soon')}</h2>
+      {due.map((d) => <div key={d.c.id + d.idx} className="ord"><div className="ord-t"><b>{d.c.name}</b><small>{d.r.name} · {d.inDays < 0 ? <>{L('خلص من', 'ran out')} <span className="num">{-d.inDays}</span> {L('يوم', 'days ago')}</> : d.inDays === 0 ? L('بيخلص اليوم', 'runs out today') : <>{L('بيخلص بعد', 'runs out in')} <span className="num">{d.inDays}</span> {L('يوم', 'days')}</>}</small></div>{d.r.itemId && <button className="btn sm pri" disabled={busy} onClick={() => onRefill(d.c.id, d.r.itemId!)}>{L('حطّيه بالفاتورة', 'Put on the invoice')}</button>}</div>)}
+      {!due.length && <Empty>{L('ما في حدا موعدو قريب.', 'Nobody is due soon.')}</Empty>}</div>
+  </>;
+}
+
 function History({ onShow }: { onShow: (s: Sale) => void }) {
   const { L } = useSettings();
   const [day, setDay] = useState(today());
@@ -561,6 +572,7 @@ function History({ onShow }: { onShow: (s: Sale) => void }) {
   const live = sales.filter((x) => !x.returned);
   return (
     <div className="card col">
+      <h2>{L('فواتير اليوم والمرتجعات', 'Invoices & returns')}<Help id="pos.history" /></h2>
       <div className="row" data-tour="pos-day"><Field label={L('اليوم', 'Day')}><input type="date" className="in" value={day} onChange={(e) => setDay(e.target.value)} /></Field>
         {sales.length > 0 && <span className="small muted"><span className="num">{live.length}</span> {L('فاتورة', 'invoices')} · {L('مبيع اليوم', 'Day total')} <Money v={live.reduce((a, x) => a + x.total, 0)} /></span>}</div>
       <div className="scroll"><table className="tbl stack"><thead><tr><th>#</th><th>{L('الوقت', 'Time')}</th><th>{L('الأصناف', 'Items')}</th><th>{L('المجموع', 'Total')}</th><th>{L('الدفع', 'Payment')}</th><th></th></tr></thead>

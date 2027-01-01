@@ -74,14 +74,14 @@ with sync_playwright() as p:
         r = row('مخلوطول'); check('4 good + 3 expired: 4 available, 3 expired', r[0] == '4' and r[-1] == '3', r); shot(a, 'items-pc')
         a.set_viewport_size({'width': 390, 'height': 844}); a.wait_for_timeout(500); x = first.bounding_box(); check('on the phone the button is on the screen', x['x'] >= 0 and x['x'] + x['width'] <= 390, x); shot(a, 'items-ph')
         a.set_viewport_size({'width': 1366, 'height': 900}); a.locator('input[placeholder="بحث…"]').fill('')
-        a.locator('.tab', has_text='ناقص').click(); a.wait_for_timeout(300); check('the low filter has the expired one', a.locator('table.item-rows tr', has_text='بائتول').count() == 1)
+        a.select_option('[data-tour="items-filter"]', 'low'); a.wait_for_timeout(300); check('the low filter has the expired one', a.locator('table.item-rows tr', has_text='بائتول').count() == 1)
         nav(a, 'items'); a.locator('button:has-text("صنف جديد")').first.click(); f = a.locator('.modal'); f.locator('input.in').first.fill('كبستينول')
         f.locator('label.field', has_text='الكمية').locator('input').last.fill('7'); twice(f.locator('.modal-foot button:text-is("حفظ")')); a.wait_for_timeout(700)
         it = next(i for i in rows(a, 'items') if i['name'] == 'كبستينول'); check('a new item saved with two taps gets its stock once', sum(b['qty'] for b in rows(a, 'batches') if b['itemId'] == it['id']) == 7)
     section('medicines', medicines)
 
     def order():
-        nav(a, 'suppliers'); a.locator('.tab', has_text='اقتراح طلبية').click(); a.wait_for_timeout(500)
+        nav(a, 'suppliers'); a.click('.page-tabs [data-tab="order"]'); a.wait_for_timeout(500)
         r = a.locator('table.tbl tr', has_text='بائتول'); t = r.inner_text() if r.count() else ''; check('expired boxes do not stop a reorder; strength shown', '20 mg' in t and r.locator('td b.num').inner_text() == '2', t); shot(a, 'order-pc')
     section('order', order)
 
@@ -145,7 +145,7 @@ with sync_playwright() as p:
         for w, h, n in ((1366, 900, 'pc'), (390, 844, 'ph')):
             a.set_viewport_size({'width': w, 'height': h})
             nav(a, 'items'); a.locator('input[placeholder="بحث…"]').fill('مخلوطول'); shot(a, f'dark-items-{n}')
-            nav(a, 'suppliers'); a.locator('.tab', has_text='اقتراح طلبية').click(); a.wait_for_timeout(400); shot(a, f'dark-order-{n}')
+            nav(a, 'suppliers'); a.click('.page-tabs [data-tab="order"]'); a.wait_for_timeout(400); shot(a, f'dark-order-{n}')
             nav(a, 'suppliers'); a.click('[data-tour="suppliers-receive"]'); m = a.locator('.modal'); m.locator('input[type=file]').last.set_input_files({'name': 'i.png', 'mimeType': 'image/png', 'buffer': PNG}); a.wait_for_timeout(1500); m.locator('.card.form').last.scroll_into_view_if_needed(); shot(a, f'dark-receive-{n}')
             check(f'nothing wider than the screen ({n})', a.evaluate('document.querySelector(".modal").scrollWidth <= document.querySelector(".modal").clientWidth + 1')); a.keyboard.press('Escape')
             nav(a, 'ai'); ask('سمير دفع 1000', pay('سمير')); a.locator('.action-card').last.scroll_into_view_if_needed(); shot(a, f'dark-pay-{n}')

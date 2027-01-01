@@ -82,7 +82,7 @@ with sync_playwright() as p:
         check('the warning does not block the sale', len(a.evaluate(READ, 'sales')) == n + 1); a.keyboard.press('Escape')
     section('instant check', t_check)
     def t_generic():
-        nav(a, 'items'); a.locator('.tabs button', has_text='بلا مادة فعالة').click(); a.wait_for_timeout(500)
+        nav(a, 'items'); a.select_option('[data-tour="items-filter"]', 'nogeneric'); a.wait_for_timeout(500)
         n = a.locator('[data-fill]').count(); check('missing list is not empty and skips written ones', n > 20 and a.locator('[data-fill="t-a"]').count() == 0, n)
         first = a.locator('[data-fill]').first.get_attribute('data-fill'); second = a.locator('[data-fill]').nth(1).get_attribute('data-fill'); old = get(a, 'items', first)['generic']
         a.locator('button:has-text("اقترح المواد الفعالة")').click(); a.wait_for_timeout(2500); shot(a, 'generic')
@@ -94,7 +94,7 @@ with sync_playwright() as p:
         a.locator(f'[data-fill="{second}"] button', has_text='مش دوا').click(); a.wait_for_timeout(500); check('"not a medicine" leaves the list', a.locator(f'[data-fill="{second}"]').count() == 0)
     section('ingredients', t_generic)
     def t_prices():
-        nav(a, 'items'); a.locator('[data-tour="items-pricechange"]').click(); a.wait_for_timeout(600)
+        nav(a, 'items'); a.click('.page-tabs [data-tab="prices"]'); a.click('[data-tour="items-pricechange"]'); a.wait_for_timeout(600)
         m = a.locator('.modal'); m.locator('select').nth(0).select_option('category'); m.locator('select').nth(1).select_option('تجربة'); m.locator('input[inputmode=decimal]').fill('10'); a.wait_for_timeout(400); shot(a, 'prices')
         rows = m.locator('tbody tr').all_inner_texts(); check('preview: 3 rows, one already above official stays', len(rows) == 3 and sum('بلا تغيير' in r for r in rows) == 1, rows)
         m.locator('[data-tour="price-apply"]').click(); a.wait_for_timeout(900)
@@ -105,7 +105,7 @@ with sync_playwright() as p:
     section('group prices', t_prices)
     def t_fridge():
         nav(a, 'home'); check('no fridge reminder before it is used', a.locator('[data-tour="home-fridge"]').count() == 0)
-        nav(a, 'items'); a.locator('.tabs button', has_text='حرارة البراد').click(); a.wait_for_timeout(400)
+        nav(a, 'items'); a.click('[data-tour="items-more"]'); a.click('[data-tour="items-fridge"]'); a.wait_for_timeout(400)
         t = a.locator('[data-tour="fridge-temp"]'); go = a.locator('[data-tour="fridge-log"] form button.pri')
         t.fill('abc'); go.click(); a.wait_for_timeout(300); check('nonsense is refused', len(a.evaluate(READ, 'temps')) == 0 and a.locator('[data-tour="fridge-log"] .alert.r').count() == 1)
         t.fill('٤٫٥'); go.click(); a.wait_for_timeout(500); check('Arabic digits work', [x['temp'] for x in a.evaluate(READ, 'temps')] == [4.5] and a.locator('[data-fridge="bad"]').count() == 0, a.evaluate(READ, 'temps'))

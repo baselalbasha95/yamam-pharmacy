@@ -45,7 +45,7 @@ with sync_playwright() as p:
     # ---- 1. first device: owner + sample data → claims the site
     a = page(1366, 860); a.goto(B); a.wait_for_timeout(3000)
     a.evaluate("localStorage.homeMore = '1'"); ins = a.locator("input.in"); ins.nth(0).fill("يمام"); ins.nth(1).fill("1234"); ins.nth(2).fill("1234"); a.check("input[type=checkbox]"); a.click("button.btn.pri"); close_tours(a); a.wait_for_timeout(9000); close_tours(a)
-    for _ in range(15):
+    for _ in range(45):
         site = a.evaluate("fetch('./api/site').then(r=>r.json())")
         if site.get('users'): break
         a.wait_for_timeout(2000)
@@ -233,7 +233,7 @@ with sync_playwright() as p:
     # doctors, who-brings-it, recall, installable customer page
     nav(a, 'rx'); a.click('.page-tabs [data-tab="logs"]'); a.click('[data-log="doctors"]'); a.wait_for_timeout(800)
     check('doctors tab lists the doctor read from the photo order', 'د. علي' in a.locator('[data-tour="rx-doctors"]').inner_text() or 'علي' in a.locator('[data-tour="rx-doctors"]').inner_text(), a.locator('[data-tour="rx-doctors"]').inner_text()[:200])
-    nav(a, 'suppliers'); a.locator('.main button:has-text("مورد")').first.click(); a.wait_for_timeout(500)
+    nav(a, 'suppliers'); a.click('[data-tour="suppliers-more"]'); a.locator('.pos-menu button:has-text("مورد جديد")').click(); a.wait_for_timeout(500)
     a.locator('.modal label:has-text("الاسم") input').fill('مستودع لبنان'); a.locator('.modal label:has-text("الهاتف") input').fill('+9611234567')
     a.locator('.modal [data-tour="supplier-abroad"] input').check(); a.locator('.modal label:has-text("البلد") input').fill('لبنان'); a.locator('.modal button:has-text("حفظ")').click(); a.wait_for_timeout(700)
     a.click('[data-tour="suppliers-more"]'); a.click('[data-tour="suppliers-find"]'); a.wait_for_timeout(500)

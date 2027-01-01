@@ -27,7 +27,7 @@ export default function Prescriptions() {
   const list = useLiveQuery((): Promise<Prescription[]> => (tab === 'logs' ? Promise.resolve([]) : tab === 'delivery' ? db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).reverse().sortBy('at') : db.prescriptions.where('status').equals(tab).reverse().sortBy('at')), [tab]) || [];
   const waiting = useLiveQuery(() => db.prescriptions.where('status').equals('open').filter((p) => p.webState !== 'unavailable').count(), []) || 0;
   const customers = useLiveQuery(() => db.customers.toArray(), []) || [];
-  const deliveries = useLiveQuery(() => db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery).count(), []) || 0;
+  const deliveries = useLiveQuery(() => db.prescriptions.where('status').equals('open').filter((p) => !!p.delivery && !p.delivery.done && p.webState !== 'unavailable').count(), []) || 0;
   const [bell, setBell] = useState(typeof Notification !== 'undefined' && Notification.permission === 'default');
   useEffect(() => { void syncOrders(); }, []);
   return (
@@ -57,7 +57,7 @@ export default function Prescriptions() {
   );
 }
 
-function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void }) {
+export function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void }) {
   const { L, s } = useSettings();
   const { go } = useNav();
   const { can } = useAuth();
@@ -111,7 +111,7 @@ function RxModal({ rx, onClose }: { rx: Prescription | null; onClose: () => void
   }
 
   return (
-    <Modal title={rx ? L('الوصفة', 'Prescription') : L('وصفة جديدة', 'New prescription')} side onClose={onClose} footer={<>
+    <Modal dirty={!rx && (!!p.image || p.lines.length > 0)} title={rx ? L('الوصفة', 'Prescription') : L('وصفة جديدة', 'New prescription')} side onClose={onClose} footer={<>
       {rx && (p.status === 'open' || can('delete')) && <button className="btn danger" data-tour="rx-delete" disabled={saving} onClick={() => once(remove)}>{L('حذف', 'Delete')}</button>}
       <button className="btn" disabled={saving} onClick={() => once(() => save())}>{L('حفظ', 'Save')}</button>
       {p.status === 'open' && <button className="btn pri" onClick={() => once(() => save(true))} disabled={saving || !p.lines.some((l) => l.itemId && !l.refused)}><Icon n="cart" />{L('اصرف للبيع', 'Dispense')}</button>}</>}>

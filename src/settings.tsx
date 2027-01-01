@@ -1,3 +1,4 @@
+import { onTalk, talk } from './talk';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { applyFx } from './fx';
 import { applyZoom, type Zoom } from './zoom';
@@ -105,6 +106,7 @@ const SHARED_KEYS = ['pharmacyName', 'address', 'phone', 'currency', 'expiryWarn
 export const THEME_COLORS: [AppSettings['theme'], [string, string], string][] = [['green', ['أخضر', 'Green'], '#0f6b4f'], ['rose', ['زهري', 'Rose'], '#d63a74'], ['blue', ['أزرق', 'Blue'], '#1f6fd1'], ['violet', ['بنفسجي', 'Violet'], '#6d4bd8'], ['amber', ['عسلي', 'Amber'], '#b26a00'], ['teal', ['فيروزي', 'Teal'], '#0e7c7b'], ['navy', ['كحلي', 'Navy'], '#1e3a6e'], ['olive', ['زيتي', 'Olive'], '#4d6b2f'], ['burgundy', ['خمري', 'Burgundy'], '#8e2a3b'], ['plum', ['برقوقي', 'Plum'], '#6a2c70'], ['charcoal', ['فحمي', 'Charcoal'], '#37474f']];
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const [, spoken] = useState(0); useEffect(() => onTalk(() => spoken((n) => n + 1)), []); // another person signed in: every text is said to them
   const [local, setLocal] = useState<Partial<AppSettings> | null>(null);
   const sharedDb = useLiveQuery(async () => ((await db.shared.get('app'))?.value as Partial<AppSettings> | undefined) ?? {}, []);
   // A shared setting that was just saved is shown at once, before the database answers. Without this the page showed
@@ -147,7 +149,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     if (sharedChanged) await db.shared.put({ key: 'app', value: sh });
   };
   // English text doubles as the key for any extra language dictionary.
-  const L = (ar: string, en: string) => (s.lang === 'ar' ? ar : s.lang === 'en' ? en : EXTRA_LANGS[s.lang]?.dict[en] ?? en);
+  const L = (ar: string, en: string) => (s.lang === 'ar' ? talk(ar) : s.lang === 'en' ? en : EXTRA_LANGS[s.lang]?.dict[en] ?? en);
   const fmt = (n: number, d: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n || 0);
   const money = (n: number) => {
     const v = fmt(n, s.currency.decimals);

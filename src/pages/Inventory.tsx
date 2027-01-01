@@ -44,9 +44,9 @@ export default function Inventory() {
   const [imp, setImp] = useState(false);
   const { can } = useAuth();
   const canEdit = can('items.edit');
-  useEffect(() => { if (param === 'dollar') setDollar(true); }, [param]);
-  const [view, setView] = useState<View>(param === 'dollar' ? 'prices' : VIEWS.includes(param as View) ? (param as View) : 'items');
-  const [prices, setPrices] = useState(false); const [change, setChange] = useState<{ name: string; ids: string[] } | true | null>(null); const [dollar, setDollar] = useState(param === 'dollar'); const [labels, setLabels] = useState<string[] | null>(null);
+  const DO = ['prices', 'count', 'expiry', 'dollar'], want = param && DO.includes(param) && !canEdit ? undefined : param; // pages that change things
+  const [view, setView] = useState<View>(want === 'dollar' ? 'prices' : VIEWS.includes(want as View) ? (want as View) : 'items');
+  const [prices, setPrices] = useState(false); const [change, setChange] = useState<{ name: string; ids: string[] } | true | null>(null); const [dollar, setDollar] = useState(want === 'dollar'); const [labels, setLabels] = useState<string[] | null>(null);
   const [offer, setOffer] = useState<{ name: string; ids: string[] } | null>(null), [only, setOnly] = useState<{ name: string; ids: string[] } | null>(null); // a group of medicines: an offer on them, a count of them
 
   const usdRate = useLiveQuery(getRate, []); // feedback #32: the dollar price beside each medicine, once a rate is set
@@ -83,7 +83,7 @@ export default function Inventory() {
             <button data-tour="items-fridge" onClick={() => setView('fridge')}><Icon n="temp" />{L('حرارة البراد', 'Fridge')}</button>
           </MoreMenu></div>
       </div>
-      <PageTabs tour="items-tabs" value={view} onPick={setView} tabs={[['items', L('القائمة', 'List')], ['groups', L('المجموعات', 'Groups')], ...(canEdit ? [['prices', L('الأسعار', 'Prices')], ['count', L('الجرد', 'Stock count')], ['expiry', L('المنتهي', 'Expired'), rows.filter((r) => r.exp > 0).length]] as [View, string, number?][] : [])]} />
+      <PageTabs tour="items-tabs" value={view} onPick={(v) => { setOnly(null); setView(v); }} tabs={[['items', L('القائمة', 'List')], ['groups', L('المجموعات', 'Groups')], ...(canEdit ? [['prices', L('الأسعار', 'Prices')], ['count', L('الجرد', 'Stock count')], ['expiry', L('المنتهي', 'Expired'), rows.filter((r) => r.exp > 0).length]] as [View, string, number?][] : [])]} />
       {view === 'ref' && <h2>{L('دليل الأدوية', 'Drug reference')}</h2>}
       {view === 'groups' ? <Groups items={rows.map((r) => r.i)} stock={new Map(rows.map((r) => [r.i.id, r.stock]))} canEdit={canEdit} onTap={(i) => { if (canEdit) setEdit(i); }}
         tools={(name, ids) => <div className="row grp-tools" data-tour="items-group-tools" style={{ gap: 6 }}>{canEdit && <><button className="btn sm" onClick={() => setChange({ name, ids })}>{L('غيّري أسعارهن', 'Change their prices')}</button><button className="btn sm" onClick={() => setOffer({ name, ids })}>{L('اعملي عرض', 'Make an offer')}</button><button className="btn sm" onClick={() => { setOnly({ name, ids }); setView('count'); }}>{L('اجرديهن', 'Count them')}</button></>}<button className="btn sm" onClick={() => setLabels(ids)}>{L('اطبعي ملصقاتهن', 'Print their labels')}</button></div>} />
@@ -144,13 +144,17 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   const [adj, setAdj] = useState(NaN); const [recall, setRecall] = useState(false); const [ai, setAi] = useState(''); const [busy, setBusy] = useState(false); const [saving, once] = useOnce();
   const batches = useLiveQuery(() => (item ? db.batches.where('itemId').equals(item.id).toArray() : Promise.resolve([] as Batch[])), [item?.id]) || [];
   const refs = useLiveQuery(() => (item ? Promise.resolve([] as DrugRef[]) : db.drugref.toArray()), [item?.id]) || [];
-  const set = (p: Partial<Item>) => setIt({ ...it, ...p });
+  const [was] = useState(it), set = (p: Partial<Item>) => setIt((o) => ({ ...o, ...p })); // on what is there now: a photo or an icon arrives late
+  const dirty = Object.keys({ ...was, ...it }).some((k) => was[k as keyof Item] !== it[k as keyof Item]);
   const usd = useLiveQuery(getRate, []);
 
   async function save() {
     if (!it.name.trim()) return;
     if (item && Number(it.price) !== item.price) audit('price', `${it.name}: ${item.price} → ${Number(it.price) || 0}`);
-    await db.items.put({ ...it, usd: it.usd && it.price > 0 ? it.usd : it.usd != null && usd && it.price > 0 ? it.price / usd.rate : undefined, price: Number(it.price) || 0, minStock: Number(it.minStock) || 0 });
+    const now: Item = { ...it, usd: it.usd && it.price > 0 ? it.usd : it.usd != null && usd && it.price > 0 ? it.price / usd.rate : undefined, price: Number(it.price) || 0, minStock: Number(it.minStock) || 0 };
+    if (!item) await db.items.put(now);
+    else { const edited = Object.fromEntries(Object.keys({ ...item, ...now }).filter((k) => !k.startsWith('_') && k !== 'updatedAt' && now[k as keyof Item] !== item[k as keyof Item]).map((k) => [k, now[k as keyof Item]])); // only what was changed here: a price set elsewhere while the window was open stays
+      if (Object.keys(edited).length) await db.items.update(item.id, edited as Partial<Pick<Item, 'name'>>); }
     if (!it.image && !it.icon) queueIcons([it.id], s.ai);
     if (!item && readAmount(qty) > 0) await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: it.id, qty: readAmount(qty), expiry: exp || '9999-12-31', cost: readAmount(cost) || 0 }, 'opening'));
     onClose();
@@ -178,7 +182,7 @@ function ItemModal({ item, onClose }: { item: Item | null; onClose: () => void }
   }
 
   return (
-    <Modal side title={item ? it.name : L('صنف جديد', 'New item')} onClose={onClose} footer={<>{item && can('delete') && <button className="btn danger" onClick={del}><Icon n="trash" />{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={saving} onClick={() => once(save)}>{L('حفظ', 'Save')}</button></>}>
+    <Modal side dirty={dirty} title={item ? it.name : L('صنف جديد', 'New item')} onClose={onClose} footer={<>{item && can('delete') && <button className="btn danger" onClick={del}><Icon n="trash" />{L('حذف', 'Delete')}</button>}<button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" disabled={saving} onClick={() => once(save)}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الاسم التجاري', 'Trade name')}><input className="in" list="drugref-names" value={it.name} onChange={(e) => {
           const v = e.target.value; const r = !item ? refs.find((x) => (x.nameAr || x.name) === v) : undefined;
@@ -352,7 +356,7 @@ function ImportModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title={L('استيراد أصناف من ملف', 'Import items from a file')} onClose={onClose} footer={rows?.length ? <><button className="btn" onClick={() => setRows(null)}>{L('رجوع', 'Back')}</button><button className="btn pri" onClick={() => once(doImport)} disabled={busy || !rows.some((r) => r.pick)}>{L('استورد المختار', 'Import selected')} (<span className="num">{rows.filter((r) => r.pick).length}</span>)</button></> : undefined}>
+    <Modal dirty={!!rows} title={L('استيراد أصناف من ملف', 'Import items from a file')} onClose={onClose} footer={rows?.length ? <><button className="btn" onClick={() => setRows(null)}>{L('رجوع', 'Back')}</button><button className="btn pri" onClick={() => once(doImport)} disabled={busy || !rows.some((r) => r.pick)}>{L('استورد المختار', 'Import selected')} (<span className="num">{rows.filter((r) => r.pick).length}</span>)</button></> : undefined}>
       {!rows && <>
         <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>{L('ارفع أي ملف فيه أصناف: Excel، أو CSV، أو PDF، أو Word، أو صورة، أو نص. ملفات Excel وCSV بتنقرأ مباشرة (أسماء الأعمدة بالعربي أو الإنكليزي، متل الاسم، الباركود، السعر، الكمية، الانتهاء). باقي الأنواع بيقراها الذكاء الاصطناعي. قبل الاستيراد بتشوف كل شي وبتختار.', 'Upload any file with items: Excel, CSV, PDF, Word, a photo or text. Excel/CSV are read directly (Arabic or English column names such as name, barcode, price, quantity, expiry); other types are read by the AI. You review everything before importing.')}</p>
         {!progress && <input type="file" accept={ANY_FILE_ACCEPT} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />}

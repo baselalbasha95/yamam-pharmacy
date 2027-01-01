@@ -2,7 +2,8 @@ import { getSite, siteLogin, type SiteUser } from './site';
 import { getConfig, onSyncState, saveConfig, syncNow, type SyncState } from './sync';
 import { connectPc, onPc, pcInfo } from './pc';
 // Users, PIN login and role permissions.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { setTalk } from './talk';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, importAll, uid, setCurrentUser, type Role, type User } from './db';
 import { useSettings } from './settings';
@@ -120,6 +121,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const user = users?.find((u) => u.id === userId && u.active);
 
   useEffect(() => { setCurrentUser(user?.id); }, [user?.id]);
+  useLayoutEffect(() => { if (user) setTalk(user.gender); }, [user?.id, user?.gender]); // the lock screen keeps the last one
   const lock = () => { setUserId(null); try { sessionStorage.removeItem('uid'); } catch { /* */ } };
   const login = (id: string) => { setUserId(id); try { sessionStorage.setItem('uid', id); } catch { /* */ } };
 

@@ -22,14 +22,14 @@ import { listen, speak, voiceSupported, canSpeak, hasVoiceFor, type Listening } 
 export type Mode = 'data' | 'clinical';
 type LFn = (ar: string, en: string) => string;
 
-type Who = { name: string; role: Role; perms: Perm[] };
+type Who = { name: string; role: Role; perms: Perm[]; gender?: 'f' | 'm' };
 const ROLE_AR: Record<Role, string> = { owner: 'المالك/ة (صاحب/ة الصيدلية)', admin: 'أدمن (مدير النظام، بيشوف كل شي)', pharmacist: 'صيدلي/ة', cashier: 'كاشير' };
 
 /** One assistant for everything: the pharmacy's own data (if this user may see it) and drug questions, addressed to the person logged in. */
 function systemFor(s: Settings, who: Who | null) {
   const ar = s.lang === 'ar';
   const withData = !!who && who.perms.includes('ai.data');
-  const user = who ? `The person talking to you is "${who.name}", role: ${who.role} (${ROLE_AR[who.role]}). Their permissions: ${who.perms.join(', ') || 'selling, customers, prescriptions only'}. Address them by their first name now and then (naturally, not in every sentence), and fit your answer to their role: a cashier gets short practical answers and is told to ask the pharmacist for anything clinical that needs a decision; the owner can get business advice.` : '';
+  const user = who ? `The person talking to you is "${who.name}", role: ${who.role} (${ROLE_AR[who.role]}). Their permissions: ${who.perms.join(', ') || 'selling, customers, prescriptions only'}. Address them by their first name now and then (naturally, not in every sentence), and fit your answer to their role: a cashier gets short practical answers and is told to ask the pharmacist for anything clinical that needs a decision; the owner can get business advice.${who.gender ? ` In Arabic always address them in the ${who.gender === 'm' ? 'masculine (اكتب، شوف، بدك)' : 'feminine (اكتبي، شوفي، فيكي)'}, whatever form other texts use.` : ''}` : '';
   return `You are the AI assistant built into the management app of the pharmacy "${s.pharmacyName}" in Syria. Answer in ${ar ? 'Arabic (Syrian-friendly, clear)' : 'the language with code ' + s.lang}. Currency: ${s.currency.code} (${s.currency.symbol}).
 ${user}
 You handle both kinds of questions and decide from the question which one it is (some mix both, e.g. "what can I give instead that we have in stock?"):
@@ -178,7 +178,7 @@ const threadOf = (id?: string) => `${THREAD}:${id || ''}`;
 const threadsFor = (id?: string, role?: Role) => (role === 'owner' || role === 'admin' ? [threadOf(id), THREAD] : [threadOf(id)]);
 async function whoIsTalking(): Promise<Who | null> {
   const u = await db.users.get(getCurrentUser() || '');
-  return u ? { name: u.name, role: u.role, perms: MATRIX[u.role] || [] } : null;
+  return u ? { name: u.name, role: u.role, perms: MATRIX[u.role] || [], gender: u.gender } : null;
 }
 export async function askAI(_mode: Mode, q: string, s: Settings, L: LFn, opts: { image?: string; voice?: boolean } = {}) {
   const who = await whoIsTalking(), mode = threadOf(getCurrentUser());
@@ -435,9 +435,9 @@ function CallBar({ info, onClose }: { info: CallInfo; onClose: () => void }) {
           {heard && <div className="call-you">{heard}</div>}
           {reply && <div className="call-ai">{reply}</div>}
           {(lastMsg?.actions || lastMsg?.dos) && <div style={{ color: 'var(--ink)' }}><ActionCard msg={lastMsg} /></div>}
-          {!heard && !reply && <div className="small" style={{ opacity: 0.8 }}>{L('احكي سؤالك، وبس تخلص بيجاوبك بالصوت. فيك تتنقل بين الصفحات والمكالمة شغالة.', 'Say your question; it answers aloud. You can move between pages during the call.')}</div>}
+          {!heard && !reply && <div className="small" style={{ opacity: 0.8 }}>{L('احكي سؤالك، وبس تخلصي بيجاوبك بالصوت. فيك تتنقلي بين الصفحات والمكالمة شغالة.', 'Say your question; it answers aloud. You can move between pages during the call.')}</div>}
           {err && <div className="alert r small">{err}</div>}
-          {!voiceOk && <div className="small" style={{ opacity: 0.8 }}>{L('ما في صوت عربي على هالجهاز، فالرد بيطلع مكتوب هون. فيك تنزّل صوت عربي من إعدادات التلفون (تحويل النص إلى كلام).', 'No voice for this language on this device, so replies show here as text.')}</div>}
+          {!voiceOk && <div className="small" style={{ opacity: 0.8 }}>{L('ما في صوت عربي على هالجهاز، فالرد بيطلع مكتوب هون. فيك تنزّلي صوت عربي من إعدادات التلفون (تحويل النص إلى كلام).', 'No voice for this language on this device, so replies show here as text.')}</div>}
         </div>
       )}
       <button className="callbar-grip" onPointerDown={drag} aria-expanded={open} aria-label={open ? L('صغّر', 'Fold up') : L('اسحب لتحت لتشوف الحكي', 'Pull down to see the text')} title={open ? L('اسحب لفوق لتصغّر', 'Drag up to fold') : L('اسحب لتحت لتشوف الحكي', 'Drag down to see the text')}><i /></button>

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { matchMedicine } from './match';
+import { crumbs } from './prices';
 import { differ, plainQty, snap, type PartName, type PartOf } from './parts';
 
 // =====================================================================================
@@ -57,7 +58,7 @@ export interface ExLine { itemId: string; name: string; qty: number; cost: numbe
 export interface Exchange extends Synced { id: string; at: number; supplierId: string; kind?: 'exchange' | 'return' /* return = goods back to the supplier for credit, closed at once */; purchaseId?: string /* the invoice it came from */; status: 'open' | 'closed'; out: ExLine[]; back: ExLine[]; note?: string; settled?: number /* difference put on the supplier balance at closing */; closedAt?: number; userId?: string; }
 export interface Adjust extends Synced { id: string; at: number; itemId: string; batchId?: string; delta: number; reason: string; userId?: string;
   /** a disposal paper: the rows of one paper share `doc` and `docNo`; `cost` = of one box that day */ doc?: string; docNo?: string; cost?: number; note?: string; }
-export interface User extends Synced { id: string; name: string; role: Role; pinHash: string; salt: string; active: boolean; createdAt: number; }
+export interface User extends Synced { id: string; name: string; role: Role; pinHash: string; salt: string; gender?: 'f' | 'm' /* how the app speaks to this person (talk.ts) */; active: boolean; createdAt: number; }
 export interface Shared extends Synced { key: string; value: unknown; } // settings shared by all devices
 export interface Setting { key: string; value: unknown; }                 // this device only
 /** An original file (invoice photo/PDF, import sheet, price list). Only this small record syncs; the file itself stays on the device
@@ -189,13 +190,13 @@ async function move(batch: Batch, delta: number, ref: string) {
   await db.batches.update(batch.id, { qty: snap((batch.qty || 0) + delta), __r: 1 } as Partial<Batch>);
 }
 async function ledgerAdd(party: Ledger['party'], partyId: string, delta: number, ref: string) {
-  finite(delta);
+  finite(delta); delta = crumbs(delta);
   if (!delta) return;
   await db.ledger.add({ id: uid(), at: Date.now(), partyId, party, delta, ref, userId: currentUserId });
   if (party === 'points') { const c = await db.customers.get(partyId); if (c) await db.customers.update(partyId, { points: (c.points || 0) + delta, __r: 1 } as Partial<Customer>); return; }
   const t = party === 'customer' ? db.customers : party === 'supplier' ? db.suppliers : db.insurers;
   const p = await (t as typeof db.customers).get(partyId);
-  if (p) await (t as typeof db.customers).update(partyId, { balance: (p.balance || 0) + delta, __r: 1 } as Partial<Customer>);
+  if (p) await (t as typeof db.customers).update(partyId, { balance: crumbs((p.balance || 0) + delta), __r: 1 } as Partial<Customer>);
 }
 /** Create a batch with its opening move. */
 export async function addBatch(b: Omit<Batch, 'id' | 'createdAt' | 'qty'> & { qty: number }, ref: string) {
@@ -228,12 +229,12 @@ export async function recomputeCaches() {
     for (const m of await db.moves.toArray()) q.set(m.batchId, (q.get(m.batchId) || 0) + m.delta);
     const bal = new Map<string, number>(), pts = new Map<string, number>();
     for (const l of await db.ledger.toArray()) { const m = l.party === 'points' ? pts : bal; m.set(l.partyId, (m.get(l.partyId) || 0) + l.delta); }
-    for (const c of await db.customers.toArray()) { const v = pts.get(c.id) || 0; if (v !== (c.points || 0)) await db.customers.update(c.id, { points: v, __r: 1 } as Partial<Customer>); }
-    for (const i of await db.insurers.toArray()) { const v = bal.get(i.id) || 0; if (v !== i.balance) await db.insurers.update(i.id, { balance: v, __r: 1 } as Partial<Insurer>); }
+    for (const c of await db.customers.toArray()) { const v = crumbs(pts.get(c.id) || 0); if (v !== (c.points || 0)) await db.customers.update(c.id, { points: v, __r: 1 } as Partial<Customer>); }
+    for (const i of await db.insurers.toArray()) { const v = crumbs(bal.get(i.id) || 0); if (v !== i.balance) await db.insurers.update(i.id, { balance: v, __r: 1 } as Partial<Insurer>); }
     // caches are written with the "remote" marker so they don't count as local edits to push
     for (const b of await db.batches.toArray()) { const v = snap(q.get(b.id) || 0); if (v !== b.qty) await db.batches.update(b.id, { qty: v, __r: 1 } as Partial<Batch>); }
-    for (const c of await db.customers.toArray()) { const v = bal.get(c.id) || 0; if (v !== c.balance) await db.customers.update(c.id, { balance: v, __r: 1 } as Partial<Customer>); }
-    for (const s of await db.suppliers.toArray()) { const v = bal.get(s.id) || 0; if (v !== s.balance) await db.suppliers.update(s.id, { balance: v, __r: 1 } as Partial<Supplier>); }
+    for (const c of await db.customers.toArray()) { const v = crumbs(bal.get(c.id) || 0); if (v !== c.balance) await db.customers.update(c.id, { balance: v, __r: 1 } as Partial<Customer>); }
+    for (const s of await db.suppliers.toArray()) { const v = crumbs(bal.get(s.id) || 0); if (v !== s.balance) await db.suppliers.update(s.id, { balance: v, __r: 1 } as Partial<Supplier>); }
   });
 }
 
@@ -582,7 +583,7 @@ export async function shiftSummary(s: Shift): Promise<ShiftSummary> {
   for (const x of mine) {
     if (x.method === 'cash') r.cashSales += x.paid;
     else if (x.method !== 'debt') r.walletSales[x.method] = (r.walletSales[x.method] || 0) + x.paid;
-    r.debtSales += x.total - x.paid - (x.insurerShare || 0);
+    r.debtSales += crumbs(x.total - x.paid - (x.insurerShare || 0));
   }
   // refunds paid back in cash from this drawer. The sale may be much older than the shift: the return's stock moves lead to it
   const seen = new Set(sales.map((x) => x.id));
@@ -605,7 +606,7 @@ export async function closeShift(s: Shift, counted: number, notes: string) {
 // ---------- backup ----------
 const BACKUP_TABLES = [...SYNC_TABLES, 'settings', 'chats'] as const;
 /** Belongs to this device or its link to the cloud, never to a backup file. */
-const DEVICE_SETTINGS = ['sync', 'syncSince', 'syncSeen', 'joining', 'unlinked', 'devicePrefix', 'saleCounter'];
+const DEVICE_SETTINGS = ['sync', 'syncSince', 'syncSeen', 'joining', 'unlinked', 'devicePrefix', 'saleCounter', 'disposeCounter'];
 export async function exportAll() {
   const out: Record<string, unknown[]> = {};
   for (const t of BACKUP_TABLES) out[t] = await db.table(t).toArray();
@@ -635,7 +636,7 @@ export async function importAll(json: { version?: number; data: Record<string, u
       if (Array.isArray(json.data.chats)) { await db.chats.clear(); await db.chats.bulkAdd(json.data.chats as ChatMsg[]); }
       // same invoice prefix as in the file: go on after the higher number, so no invoice number comes twice
       const fileSet = (json.data.settings || []) as Setting[], val = (k: string) => fileSet.find((x) => x.key === k)?.value;
-      if (val('devicePrefix') && val('devicePrefix') === (await db.settings.get('devicePrefix'))?.value) await db.settings.put({ key: 'saleCounter', value: Math.max(Number(val('saleCounter')) || 0, Number((await db.settings.get('saleCounter'))?.value) || 0) });
+      if (val('devicePrefix') && val('devicePrefix') === (await db.settings.get('devicePrefix'))?.value) for (const key of ['saleCounter', 'disposeCounter']) await db.settings.put({ key, value: Math.max(Number(val(key)) || 0, Number((await db.settings.get(key))?.value) || 0) });
       await db.settings.bulkPut(((json.data.settings || []) as Setting[]).filter((x) => !DEVICE_SETTINGS.includes(x.key)));
     } finally { hooks.noTombstones = false; }
   });

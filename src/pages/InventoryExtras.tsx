@@ -5,6 +5,7 @@ import { DocLink } from '../components/DocLink';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import { db, uid, audit, saveDrugRefs, applyPriceList, applyCount, stockMap, getCurrentUser, type Offer, type Item } from '../db';
+import { useAuth } from '../auth';
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { Empty, Field, Icon, Modal, Money, AmountInput, Qty, QtyInput, useOnce } from '../components/ui';
@@ -211,9 +212,9 @@ export function PriceImportModal({ onClose }: { onClose: () => void }) {
 
   const changes = rows?.filter((r) => r.setPrice).length || 0;
   return (
-    <Modal title={L('نشرة الأسعار', 'Price list')} onClose={onClose} footer={rows && rows.length ? <><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" disabled={busy} onClick={() => once(async () => { await applyPriceList(rows, docRef.current); setDone(L(`تم. انحفظ السعر الرسمي لـ ${rows.length} صنف، وتغيّر سعر ${changes}.`, `Done: official price saved for ${rows.length} items, ${changes} prices changed.`)); setRows([]); })}>{L('طبّق الأسعار', 'Apply prices')}</button></> : undefined}>
+    <Modal dirty={!!rows} title={L('نشرة الأسعار', 'Price list')} onClose={onClose} footer={rows && rows.length ? <><button className="btn" onClick={onClose}>{L('إغلاق', 'Close')}</button><button className="btn pri" disabled={busy} onClick={() => once(async () => { await applyPriceList(rows, docRef.current); setDone(L(`تم. انحفظ السعر الرسمي لـ ${rows.length} صنف، وتغيّر سعر ${changes}.`, `Done: official price saved for ${rows.length} items, ${changes} prices changed.`)); setRows([]); })}>{L('طبّق الأسعار', 'Apply prices')}</button></> : undefined}>
       {!rows && <>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>{L('ارفع النشرة بأي شكل: Excel ‏(xlsx)، أو CSV، أو PDF، أو Word، أو صور (فيك تختار كذا صورة مع بعض). ملفات Excel وCSV بتنقرأ مباشرة، والباقي بيقراه الذكاء الاصطناعي. كل أصناف النشرة بتنحفظ كمان بـ "دليل الأدوية"، حتى اللي مش عندك.', 'Upload the list in any form: Excel (xlsx), CSV, PDF or photos (several at once). Excel and CSV are read directly; PDF and photos are read by the AI (Gemini or Claude). Matching uses barcode, then name and strength.')}</p>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>{L('ارفع النشرة بأي شكل: Excel ‏(xlsx)، أو CSV، أو PDF، أو Word، أو صور (فيك تختاري كذا صورة مع بعض). ملفات Excel وCSV بتنقرأ مباشرة، والباقي بيقراه الذكاء الاصطناعي. كل أصناف النشرة بتنحفظ كمان بـ "دليل الأدوية"، حتى اللي مش عندك.', 'Upload the list in any form: Excel (xlsx), CSV, PDF or photos (several at once). Excel and CSV are read directly; PDF and photos are read by the AI (Gemini or Claude). Matching uses barcode, then name and strength.')}</p>
         {!progress && <input type="file" multiple accept={ANY_FILE_ACCEPT} onChange={(e) => e.target.files?.length && onFiles(e.target.files)} />}
         {progress && <div className="alert g row"><span className="spin" /><span style={{ flex: 1 }}>{progress}</span><button className="btn sm" onClick={() => { stop.current = true; }}>{L('وقّف وطابق اللي انقرأ', 'Stop and match what was read')}</button></div>}
       </>}
@@ -254,13 +255,15 @@ export function CountTab({ only }: { only?: { name: string; ids: string[] } }) {
   }
   function choose(code: string) {
     const it = items.find((i) => i.barcode === code) || items.find((i) => norm(i.name).includes(norm(code)));
-    if (it) { setCur(it.id); setQty(NaN); setTimeout(() => qtyRef.current?.focus(), 50); }
+    if (it && open && !open.lines.some((l) => l.itemId === it.id)) { setMiss(fullName(it)); return; } // not one of the medicines being counted
+    setMiss(''); if (it) { setCur(it.id); setQty(NaN); setTimeout(() => qtyRef.current?.focus(), 50); }
   }
   // idea 4: quick count by camera, one box per scan (the camera stays open; each scan adds 1 to that medicine)
   const [boxScan, setBoxScan] = useState(false); const [tally, setTally] = useState<{ name: string; n: number } | null>(null); const [miss, setMiss] = useState('');
   async function oneBox(code: string) {
     const it = items.find((i) => i.barcode === code); if (!it) { setMiss(code); return; }
     const c = await db.counts.where('status').equals('open').first(); if (!c) return;
+    if (!c.lines.some((l) => l.itemId === it.id)) { setMiss(fullName(it)); return; }
     let n = 0; await db.counts.update(c.id, { lines: c.lines.map((l) => (l.itemId === it.id ? { ...l, counted: (n = Math.max(0, l.counted) + 1) } : l)) });
     setTally({ name: it.name, n }); setMiss('');
   }
@@ -290,6 +293,7 @@ export function CountTab({ only }: { only?: { name: string; ids: string[] } }) {
         <input className="in" placeholder={L('امسح الباركود أو اكتب الاسم واكبس Enter', 'Scan barcode or type name, then Enter')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && choose(q)} autoFocus={!isTouch} aria-label={L('بحث', 'Search')} />
         <button className="btn" onClick={() => setScan(true)} aria-label={L('كاميرا', 'Camera')}><Icon n="barcode" /></button>
       </div>
+      {miss && !boxScan && <div className="alert r small" role="status">{L('مش من أدوية هالجرد: ', 'Not part of this count: ')}<b>{miss}</b></div>}
       <button className="btn" data-tour="count-boxscan" style={{ alignSelf: 'flex-start' }} onClick={() => { setTally(null); setMiss(''); setBoxScan(true); }}><Icon n="barcode" />{L('عدّ بالكاميرا: كل مسحة = علبة', 'Count by camera: one scan = one box')}</button>
       {curLine && <div className="alert g row" style={{ alignItems: 'flex-end' }}>
         <b style={{ flex: 1 }}>{curLine.name}</b>
@@ -307,7 +311,7 @@ export function CountTab({ only }: { only?: { name: string; ids: string[] } }) {
       {boxScan && <BarcodeScanner continuous onClose={() => setBoxScan(false)} onCode={(c) => void oneBox(c)}>
         <div className="col" style={{ gap: 6, alignItems: 'center' }} data-tour="count-tally">
           {tally ? <><b style={{ fontSize: 18 }}>{tally.name}</b><span>{L('انعدّ: ', 'Counted: ')}<b className="num" style={{ fontSize: 28 }}>{tally.n}</b></span></> : <span className="muted">{L('مرّري العلب قدّام الكاميرا وحدة وحدة.', 'Pass the boxes in front of the camera one by one.')}</span>}
-          {miss && <span className="pill r">{L('باركود مش معروف: ', 'Unknown barcode: ')}<span className="num">{miss}</span></span>}
+          {miss && <span className="pill r">{L('مش معروف، أو مش من هالجرد: ', 'Unknown, or not part of this count: ')}<span className="num">{miss}</span></span>}
           <button className="btn pri" onClick={() => setBoxScan(false)}>{L('خلصت', 'Done')}</button>
         </div>
       </BarcodeScanner>}
@@ -368,7 +372,7 @@ export function DoseLabels({ patient, lines, onClose }: { patient: string; lines
 // ---------------- Drug reference ----------------
 /** Every imported price list, searchable; add any entry to the catalogue in one tap. */
 export function DrugRefTab() {
-  const { L } = useSettings();
+  const { L } = useSettings(), edit = useAuth().can('items.edit');
   const [q, setQ] = useState(''); const [msg, setMsg] = useState(''); const [imp, setImp] = useState(false); const [busy, once] = useOnce();
   const all = useLiveQuery(() => db.drugref.toArray(), []) || [];
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
@@ -382,7 +386,7 @@ export function DrugRefTab() {
   }
   return (
     <div className="card col">
-      <div className="spread"><h2>{L('دليل الأدوية', 'Drug reference')}<Help id="items.drugref" /></h2><button className="btn sm" onClick={() => setImp(true)}><Icon n="upload" />{L('ضيف نشرة', 'Add a list')}</button></div>
+      <div className="spread"><h2>{L('دليل الأدوية', 'Drug reference')}<Help id="items.drugref" /></h2>{edit && <button className="btn sm" onClick={() => setImp(true)}><Icon n="upload" />{L('ضيف نشرة', 'Add a list')}</button>}</div>
       <div className="small muted">{L('كل نشرة أسعار بترفعها بتنحفظ هون كاملة، وبتتزامن بين الأجهزة. ما في API رسمي لأسعار الأدوية بسوريا، فهاد الدليل بيكبر مع كل نشرة.', 'Every price list you upload is kept here in full and synced between devices. There is no official drug price API for Syria, so this reference grows with each list.')}</div>
       <input className="in" placeholder={L('دوّر بالاسم أو المادة الفعالة أو الباركود أو الشركة…', 'Search name, ingredient, barcode or company…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('بحث', 'Search')} />
       <div className="small muted"><span className="num">{all.length}</span> {L('صنف بالدليل', 'entries')}{sources.length > 0 && <> · {sources.map(([src, n]) => <span key={src} className="pill" style={{ marginInlineEnd: 4 }}>{src} (<span className="num">{n}</span>)</span>)}</>}</div>
@@ -392,7 +396,7 @@ export function DrugRefTab() {
           <tr key={r.id}><td data-l={L('الاسم', 'Name')}><b>{r.name}</b>{r.nameAr && <div className="small muted">{r.nameAr}</div>}{r.company && <div className="small muted">{r.company}</div>}<div className="small muted">{r.barcode ? <span className="num">{r.barcode}</span> : L('بلا باركود', 'No barcode')} · <span className="num">{r.updatedOn}</span></div>{r.docId && <DocLink id={r.docId} label={L('النشرة', 'List')} />}</td>
             <td data-l={L('العبوة', 'Pack')} className="small">{[r.form, r.strength].filter(Boolean).join(' · ')}</td>
             <td data-l={L('للعموم', 'Public')}><Money v={r.price} /></td><td data-l={L('للصيدلي', 'Pharmacist')}>{r.pharmacistPrice ? <Money v={r.pharmacistPrice} /> : '—'}</td>
-            <td>{owned ? <span className="pill g">{L('عندك', 'In stock list')}</span> : <button className="btn sm" disabled={busy} onClick={() => once(() => add(r))}><Icon n="plus" />{L('أضف', 'Add')}</button>}</td></tr>); })}</tbody></table></div>
+            <td>{owned ? <span className="pill g">{L('عندك', 'In stock list')}</span> : edit && <button className="btn sm" disabled={busy} onClick={() => once(() => add(r))}><Icon n="plus" />{L('أضف', 'Add')}</button>}</td></tr>); })}</tbody></table></div>
       {!all.length && <Empty>{L('الدليل فاضي. ارفع نشرة أسعار (من الوزارة أو من شركة) وكل أصنافها بتنحفظ هون.', 'Empty. Upload a price list (ministry or company) and all its items are kept here.')}</Empty>}
       {imp && <PriceImportModal onClose={() => setImp(false)} />}
     </div>

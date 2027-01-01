@@ -40,8 +40,8 @@ export class AIError extends Error {}
 export async function aiChat(cfg: AppSettings['ai'], system: string, msgs: AIMsg[], opts: { json?: boolean; maxTokens?: number; signal?: AbortSignal } = {}): Promise<string> {
   const { provider, apiKey, baseUrl } = cfg;
   const jais = provider === 'ollama' && isJais(cfg.model), model = jais && msgs.some((m) => m.image) ? LOCAL_EYES : cfg.model;
-  if (provider === 'none') throw new AIError('AI is turned off in settings');
-  if (provider !== 'ollama' && !apiKey) throw new AIError('Missing API key in settings');
+  if (provider === 'none') throw new AIError(document.documentElement.lang === 'ar' ? 'الذكاء الاصطناعي مطفي من الإعدادات.' : 'AI is turned off in settings');
+  if (provider !== 'ollama' && !apiKey) throw new AIError(document.documentElement.lang === 'ar' ? 'الذكاء الاصطناعي لسا ما تفعّل: بدو مفتاح من الإعدادات.' : 'Missing API key in settings');
   if (provider === 'ollama' && msgs.some((m) => m.file)) throw new AIError('Ollama cannot read PDF files. Use Gemini or Claude for this, or save the price list as CSV.');
   let res: Response;
   try {

@@ -2,7 +2,7 @@ import { DutyNights } from '../components/DutyNights';
 import { readAmount, typeAmount } from '../prices';
 import { convertError, convertMoney, previewConvert, type ConvertMark, type ConvertPreview } from '../convert';
 import { DocLink } from '../components/DocLink';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportAll, importAll, wipeData, audit, type Role, type User } from '../db';
@@ -32,11 +32,14 @@ import { markBusy } from '../update';
 
 type SetTab = 'look' | 'pharmacy' | 'store' | 'staff' | 'devices';
 
+let kept: { user: string; changed: Partial<AppSettings> } | null = null;
 export default function Settings() {
   const { param } = useNav(); const [tab, setTab] = useState<SetTab>(() => { const p = param || location.hash.split('/')[1] || ''; return ['pharmacy', 'store', 'staff', 'devices'].includes(p) ? (p as SetTab) : 'look'; });
   const { L, s, save } = useSettings();
   const { can, user } = useAuth();
-  const [d, setD] = useState<AppSettings>(s);
+  const [d, setD] = useState<AppSettings>(() => (kept?.user === user.id ? { ...s, ...kept.changed } : s)), was = useRef(s);
+  // changed elsewhere while this page is open (the look in the name menu, another device): shown here too, except what was edited here
+  useEffect(() => { const b = was.current; was.current = s; setD((o) => { const n = { ...o } as Record<string, unknown>; let moved = false; for (const k of Object.keys(s) as (keyof AppSettings)[]) if (JSON.stringify(s[k]) !== JSON.stringify(b[k]) && JSON.stringify(o[k]) === JSON.stringify(b[k])) { n[k] = s[k]; moved = true; } return moved ? (n as unknown as AppSettings) : o; }); }, [s]);
   const [msg, setMsg] = useState(''); const [test, setTest] = useState('');
   const set = (p: Partial<AppSettings>) => setD({ ...d, ...p });
   const [cutting, setCutting] = useState(false);
@@ -50,6 +53,7 @@ export default function Settings() {
   const NAMES: Record<string, [string, string]> = { pharmacyName: ['اسم الصيدلية', 'pharmacy name'], address: ['العنوان', 'address'], phone: ['الهاتف', 'phone'], currency: ['العملة', 'currency'], lang: ['اللغة', 'language'], theme: ['لون التطبيق', 'app colour'], scheme: ['فاتح/غامق', 'light/dark'], look: ['شكل التطبيق', 'app look'], effects: ['المؤثرات', 'effects'], expiryWarnDays: ['تنبيه الصلاحية', 'expiry warning'], receiptFooter: ['تذييل الفاتورة', 'receipt footer'], ai: ['الذكاء الاصطناعي', 'AI'], refillMsg: ['رسالة التذكير', 'refill message'], refillDaysBefore: ['أيام التذكير', 'refill days'], loyalty: ['نقاط الولاء', 'loyalty points'], feedbackPhone: ['رقم الملاحظات', 'notes number'], feedbackButton: ['زر الملاحظات', 'notes button'], store: ['صفحة الزبائن', 'customer page'], walletQR: ['QR المحافظ', 'wallet QR'], autoLockMin: ['القفل التلقائي', 'auto lock'], morning: ['إشعار الصبح', 'morning notice'] };
   const changedKeys = (Object.keys(d) as (keyof AppSettings)[]).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(s[k]));
   const dirty = changedKeys.length > 0;
+  kept = dirty ? { user: user.id, changed: Object.fromEntries(changedKeys.map((k) => [k, d[k]])) } : null; // left without saving: still here, with its bar, when she comes back
   async function doSave() { const what = changedKeys.map((k) => { const n = NAMES[k as string]; return n ? L(n[0], n[1]) : String(k); }); await save(d); void publishStore(d).then(setPub); audit('settings', what.length ? what.join(L('، ', ', ')) : L('حفظ بلا تغيير', 'Saved, nothing changed')); setMsg(L('انحفظت الإعدادات', 'Settings saved')); setTimeout(() => setMsg(''), 2500); }
   async function testAI() {
     setTest('…');
@@ -74,7 +78,7 @@ export default function Settings() {
   }
   const help: Record<AIProvider, string> = {
     gemini: L('مجاني لحد معيّن. خود مفتاح من aistudio.google.com. متاح بسوريا حسب آخر الأخبار.', 'Free tier available. Get a key at aistudio.google.com.'),
-    openai: L('مفتاح من platform.openai.com. انتبه: ممكن ما يكون مدعوم بسوريا. بتقدر تحط عنوان أي خدمة متوافقة مع OpenAI.', 'Key from platform.openai.com, or any OpenAI-compatible endpoint (set Base URL).'),
+    openai: L('مفتاح من platform.openai.com. انتبه: ممكن ما يكون مدعوم بسوريا. بتقدري تحطي عنوان أي خدمة متوافقة مع OpenAI.', 'Key from platform.openai.com, or any OpenAI-compatible endpoint (set Base URL).'),
     anthropic: L('مفتاح Claude من console.anthropic.com. انتبه: الخدمة ممكن ما تكون مدعومة بسوريا.', 'Claude key from console.anthropic.com. May not be available in every country.'),
     ollama: L('ذكاء اصطناعي محلي ومجاني على كمبيوتر الصيدلية بدون إنترنت. الخطوات بصفحة «كمبيوتر الصيدلية» (المزيد)، وهنيك بيتشغّل بكبسة. النموذج gemma4:e4b (أو jais3:7b، عربيتو أحلى بس أبطأ)، وبدو كمبيوتر 16 غيغا ذاكرة', 'Free local AI on the pharmacy PC, works offline. The steps are on the "The pharmacy PC" page (More), which also turns it on. The model is gemma4:e4b (or jais3:7b: nicer Arabic, slower); the PC needs 16 GB of memory'),
     none: L('الذكاء الاصطناعي متوقف.', 'AI is turned off.'),
@@ -250,7 +254,7 @@ export default function Settings() {
       </section>
       {can('settings') && <>
       <section className="card col" data-tour="settings-backup"><h2>{L('النسخ الاحتياطي', 'Backup')}<Help id="settings.backup" /></h2>
-        <div className="small muted">{L('كل البيانات محفوظة على هالجهاز. خود نسخة كل يوم وحطها على فلاشة أو ابعتها لحالك، وبتقدر تفتحها على جهاز تاني.', 'All data lives on this device. Take a backup daily and keep it on a USB stick or send it to yourself; you can open it on another device.')}</div>
+        <div className="small muted">{L('كل البيانات محفوظة على هالجهاز. خود نسخة كل يوم وحطها على فلاشة أو ابعتها لحالك، وبتقدري تفتحيها على جهاز تاني.', 'All data lives on this device. Take a backup daily and keep it on a USB stick or send it to yourself; you can open it on another device.')}</div>
         <div className="row"><button className="btn pri" onClick={backup}><Icon n="download" />{L('نزّل نسخة احتياطية', 'Download backup')}</button>
           <label className="btn"><Icon n="upload" />{L('استعادة من نسخة', 'Restore backup')}<input type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} /></label></div>
       </section>
@@ -371,14 +375,14 @@ function UserModal({ u, onClose }: { u: User | null; onClose: () => void }) {
   const { L } = useSettings();
   const { user: me } = useAuth();
   const [name, setName] = useState(u?.name || ''); const [role, setRole] = useState<Role>(u?.role || 'cashier');
-  const [pin, setPinV] = useState(''); const [active, setActive] = useState(u?.active ?? true); const [err, setErr] = useState('');
+  const [pin, setPinV] = useState(''); const [active, setActive] = useState(u?.active ?? true); const [gender, setGender] = useState<'' | 'f' | 'm'>(u?.gender || ''); const [err, setErr] = useState('');
   const owners = useLiveQuery(() => db.users.filter((x) => x.role === 'owner' && x.active).count(), []) || 0;
   async function save() {
     if (!name.trim()) return setErr(L('اكتب الاسم', 'Enter a name'));
     if ((!u || pin) && !/^\d{4,8}$/.test(pin)) return setErr(L('الرمز لازم يكون من ٤ لـ ٨ أرقام', 'PIN must be 4–8 digits'));
     if (u && u.role === 'owner' && (role !== 'owner' || !active) && owners <= 1) return setErr(L('لازم يضل مالك واحد عالأقل', 'At least one owner must remain'));
-    if (!u) await createUser(name.trim(), role, pin);
-    else { await db.users.update(u.id, { name: name.trim(), role, active }); if (pin) await setPin(u, pin); }
+    if (!u) { const id = (await createUser(name.trim(), role, pin)).id; if (gender) await db.users.update(id, { gender }); }
+    else { await db.users.update(u.id, { name: name.trim(), role, active, gender: gender || undefined }); if (pin) await setPin(u, pin); }
     audit('user', `${name.trim()} · ${role}${u && !active ? ' · disabled' : ''}${pin ? ' · PIN' : ''}`);
     onClose();
   }
@@ -387,6 +391,7 @@ function UserModal({ u, onClose }: { u: User | null; onClose: () => void }) {
       <div className="form">
         <Field label={L('الاسم', 'Name')}><input className="in" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!isTouch} /></Field>
         <Field label={L('الدور', 'Role')}><select className="in" value={role} onChange={(e) => setRole(e.target.value as Role)}>{(['owner', 'admin', 'pharmacist', 'cashier'] as Role[]).map((r) => <option key={r} value={r}>{roleLabel(r, L)}</option>)}</select></Field>
+        <Field label={L('كلام التطبيق مع هالموظف', 'The app speaks to them as')}><select className="in" data-tour="staff-talk" value={gender} onChange={(e) => setGender(e.target.value as '' | 'f' | 'm')}><option value="">{L('بيختار أول ما يفوت', 'They choose when they sign in')}</option><option value="m">{L('مذكّر', 'Masculine')}</option><option value="f">{L('مؤنّث', 'Feminine')}</option></select></Field>
         <Field label={u ? L('رمز جديد (اتركه فاضي إذا ما بدك تغيّره)', 'New PIN (leave empty to keep)') : L('رمز الدخول', 'PIN')}><input className="in" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPinV(e.target.value)} /></Field>
         {u && u.id !== me.id && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />{L('الحساب فعّال', 'Account active')}</label>}
       </div>

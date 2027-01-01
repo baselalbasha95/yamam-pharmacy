@@ -1,3 +1,4 @@
+import { TalkPick } from '../components/TalkPick';
 import { useSavedOrder, useDragOrder, Grip } from '../components/Sortable';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
@@ -14,6 +15,8 @@ import { dueRefills } from './Refills';
 import { fridgeState } from '../fridge';
 import { dailyState } from '../dailyCount';
 import { AutoToday } from '../components/AutoToday';
+import { PurchaseModal } from './Suppliers';
+import { RxModal } from './Prescriptions';
 import { TodayList } from '../components/TodayList';
 import { dailyBriefing } from '../auto';
 import { ONLINE_MS, myPresenceId, useOnline } from '../presence';
@@ -114,6 +117,7 @@ export default function Dashboard() {
   const sideOrd = useDragOrder('home-side', sideSaved.sort(SIDE_IDS), sideSaved.save);
   const mainOrd = useDragOrder('home-main', mainSaved.sort(MAIN_IDS), mainSaved.save);
   const [day, setDay] = useState<string | null>(null); // a past day picked on the timeline; null = live
+  const [win, setWin] = useState<'buy' | 'rx' | null>(null);
   const [tick, setTick] = useState(0); useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 10 * 60000); return () => clearInterval(t); }, []); // the fridge reminder depends on the hour
   const fridge = useLiveQuery(() => fridgeState(), [tick]);
   const daily = useLiveQuery(() => (can('items.edit') ? dailyState() : undefined), [tick, user?.role]);
@@ -190,7 +194,7 @@ export default function Dashboard() {
           </div>
     ),
     debts: (
-          <div className="card stat dash-debt"><span className="k">{L('ديون على الزبائن', 'Customer debts')}</span><span className="v"><Money v={data.debts} /></span><button className="btn sm ghost" style={{ alignSelf: 'flex-start', paddingInline: 0 }} onClick={() => go('customers')}>{L('عرض', 'View')}</button></div>
+          <div className="card stat dash-debt"><span className="k">{L('ديون على الزبائن', 'Customer debts')}</span><span className="v"><Money v={data.debts} /></span><button className="btn sm ghost" style={{ alignSelf: 'flex-start', paddingInline: 0 }} onClick={() => go('customers', 'debts')}>{L('عرض', 'View')}</button></div>
     ),
   };
   const mainCards: Record<string, React.ReactNode> = {
@@ -239,11 +243,11 @@ export default function Dashboard() {
     ),
     smart: (data.smart.runOut.length + data.smart.oldDebts.length + data.smart.oldEx.length) > 0 && <div className="card col" data-tour="smart-alerts">
         <h2>{L('انتبهي لهدول', 'Worth a look')}<Help id="home.smart" /></h2>
-        {data.smart.runOut.length > 0 && <button className="alert a col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('suppliers')}>
+        {data.smart.runOut.length > 0 && <button className="alert a col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => (can('suppliers') ? go('suppliers', 'order') : go('items', 'low'))}>
           <b>{L('رح يخلصوا قريباً حسب البيع', 'Will run out soon at the current pace')}</b>
           <span className="small">{data.smart.runOut.slice(0, 6).map((x, i) => <span key={i}>{i > 0 && '، '}{x.name} (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
         </button>}
-        {data.smart.oldDebts.length > 0 && <button className="alert r col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('customers')}>
+        {data.smart.oldDebts.length > 0 && <button className="alert r col" style={{ textAlign: 'start', cursor: 'pointer', border: 0, gap: 4 }} onClick={() => go('customers', 'debts')}>
           <b>{L('ديون صرلها أكتر من شهر ما اندفعت', 'Debts unpaid for over a month')}</b>
           <span className="small">{data.smart.oldDebts.slice(0, 6).map((x, i) => <span key={x.id}>{i > 0 && '، '}{x.name} <Money v={x.balance} /> (<span className="num">{x.days}</span> {L('يوم', 'd')})</span>)}</span>
         </button>}
@@ -262,10 +266,12 @@ export default function Dashboard() {
   return (
     <>
       <h1 className="home-hi">{hello}{user?.name ? L('، ', ', ') + user.name : ''}<Help id="home" /></h1>
+      <TalkPick ask />
+      {win === 'buy' && <PurchaseModal onClose={() => setWin(null)} />}{win === 'rx' && <RxModal rx={null} onClose={() => setWin(null)} />}
       <div className="home-quick" data-tour="home-quick">
         <button className="btn pri" onClick={() => go('pos')}><Icon n="cart" />{L('فاتورة جديدة', 'New sale')}</button>
-        {can('suppliers') && <button className="btn" onClick={() => go('suppliers', 'new-purchase')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}
-        <button className="btn" onClick={() => go('rx', 'new')}><Icon n="file" />{L('وصفة جديدة', 'New prescription')}</button>
+        {can('suppliers') && <button className="btn" onClick={() => setWin('buy')}><Icon n="truck" />{L('استلام بضاعة', 'Receive stock')}</button>}
+        <button className="btn" onClick={() => setWin('rx')}><Icon n="file" />{L('وصفة جديدة', 'New prescription')}</button>
       </div>
       <TodayList tick={tick} extra={autoN + smartN} onExtra={showExtra} />
       <div className="card home-nums" data-tour="home-nums">

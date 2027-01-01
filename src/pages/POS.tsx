@@ -1,5 +1,5 @@
 import { useCalmQuery } from '../calmQuery';
-import { quickPaid, readAmount, roundMoney, typeAmount } from '../prices';
+import { crumbs, quickPaid, readAmount, roundMoney, typeAmount } from '../prices';
 import { convNow, listHeld, slim, swapHeld, type Draft, type Held, type Left, type Line } from '../held';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -15,6 +15,8 @@ import { db, uid, audit, commitSale, returnSale, currentShift, stockSplit, type 
 import { useSettings } from '../settings';
 import { Help } from '../components/Help';
 import { useNav } from '../App';
+import { DollarModal } from './Dollar';
+import { RxModal } from './Prescriptions';
 import { Empty, Field, Icon, Modal, Money, PAY_METHODS, payLabel, AmountInput, LineQty, Qty, Skeleton, useOnce, PageTabs, MoreMenu } from '../components/ui';
 import { fmtDate, fmtTime, fullName, matches, startOfDay, today, addDays, isTouch } from '../util';
 import { aiChat, SAFETY_NOTE_AR } from '../ai';
@@ -115,7 +117,7 @@ export default function POS() {
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [scan, setScan] = useState(false);
   const [info, setInfo] = useState<Item | null>(null);
-  const [more, setMore] = useState<{ pay?: boolean; paid?: boolean; disc?: boolean; ins?: boolean; quick?: boolean }>({}); // the less used parts of the invoice, opened when asked for
+  const [more, setMore] = useState<{ pay?: boolean; paid?: boolean; disc?: boolean; ins?: boolean; quick?: boolean }>({ quick: draft?.quick }); // the less used parts of the invoice, opened when asked for
   const [ctl, setCtl] = useState<{ rx?: Prescription } | null>(null); const [disp, setDisp] = useState(false);
   const [check, setCheck] = useState<string | null>(null);
   const [req, setReq] = useState(false);
@@ -198,8 +200,8 @@ export default function POS() {
       setCart((c) => c.filter((l) => fresh.has(l.item.id)).map((l) => partLine(fresh.get(l.item.id)!, l.qty, l.per)));
     });
   }, [draft]);
-  const now: Draft = { cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt };
-  useEffect(() => { writeDraft(now); }, [cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now: Draft = { cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt, quick: more.quick };
+  useEffect(() => { writeDraft(now); }, [cart, customerId, discount, method, paidStr, ref, rxId, rxAt, left, insurerId, usePoints, fee, convAt, more.quick]); // eslint-disable-line react-hooks/exhaustive-deps
   // All amounts were multiplied on another device while this invoice was open: bring it to the new unit, and follow the prices until it is
   // finished (the medicines can arrive after the mark).
   useEffect(() => {
@@ -235,14 +237,15 @@ export default function POS() {
   const held = useLiveQuery(() => listHeld(), []) || [];
   const hold = () => once(async () => { if (!cart.length) return; await swapHeld({ draft: now, total }); resetInvoice(); });
   const resume = (h: Held) => once(async () => {
-    const got = await swapHeld(cart.length ? { draft: now, total } : null, h.id); if (!got) return;
+    const got = (await listHeld()).find((x) => x.id === h.id); if (!got) return;
     const d = got.draft, c = await convNow(), f = c.all / (got.conv || 1), k = (n: number) => roundMoney(n * f, s.currency.decimals);
     const fresh = new Map((await db.items.bulkGet(d.cart.map((l) => l.item.id))).filter((x): x is Item => !!x).map((x) => [x.id, x]));
     const rx = d.rxId ? await db.prescriptions.get(d.rxId) : undefined, gone = !!d.rxId && rx?.status !== 'open';
-    resetInvoice();
-    setCart(d.cart.filter((l) => fresh.has(l.item.id)).map((l) => partLine(fresh.get(l.item.id)!, l.qty, l.per)));
-    setCustomerId(d.customerId); setDiscount(f === 1 ? d.discount : k(d.discount)); setFee(f === 1 ? d.fee || 0 : k(d.fee || 0)); setMethod(d.method); setPaidStr(f === 1 ? d.paidStr : ''); setRef(d.ref);
-    setRxId(gone ? undefined : d.rxId); setRxAt(gone ? undefined : d.rxAt); setLeft(d.left); setInsurerId(d.insurerId); setUsePoints(d.usePoints); setConvAt(c.at); setMoved(f !== 1);
+    const next: Draft = { ...d, cart: d.cart.filter((l) => fresh.has(l.item.id)).map((l) => partLine(fresh.get(l.item.id)!, l.qty, l.per)), discount: f === 1 ? d.discount : k(d.discount), fee: f === 1 ? d.fee || 0 : k(d.fee || 0), paidStr: f === 1 ? d.paidStr : '', quick: f === 1 && d.quick, rxId: gone ? undefined : d.rxId, rxAt: gone ? undefined : d.rxAt, convAt: c.at };
+    if (!(await swapHeld(cart.length ? { draft: now, total } : null, h.id))) return;
+    resetInvoice(); writeDraft(next); // kept at once: off the waiting list, it must be somewhere even if she left the page
+    setCart(next.cart); setCustomerId(next.customerId); setDiscount(next.discount); setFee(next.fee || 0); setMethod(next.method); setPaidStr(next.paidStr); setRef(next.ref); setMore({ quick: next.quick });
+    setRxId(next.rxId); setRxAt(next.rxAt); setLeft(next.left); setInsurerId(next.insurerId); setUsePoints(next.usePoints); setConvAt(next.convAt); setMoved(f !== 1);
     if (gone) alert(L('انتبهي: وصفة هالفاتورة انصرفت أو انحذفت بهالوقت. تأكدي إنو الزبون ما أخد دواه من قبل.', 'Careful: this invoice\'s prescription was dispensed or deleted meanwhile. Make sure the customer has not already received the medicine.'));
   });
 
@@ -311,6 +314,7 @@ export default function POS() {
 
   /** A clean page for the next customer: nothing of this invoice (insurer, points, discount…) may stay on the next one. */
   function resetInvoice() {
+    try { sessionStorage.removeItem(DRAFT); } catch { /* private mode */ } // now, not at the next drawing: she may already be on another page
     setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setRxAt(undefined); setLeft(undefined); setFee(0); setMethod('cash'); setCustomerId(''); setInsurerId(''); setUsePoints(false); setCheck(null); setMoved(false); setMore({}); setNetOn(false);
   }
   const removeLine = (id: string) => { const rest = cart.filter((x) => x.item.id !== id); if (rest.length) setCart(rest); else resetInvoice(); };
@@ -342,6 +346,7 @@ export default function POS() {
       }
     }
     overRef.current = over;
+    if (rxId && !ctlRx && (await db.prescriptions.get(rxId))?.status !== 'open' && !confirm(L('انتبهي: هالوصفة انصرفت أو انحذفت من جهاز تاني بهالوقت، فممكن الزبون أخد دواه. بدك تبيعيها رغم هيك؟', 'Careful: this prescription was dispensed or deleted on another device meanwhile, so the customer may already have the medicine. Sell it anyway?'))) return;
     if (!ctlRx) {
       const st = await stockSplit();
       const old = cart.map((l) => ({ l, usable: Math.max(0, st.get(l.item.id)?.usable || 0), expired: st.get(l.item.id)?.expired || 0 })).filter((x) => x.expired > 0 && x.l.qty > x.usable && differ(x.l.qty, x.usable));
@@ -354,7 +359,7 @@ export default function POS() {
     const sale = await commitSale({ lines: cart.map((l) => ({ itemId: l.item.id, name: fullName(l.item), qty: l.qty, price: l.price, cost: 0, part: partOf(l) })), discount: Math.round((offerDisc + custDisc + discount + pointsDisc) * 100) / 100, total, fee: fee > 0 ? fee : undefined, paid: Math.min(paid, due), method, ref: ref || undefined, customerId: customerId || undefined, prescriptionId: ctlRx || rxId, note, pointsUsed: pointsUsed || undefined, insurerId: insurer?.id, insurerShare: insurerShare || undefined }, lo.enabled ? { earnPer: lo.earnPer } : undefined);
     if (ctlRx && rxId && ctlRx !== rxId) await db.prescriptions.update(rxId, { status: 'dispensed' }); // the controlled drug came on another paper: this one is dispensed too
     if (over) void audit('debt-limit', over);
-    setReceipt(sale); resetInvoice();
+    setReceipt(sale); resetInvoice(); window.dispatchEvent(new Event('till-sold')); // also a sell page opened again while this one was saving
   }
 
   // an AI answer belongs to the medicines and customer it was asked about: it goes away when they change (also if it arrives late)
@@ -528,7 +533,7 @@ export default function POS() {
       {ctl && <ControlledModal items={cart.filter((l) => l.item.controlled)} rx={ctl.rx} customerId={customerId || undefined} patient={cust?.name} onClose={() => setCtl(null)} onDone={(id) => { setCtl(null); if (!rxId) setRxId(id); return checkout(id); }} />}
       {asking && <Modal title={L('في فاتورة لسا ما خلصت', 'An invoice is still open')} onClose={() => setAsking(null)} footer={<>
         <button className="btn" onClick={() => setAsking(null)}>{L('خلّي الفاتورة متل ما هي', 'Keep the invoice as it is')}</button>
-        <button className="btn" data-tour="pos-ask-hold" disabled={busy} onClick={() => once(async () => { await swapHeld({ draft: now, total }); loadRx(asking, false); })}><Icon n="pause" />{L('علّقي الفاتورة وافتحي الوصفة', 'Hold the invoice and open the prescription')}</button>
+        <button className="btn" data-tour="pos-ask-hold" disabled={busy} onClick={() => once(async () => { await swapHeld({ draft: now, total }); resetInvoice(); loadRx(asking, false); })}><Icon n="pause" />{L('علّقي الفاتورة وافتحي الوصفة', 'Hold the invoice and open the prescription')}</button>
         <button className="btn danger" onClick={() => loadRx(asking, false)}>{L('ابدليها بالوصفة', 'Replace it with the prescription')}</button>
         {!rxId && <button className="btn pri" onClick={() => loadRx(asking, true)}>{L('ضيفي الوصفة عليها', 'Add the prescription to it')}</button>}</>}>
         <div className="col" style={{ gap: 8 }} data-tour="pos-ask-rx">
@@ -551,12 +556,12 @@ export default function POS() {
 
 /** Orders and prescriptions waiting, and the customers whose regular medicine is due: one tap puts it on the invoice. */
 function Orders({ list, customers, days, busy, current, onPut, onRefill }: { list: Prescription[]; customers: Customer[]; days: number; busy: boolean; current?: string; onPut: (id: string) => void; onRefill: (customerId: string, itemId: string) => void }) {
-  const { L } = useSettings(), { go } = useNav(), due = dueRefills(customers, days);
-  return <>
+  const { L } = useSettings(), due = dueRefills(customers, days), [show, setShow] = useState<Prescription | null>(null);
+  return <>{show && <RxModal key={show.id} rx={show} onClose={() => setShow(null)} />}
     <div className="card col" data-tour="pos-orders" style={{ gap: 0 }}><h2>{L('طلبات ووصفات ناطرة', 'Waiting orders and prescriptions')}<Help id="pos.orders" /></h2>
       {list.map((p) => { const can = p.lines.some((l) => l.itemId && !l.refused); return <div key={p.id} className="ord" data-order={p.id}>
         <div className="ord-t"><b>{p.patient || customers.find((c) => c.id === p.customerId)?.name || L('بدون اسم', 'No name')} {p.source === 'online' && <span className="pill g">{L('أونلاين', 'Online')}</span>} {p.delivery && <span className="pill a">{L('توصيل', 'Delivery')}</span>}</b><small>{p.lines.map((l) => l.name).join('، ') || L('صورة وصفة', 'A prescription photo')} · <span className="num">{fmtDate(p.at)}</span></small></div>
-        {p.id === current ? <span className="pill g">{L('بالفاتورة', 'On the invoice')}</span> : <><button className="btn sm" onClick={() => go('rx', 'open:' + p.id)}>{L('افتحيه', 'Open')}</button>{can && <button className="btn sm pri" disabled={busy} onClick={() => onPut(p.id)}>{L('حطّيه بالفاتورة', 'Put on the invoice')}</button>}</>}
+        {p.id === current ? <span className="pill g">{L('بالفاتورة', 'On the invoice')}</span> : <><button className="btn sm" onClick={() => setShow(p)}>{L('افتحيه', 'Open')}</button>{can && <button className="btn sm pri" disabled={busy} onClick={() => onPut(p.id)}>{L('حطّيه بالفاتورة', 'Put on the invoice')}</button>}</>}
       </div>; })}
       {!list.length && <Empty>{L('ما في طلبات ناطرة.', 'Nothing is waiting.')}</Empty>}</div>
     <div className="card col" data-tour="pos-due" style={{ gap: 0 }}><h2>{L('موعد دواهن قرّب', 'Regular medicine due soon')}</h2>
@@ -593,7 +598,7 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
   const seller = useLiveQuery(() => (sale.userId ? db.users.get(sale.userId) : undefined), [sale.userId]);
   const { can } = useAuth();
   const [phone, setPhone] = useState('');
-  const owed = sale.total - sale.paid - (sale.insurerShare || 0); // the insurer's part is not the patient's debt
+  const owed = crumbs(sale.total - sale.paid - (sale.insurerShare || 0)); // the insurer's part is not the patient's debt
   function receiptText() {
     const lines = sale.lines.map((l) => `• ${l.name} × ${lineQty(l, L)} = ${money(l.qty * l.price)}`).join('\n');
     return `${s.pharmacyName}\n${L('فاتورة', 'Invoice')} #${sale.no} · ${fmtDate(sale.at)} ${fmtTime(sale.at)}\n${lines}${sale.discount ? `\n${L('خصم', 'Discount')}: ${money(sale.discount)}` : ''}${sale.fee ? `\n${L('أجرة التوصيل', 'Delivery fee')}: ${money(sale.fee)}` : ''}\n${L('المجموع', 'Total')}: ${money(sale.total)}\n${L('مدفوع', 'Paid')}: ${money(sale.paid)}${sale.insurerShare ? `\n${L('على التأمين', 'Insurance pays')}: ${money(sale.insurerShare)}` : ''}${owed > 0 ? `\n${L('على الحساب', 'On account')}: ${money(owed)}` : ''}\n${s.receiptFooter}`;
@@ -651,17 +656,17 @@ function WalletQR({ src, label, amount }: { src: string; label: string; amount: 
   );
 }
 
-/** The app's dollar rate, always in sight on the sell page (shows only; changed from Medicines › Prices & dollar). */
+/** The app's dollar rate, always in sight on the sell page (tap it to change it). */
 function UsdChip() {
-  const { L } = useSettings();
-  const { go } = useNav();
+  const { L } = useSettings(), [open, setOpen] = useState(false); // its window opens here, over the sell page: she stays at her invoice
   const { can } = useAuth();
   const r = useLiveQuery(async () => ((await db.shared.get('usd'))?.value as UsdRate | null | undefined) ?? null, []);
   const quotes = useLiveQuery(async () => (await db.settings.get('usdQuotes'))?.value as Quotes | undefined, []);
   if (r === undefined) return null;
   const edit = can('items.edit');
-  if (!r || !(r.rate > 0)) return edit ? <button className="hchip usd-chip" data-tour="pos-usd" onClick={() => go('items', 'dollar')}>$ {L('حطّي سعر الدولار', 'Set the dollar rate')}</button> : null;
+  const win = open && <DollarModal onClose={() => setOpen(false)} />;
+  if (!r || !(r.rate > 0)) return edit ? <><button className="hchip usd-chip" data-tour="pos-usd" onClick={() => setOpen(true)}>$ {L('حطّي سعر الدولار', 'Set the dollar rate')}</button>{win}</> : null;
   const when = r.date || fmtDate(r.at), m = quotes?.list.find((x) => x.kind === 'market'), far = r.auto && m && bigJump(r.rate, inApp(m.rate, !!r.old)) ? inApp(m.rate, !!r.old) : 0;
-  if (far && edit) return <button className="hchip" data-tour="pos-usd" onClick={() => go('items', 'dollar')}>{L('الدولار تغيّر كتير، شوفيه', 'The dollar moved a lot, check it')}</button>;
-  return <button className="hchip usd-chip" data-tour="pos-usd" disabled={!edit} title={L('آخر تحديث', 'Last updated') + ' ' + when} aria-label={L('سعر الدولار', 'Dollar rate')} onClick={() => edit && go('items', 'dollar')}><span className="num">$1</span> = <Money v={r.rate} /></button>;
+  if (far && edit) return <><button className="hchip" data-tour="pos-usd" onClick={() => setOpen(true)}>{L('الدولار تغيّر كتير، شوفيه', 'The dollar moved a lot, check it')}</button>{win}</>;
+  return <><button className="hchip usd-chip" data-tour="pos-usd" disabled={!edit} title={L('آخر تحديث', 'Last updated') + ' ' + when} aria-label={L('سعر الدولار', 'Dollar rate')} onClick={() => edit && setOpen(true)}><span className="num">$1</span> = <Money v={r.rate} /></button>{win}</>;
 }

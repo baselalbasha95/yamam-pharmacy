@@ -19,7 +19,7 @@ import { invoiceTotals } from './invoice';
 import { LOOKS, loadLook } from './looks';
 import { matchMedicine } from './match';
 import { setWebState } from './orders';
-import { groupName, changePins, pinItem, readPins } from './pins';
+import { groupFor, groupName, changePins, choices, movePins, pinItem, readPins, ungrouped, type Moves } from './pins';
 import { lineQty, partLine, qtyText, shownQty, splits } from './parts';
 import { firstPrice, newPrice, readAmount, roundMoney } from './prices';
 import { CURRENCY_PRESETS, THEME_COLORS, type AppSettings } from './settings';
@@ -125,7 +125,7 @@ const SETTINGS: Record<string, Field> = {
 };
 
 const PAGES: Record<string, [Route, string?, Perm?]> = {
-  home: ['home'], sell: ['pos'], cash: ['cash'], items: ['items'], low_stock: ['items', 'low'], expiring: ['items', 'expiring'], expired: ['items', 'expired'], count: ['items', 'count'], drug_reference: ['items', 'ref'], fridge: ['items', 'fridge'], dollar: ['items', 'dollar'],
+  home: ['home'], sell: ['pos'], cash: ['cash'], items: ['items'], low_stock: ['items', 'low'], expiring: ['items', 'expiring'], expired: ['items', 'expired'], count: ['items', 'count', 'items.edit'], drug_reference: ['items', 'ref'], fridge: ['items', 'fridge'], dollar: ['items', 'dollar', 'items.edit'],
   customers: ['customers'], refills: ['customers', 'refills'], shortages: ['customers', 'shortages'], prescriptions: ['rx'], new_prescription: ['rx', 'new'], suppliers: ['suppliers', undefined, 'suppliers'], order: ['suppliers', 'order', 'suppliers'], exchanges: ['suppliers', 'exchanges', 'suppliers'], receive_goods: ['suppliers', 'new-purchase', 'suppliers'],
   dispose: ['dispose', undefined, 'items.edit'], reports: ['reports', undefined, 'reports'], settings: ['settings'], shop3d: ['shop'], help: ['guide'], notes: ['feedback'], pharmacy_pc: ['pc', undefined, 'system'],
 };
@@ -239,7 +239,7 @@ const ACTS: Record<string, Act> = {
     if (same) throw new Ask('already in the items: ' + fullName(same));
     const q = has(a.qty) ? amount(a.qty, 'qty', true) : 0, exp = q ? expiry(a.expiry) : '', cost = has(a.cost) ? amount(a.cost, 'cost', true) : 0;
     return { title: c.L('صنف جديد', 'New medicine'), rows: [...rows, [c.L('السعر', 'Price'), c.money(price)], ...(q ? [[c.L('الكمية', 'Quantity'), `${q} · ${exp}`] as [string, string]] : [])], args: { ...a, price }, run: async () => {
-      const id = uid(); await db.items.add({ minStock: 5, rx: false, ...patch, id, price, createdAt: Date.now() } as Item);
+      const id = uid(); await db.items.add({ minStock: 5, rx: false, ...patch, ...(patch.controlled ? { rx: true } : {}), id, price, createdAt: Date.now() } as Item);
       if (q) await db.transaction('rw', [db.batches, db.moves], () => addBatch({ itemId: id, qty: q, expiry: exp, cost }, 'opening'));
       return { text: c.L('انضاف الدوا.', 'Medicine added.'), go: ['items', 'edit:' + id] };
     } };
@@ -247,7 +247,7 @@ const ACTS: Record<string, Act> = {
   edit_item: { perm: 'items.edit', desc: `edit_item {item, ${Object.keys(ITEM_FIELDS).join(', ')}}: change details of a medicine (only the fields given; not the price).`, prep: async (a, c) => {
     const it = await oneItem(a.item), { patch, rows } = fields(ITEM_FIELDS, a, c, it); if (!rows.length) throw new Ask('nothing to change: which field and what value?');
     if (patch.name === '') throw new Ask('the name cannot be empty');
-    return { title: `${c.L('تعديل', 'Edit')} ${fullName(it)}`, rows, args: { ...a, item: ref(it) }, run: async () => { await db.items.update(it.id, patch as Partial<Pick<Item, 'name'>>); await audit('edit-item', `${fullName(it)}: ${rows.map((r) => r[0]).join('، ')}`); return { text: c.L('انحفظ التعديل.', 'Saved.'), go: ['items', 'edit:' + it.id] }; } };
+    return { title: `${c.L('تعديل', 'Edit')} ${fullName(it)}`, rows, args: { ...a, item: ref(it) }, run: async () => { await db.items.update(it.id, (patch.controlled ? { ...patch, rx: true } : patch) as Partial<Pick<Item, 'name'>>); await audit('edit-item', `${fullName(it)}: ${rows.map((r) => r[0]).join('، ')}`); return { text: c.L('انحفظ التعديل.', 'Saved.'), go: ['items', 'edit:' + it.id] }; } };
   } },
   set_price: { perm: 'items.edit', desc: 'set_price {item, price}: new sell price of one medicine (a full box).', prep: async (a, c) => {
     const it = await oneItem(a.item), p = amount(a.price, 'price'), jump = it.price > 0 && (p / it.price > 2 || p / it.price < 0.5);
@@ -300,6 +300,12 @@ const ACTS: Record<string, Act> = {
       await changePins((all) => (del ? all.filter((x) => x.id !== g!.id) : to ? all.map((x) => (x.id === g!.id ? { ...x, name: to } : x)) : [...all, { id: uid(), name: name.slice(0, 24), pic: 'box-blue', ids: [] }]));
       return { text: del ? c.L('انحذفت المجموعة.', 'The group was deleted.') : c.L('انحفظت المجموعة.', 'The group was saved.') };
     } };
+  } },
+  sort_groups: { perm: 'items.edit', desc: 'sort_groups {}: put every medicine that is in no group into the group it is for (painkillers, stomach, children…). Groups she made stay as they are.', prep: async (_a, c) => {
+    const gs = await readPins(), loose = ungrouped(gs, await db.items.toArray()), moves: Moves = new Map(loose.flatMap((i) => { const g = groupFor(i); return g ? [[i.id, g] as [string, string]] : []; }));
+    if (!moves.size) throw new Ask(loose.length ? 'the medicines left have no known use: the user can choose on the Groups tab, «بلا مجموعة»' : 'every medicine is already in a group');
+    const n = new Map<string, number>(); for (const g of moves.values()) n.set(g, (n.get(g) || 0) + 1);
+    return { title: c.L('تصنيف الأدوية بمجموعات', 'Sort medicines into groups'), rows: [...n].map(([g, k]): [string, string] => [groupName(choices(gs).find((x) => x.id === g)!, c.L), `+${k}`]), args: {}, run: async () => { await changePins((all) => movePins(all, moves)); return { text: c.L('تصنّفوا الأدوية.', 'The medicines are sorted.'), go: ['pos', 'groups'] }; } };
   } },
   receive_goods: { perm: 'suppliers', desc: 'receive_goods {supplier?, lines:[{name, qty (boxes, with the free ones), bonus? (free boxes in qty), cost (one box), expiry: YYYY-MM, batchNo?, isNew?: true, price?}], invoiceNo?, paid?, method?}: goods that arrived from a warehouse; also from a photo of its invoice. isNew: true for a medicine not in the items yet.', prep: async (a, c) => {
     const all = await db.items.toArray(), sup = has(a.supplier) ? await supplier(a.supplier) : undefined, got = list(a.lines); if (!got.length) throw new Ask('what arrived? medicines with quantity, cost and expiry');

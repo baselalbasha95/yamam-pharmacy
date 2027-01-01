@@ -66,7 +66,7 @@ with sync_playwright() as p:
     # 6: the daily count
     nav('home'); hour = D.datetime.now(D.timezone(D.timedelta(hours=3))).hour
     if hour >= 8: pg.locator('[data-tour="home-daily"]').click(); pg.wait_for_timeout(600)
-    else: nav('items/count')
+    else: nav('items'); pg.click('.page-tabs [data-tab="count"]'); pg.wait_for_timeout(400)
     pg.locator('[data-tour="count-daily"] button.pri').click(); pg.wait_for_timeout(700); L = pg.locator('[data-daily]'); check('three to count, stock not shown', L.count() == 3 and 'التطبيق' not in flat('[data-tour="count-daily"]').split('قديش')[0][60:], flat('[data-tour="count-daily"]'))
     stock = lambda i: sum(b['qty'] for b in rows('batches') if b['itemId'] == i)
     for i, v in (('a', stock('a')), ('b', 5), ('c', stock('c'))): r = pg.locator(f'[data-daily="{i}"]'); r.locator('input').first.fill(str(v)); r.locator('button').first.click(); pg.wait_for_timeout(400)
@@ -85,7 +85,7 @@ with sync_playwright() as p:
     pg.click('[data-tour="dollar-apply"]'); pg.wait_for_timeout(900); a, b = one('items', 'a'), one('items', 'b'); check('approved ones changed, the dollar price stays', a['price'] == 15850 and a['usd'] == 1 and b['price'] == 7200, (a, b)); close()
     pg.click('[data-tour="items-pricechange"]'); pg.wait_for_timeout(500); pg.click('[data-tour="price-undo"] button'); pg.wait_for_timeout(800); a = one('items', 'a'); check('undo gives the old price back', a['price'] == 14400 and a['usd'] == 1, a); close(); nav('home'); check('home says the dollar moved', pg.locator('[data-tour="auto-dollar"]').count() == 1, flat('.main')); shot('home', '[data-tour="auto-dollar"]')
     pg.locator('[data-tour="auto-dollar"] button').click(); pg.wait_for_timeout(900); check('opens the window', pg.locator('[data-tour="dollar-rate"]').count() == 1); pg.locator('[data-tour="dollar-rate"] select').last.select_option('new'); pg.wait_for_timeout(700); a = one('items', 'a'); check('other lira: rate and dollar price move together', one('shared', 'usd')['value']['rate'] == 158.4 and abs(a['usd'] - 100) < 1e-6 and a['price'] == 14400, (one('shared', 'usd'), a)); pg.locator('[data-tour="dollar-rate"] select').last.select_option('old'); pg.wait_for_timeout(500); close()
-    pg.click('.page-tabs [data-tab="items"]') if pg.locator('.page-tabs [data-tab="items"]').count() else None; pg.locator('td b:has-text("ألفادول")').first.click(); pg.wait_for_timeout(600); u = pg.locator('[data-tour="item-usd"]'); u.locator('input:not([type=checkbox])').fill('2'); pg.wait_for_timeout(200); shot('itemusd', '[data-tour="item-usd"]'); pg.click('.modal button:text-is("حفظ")'); pg.wait_for_timeout(600); a = one('items', 'a'); check('typing dollars in the item window', a['usd'] == 2 and a['price'] == 31700, a)
+    nav('items'); pg.locator('td b:has-text("ألفادول")').first.click(); pg.wait_for_timeout(600); u = pg.locator('[data-tour="item-usd"]'); u.locator('input:not([type=checkbox])').fill('2'); pg.wait_for_timeout(200); shot('itemusd', '[data-tour="item-usd"]'); pg.click('.modal button:text-is("حفظ")'); pg.wait_for_timeout(600); a = one('items', 'a'); check('typing dollars in the item window', a['usd'] == 2 and a['price'] == 31700, a)
 
     # typed key by key: a limit or a rejected half number must not spoil what is typed
     def type_in(loc, t): loc.click(); loc.press('Control+a'); loc.press('Backspace'); loc.press_sequentially(t, delay=20); pg.wait_for_timeout(100)

@@ -64,7 +64,7 @@ function SupplierModal({ x, onClose }: { x: Supplier | null; onClose: () => void
   const live = useLiveQuery(() => (x ? db.suppliers.get(x.id) : undefined), [x?.id]);
   const set = (p: Partial<Supplier>) => setV({ ...v, ...p });
   return (
-    <Modal title={x ? v.name : L('مورد جديد', 'New supplier')} side onClose={onClose} footer={<>{x && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف المورد؟', 'Delete supplier?'))) { await db.suppliers.delete(v.id); audit('delete-supplier', v.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={async () => { if (v.name.trim()) { await db.suppliers.put({ ...v, balance: live?.balance ?? v.balance }); onClose(); } }}>{L('حفظ', 'Save')}</button></>}>
+    <Modal title={x ? v.name : L('مورد جديد', 'New supplier')} side onClose={onClose} footer={<>{x && can('delete') && <button className="btn danger" onClick={async () => { if (confirm(L('حذف المورد؟', 'Delete supplier?'))) { await db.suppliers.delete(v.id); audit('delete-supplier', v.name); onClose(); } }}>{L('حذف', 'Delete')}</button>}<button className="btn pri" onClick={async () => { if (v.name.trim()) { if (!x) await db.suppliers.put(v); else { const edited = Object.fromEntries(Object.keys({ ...x, ...v }).filter((k) => !k.startsWith('_') && k !== 'updatedAt' && k !== 'balance' && v[k as keyof Supplier] !== x[k as keyof Supplier]).map((k) => [k, v[k as keyof Supplier]])); if (Object.keys(edited).length) await db.suppliers.update(x.id, edited as Partial<Pick<Supplier, 'name'>>); } onClose(); } }}>{L('حفظ', 'Save')}</button></>}>
       <div className="form">
         <Field label={L('الاسم', 'Name')}><input className="in" value={v.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label={L('المندوب', 'Sales rep')}><input className="in" value={v.rep || ''} onChange={(e) => set({ rep: e.target.value })} /></Field>
@@ -99,7 +99,7 @@ function matchLine(items: Item[], l: Read): { item?: Item; options: Item[] } {
   return p.item?.id === pick.id ? p : { options: [...new Set([pick, ...p.options])] };
 }
 
-function PurchaseModal({ onClose }: { onClose: () => void }) {
+export function PurchaseModal({ onClose }: { onClose: () => void }) {
   const { L, s } = useSettings();
   const sups = useLiveQuery(() => db.suppliers.orderBy('name').toArray(), []) || [];
   const items = useLiveQuery(() => db.items.orderBy('name').toArray(), []) || [];
@@ -150,7 +150,7 @@ function PurchaseModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title={L('استلام بضاعة', 'Receive stock')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={() => once(save)} disabled={!lines.length || saving || busy}>{L('أضف للمخزون', 'Add to stock')}</button></>}>
+    <Modal dirty={lines.length > 0 || !!image} title={L('استلام بضاعة', 'Receive stock')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" onClick={() => once(save)} disabled={!lines.length || saving || busy}>{L('أضف للمخزون', 'Add to stock')}</button></>}>
       <Help id="suppliers.receive" />
       <PhotoPick onFile={onPhoto} camLabel={L('صوّر الفاتورة', 'Photograph invoice')} pickLabel={L('من الصور', 'From gallery')} hint={L('الذكاء الاصطناعي بيقرا فاتورة المستودع وبيعبّي الأسطر.', 'The AI reads the warehouse invoice and fills in the lines.')} />
       {busy && <div className="alert g row"><span className="spin" />{L('عم نقرأ الفاتورة…', 'Reading the invoice…')}</div>}

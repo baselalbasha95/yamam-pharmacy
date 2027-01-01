@@ -1,3 +1,4 @@
+import { sayTo } from '../talk';
 import { comingNights, openNow } from '../duty';
 import { DoveMark, DOVE_PATH } from '../components/DoveMark';
 import { createPortal } from 'react-dom';
@@ -509,7 +510,7 @@ function servicesOf(text: string, delivery: boolean, label: string): string[] {
 
 export default function Store({ card }: { card: StoreCard }) {
   const ar = card.lang !== 'en';
-  const L = (a: string, e: string) => (ar ? a : e);
+  const L = (a: string, e: string) => (ar ? sayTo('m', a) : e); // anyone may open this page: the general form
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(t); }, []);
   useEffect(() => { document.documentElement.dataset.theme = card.theme || 'green'; }, [card.theme]);

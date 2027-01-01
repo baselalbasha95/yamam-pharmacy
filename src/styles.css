@@ -1810,3 +1810,9 @@ button.soon-row{width:100%;color:inherit;font:inherit;cursor:pointer;text-align:
 .grp-list.edit .pin-g{padding-inline:20px}.grp-list.edit .pin-g .grp-pic,.grp-list.edit .pin-g img{width:32px;height:32px}
 .more-btn svg{stroke-width:3.6}
 @media(max-width:640px){.head:has([data-tour="rep-period"]) .rep-range{order:3;width:100%}}
+
+/* v0.45: sorting medicines into groups */
+.sort-list{display:flex;flex-direction:column}
+.sort-list>div{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 2px;border-bottom:1px solid var(--line)}
+.sort-list>div>span:not(.itempic){flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.sort-list small{font-size:12.5px}
+.sort-list .in{width:auto;flex:0 0 42%;max-width:210px}

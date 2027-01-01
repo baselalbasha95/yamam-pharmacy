@@ -6,7 +6,7 @@ import type { PartLine } from './parts';
 export type Line = PartLine<Item>; // qty in boxes; `per` = being sold by the strip (parts.ts)
 /** Medicines of a prescription that did not go on the invoice: refused in the online order, or not linked to one of our items. */
 export interface Left { refused: string[]; missing: string[] }
-export interface Draft { cart: Line[]; customerId: string; discount: number; method: PayMethod; paidStr: string; ref: string; rxId?: string; rxAt?: number /* rx.updatedAt when it was loaded */; left?: Left; insurerId: string; usePoints: boolean; fee?: number; convAt?: number /* the currency conversion its amounts belong to */ }
+export interface Draft { cart: Line[]; customerId: string; discount: number; method: PayMethod; paidStr: string; ref: string; rxId?: string; rxAt?: number /* rx.updatedAt when it was loaded */; left?: Left; insurerId: string; usePoints: boolean; fee?: number; quick?: boolean /* paid by tapping a banknote: goes back to "exact" when the invoice grows */; convAt?: number /* the currency conversion its amounts belong to */ }
 export interface Held { id: string; at: number; name?: string; total: number; /** all currency conversions until then, together */ conv: number; draft: Draft }
 
 const KEY = 'held';

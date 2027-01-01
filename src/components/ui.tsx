@@ -5,22 +5,27 @@ import { useSettings } from '../settings';
 import { boxesAnd, partWord, splits, type PartOf, type Split } from '../parts';
 
 let sideOpen = 0;
+/** The open windows, the newest last: Escape and the phone's Back button act on that one only. */
+const windows: { close: () => void; typed: boolean }[] = [];
+export const windowOpen = () => windows[windows.length - 1];
 /** `side`: on wide screens the window is a panel beside the list (v0.44): the list stays usable, a tap on another row shows that one.
- *  Once something is typed in it the page behind is closed off, so a tap outside cannot throw the change away. */
-export function Modal({ title, onClose, children, footer, side }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; side?: boolean }) {
-  const { L } = useSettings(); const [typed, setTyped] = useState(false);
+ *  Once something is typed in any window, a tap outside does not close it, so the change cannot be thrown away. */
+export function Modal({ title, onClose, children, footer, side, dirty }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; side?: boolean; /** something was changed without typing (a photo, an AI answer) */ dirty?: boolean }) {
+  const { L } = useSettings(); const [wrote, setTyped] = useState(false), typed = wrote || !!dirty;
+  const me = useRef({ close: onClose, typed }); me.current.close = onClose; me.current.typed = typed;
   const [still] = useState(() => !!side && sideOpen > 0); // another row of the same list: no sliding in again
   useEffect(() => { if (!side) return; sideOpen++; return () => { sideOpen--; }; }, [side]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const w = me.current; windows.push(w);
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && windowOpen() === w && !e.defaultPrevented) { e.preventDefault(); w.close(); } };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+    return () => { window.removeEventListener('keydown', k); windows.splice(windows.indexOf(w), 1); };
+  }, []);
   // portal to <body>: a card with a transform (reveal/tilt effects) would trap position:fixed inside it
   // (Basel's tablet: "new employee" opened at the bottom of the staff card, under the sync section)
   return createPortal(
-    <div className={'modal-bg' + (side ? ' panel-side' + (typed ? ' typed' : '') + (still ? ' still' : '') : '')} onMouseDown={(e) => e.target === e.currentTarget && !(side && typed) && onClose()}>
-      <div className="modal" role="dialog" aria-modal={!side || typed} aria-label={title} onInput={side ? (e) => { if (e.currentTarget.contains(e.target as Node)) setTyped(true); } : undefined}>
+    <div className={'modal-bg' + (side ? ' panel-side' + (typed ? ' typed' : '') + (still ? ' still' : '') : '')} onMouseDown={(e) => e.target === e.currentTarget && !typed && onClose()}>
+      <div className="modal" role="dialog" aria-modal={!side || typed} aria-label={title} onInput={(e) => { if (e.currentTarget.contains(e.target as Node)) setTyped(true); }}>
         <div className="spread"><h2>{title}</h2><button className="btn ghost sm" onClick={onClose} aria-label={L('إغلاق', 'Close')}><Icon n="x" /></button></div>
         {children}
         {footer && <div className="row modal-foot" style={{ justifyContent: 'flex-end' }}>{footer}</div>}

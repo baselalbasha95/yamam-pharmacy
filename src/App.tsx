@@ -1,3 +1,5 @@
+import { talk } from './talk';
+import { TalkPick } from './components/TalkPick';
 import { DoveMark } from './components/DoveMark';
 import { retryUploads } from './docs';
 import { onUpdate, startAutoUpdate, updateNow, updateReady } from './update';
@@ -11,7 +13,7 @@ import { setApp } from './aiActions';
 import { db } from './db';
 import { THEME_COLORS, useSettings } from './settings';
 import { LookPicker } from './components/LookPicker';
-import { Icon, Modal, useAway } from './components/ui';
+import { windowOpen, Icon, Modal, useAway } from './components/ui';
 import { ZoomPick } from './components/LookPicker';
 import { FindAll } from './components/FindAll';
 import { StartPage } from './components/GettingStarted';
@@ -59,15 +61,16 @@ export default function App() {
   const [sync, setSync] = useState<SyncState>({ status: 'off' });
   useEffect(() => onSyncState(setSync), []);
   useEffect(() => { morningCheck(s, L); const t = setInterval(() => morningCheck(s, L), 30 * 60000); return () => clearInterval(t); }, [s.pharmacyName]); // eslint-disable-line react-hooks/exhaustive-deps
-  const read = (): Route => { const h = location.hash.slice(1) as Route; return ROUTES.includes(h) ? h : 'home'; };
+  const read = (): Route => { const h = location.hash.slice(1).split('/')[0] as Route; return ROUTES.includes(h) ? h : 'home'; };
   const [route, setRoute] = useState<Route>(read);
-  const [param, setParam] = useState<string | undefined>();
+  const [param, setParam] = useState<string | undefined>(), [turn, setTurn] = useState(0), ours = useRef(''), last = useRef(location.hash); // turn: the same link tapped twice opens its window again
   const [topMenu, setTopMenu] = useState(false); const meRef = useRef<HTMLDivElement>(null); useAway(topMenu, meRef, () => setTopMenu(false));
   const [mini, setMini] = useState(() => { try { return localStorage.getItem('navMini') === '1'; } catch { return false; } });
   const toggleMini = () => setMini((v) => { try { localStorage.setItem('navMini', v ? '0' : '1'); } catch { /* private mode */ } return !v; });
   usePresenceBeat(user, route);
   const [more, setMore] = useState(false);
   const [tour, setTour] = useState(false);
+  const [GuidePage] = useState(() => () => <Guide onTour={() => setTour(true)} />); // one component for good: a new one on every sync wiped her search
   const [note, setNote] = useState(false);
   const [news, setNews] = useState<NewsStep[] | null>(null);
   const [pageTour, setPageTour] = useState(false);
@@ -91,9 +94,28 @@ export default function App() {
   }, []);
   // after the first-run tour (finished or skipped) always show how notes work, so testers know their notes get applied
   const endTour = () => { setTour(false); db.settings.put({ key: 'tourDone', value: true }); db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); setTimeout(() => setNews(NOTES_TOUR), 500); };
+  useEffect(() => { // the medicines sorted into groups, once, when this device surely has what the others saved (src/pins.ts)
+    if (!user || !can('items.edit') || !(sync.status === 'off' || (sync.status === 'idle' && sync.lastOk))) return;
+    const t = setTimeout(() => void import('./pins').then((m) => m.sortOnce()).catch(() => {}), 6000); return () => clearTimeout(t);
+  }, [user?.id, sync.status === 'off' || !!sync.lastOk]); // eslint-disable-line react-hooks/exhaustive-deps
   const endNews = () => { setNews(null); db.settings.put({ key: NEWS_KEY, value: LATEST_NEWS }); };
-  useEffect(() => { const f = () => setRoute(read()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
-  const go = (r: Route, p?: string) => { setParam(p); setMore(false); if (location.hash !== '#' + r) location.hash = r; else setRoute(r); document.querySelector('.main')?.scrollTo(0, 0); };
+  // every visited page has its number in the history, so the phone's Back button is told from a link: with a window open it closes the window, and the page stays
+  const at = useRef(0), moreRef = useRef(false); moreRef.current = more;
+  useEffect(() => {
+    const mark = () => { const st = history.state as { at?: number } | null; if (typeof st?.at === 'number') return st.at; history.replaceState({ ...st, at: ++at.current }, ''); return at.current; };
+    at.current = mark();
+    const f = () => {
+      const n = mark();
+      if (n < at.current) { // Back
+        const w = windowOpen();
+        if (w || moreRef.current) { if (!w) setMore(false); else if (!w.typed || confirm(talk('في شي كتبتيه وما انحفظ. تسكير النافذة؟'))) w.close(); history.go(at.current - n); return; }
+      } else if (n === at.current && history.state && location.hash === last.current) return; // back where the window was
+      at.current = n; last.current = location.hash;
+      if (ours.current !== location.hash) setParam(undefined); ours.current = ''; setRoute(read());
+    };
+    window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f);
+  }, []);
+  const go = (r: Route, p?: string) => { if (p) setTurn((n) => n + 1); setParam(p); setRoute(r); setMore(false); if (location.hash !== '#' + r) { ours.current = '#' + r; location.hash = r; } document.querySelector('.main')?.scrollTo(0, 0); };
 
   // the menu (v0.40): the pages used all day stay in sight, the rest is behind "More"
   setApp({ s, save, L, money, go, lock }); // what the assistant needs to do things (aiActions.ts)
@@ -126,7 +148,7 @@ export default function App() {
   const rest = () => menu.filter((i) => !(onPhone() ? mobile : [...wide, 'ai']).includes(i.r));
   const allowed = items.some((i) => i.r === route);
 
-  const Page = !allowed ? Dashboard : { dispose: Dispose, pc: PcSetup, display: CustomerDisplay, home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
+  const Page = !allowed ? Dashboard : { dispose: Dispose, pc: PcSetup, display: CustomerDisplay, home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: GuidePage, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
   const syncDot = { off: '', idle: 'var(--green)', syncing: 'var(--amber)', error: 'var(--red)', offline: 'var(--muted)' }[sync.status];
   const syncText = { off: '', idle: L('متزامن', 'Synced'), syncing: L('عم يزامن…', 'Syncing…'), error: L('خطأ بالمزامنة', 'Sync error'), offline: L('بدون اتصال', 'Offline') }[sync.status];
   const UserBox = () => (
@@ -150,7 +172,7 @@ export default function App() {
                   <span className="small muted">{L('لون التطبيق (هالجهاز بس)', 'App colour (this device only)')}</span>
                     <div className="top-menu-colors" role="radiogroup" aria-label={L('لون التطبيق', 'App colour')}>{THEME_COLORS.map(([k, n, c]) => <button key={k} role="radio" aria-checked={s.theme === k} title={L(n[0], n[1])} aria-label={L(n[0], n[1])} className={s.theme === k ? 'on' : ''} style={{ background: c }} onClick={(e) => revealChange(() => { document.documentElement.dataset.theme = k; void save({ theme: k }); }, e.clientX, e.clientY)} />)}</div>
                   </>}
-                  <ZoomPick />
+                  <ZoomPick /><TalkPick />
                 </div>
                 {!inNativeApp() && (/Android/i.test(navigator.userAgent) || !isInstalled()) && <div className="top-menu-install" data-tour="topbar-install" onClick={(e) => e.stopPropagation()}>
                   {/Android/i.test(navigator.userAgent) ? <a className="btn pri" href={APK_URL}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>{L('نزّلي تطبيق الأندرويد', 'Download the Android app')}</a> : <InstallButton />}
@@ -186,7 +208,7 @@ export default function App() {
           {asks > 0 && route !== 'shop' && <div className="alert a done-banner upd-float in-app" data-tour="ask-bar"><span>{L('في سؤال عن ملاحظتك عالمحل 3D ناطر جوابك حتى نكمّل التعديل.', 'A question about your 3D-shop note is waiting for your answer.')}</span><button className="btn sm pri" onClick={() => { setAsks(0); go('shop'); }}>{L('شوفي وردّي', 'See and answer')}</button></div>}
           {upd && <div className="alert g done-banner upd-float in-app" data-tour="update-bar"><span>{L('في نسخة جديدة من التطبيق. رح تتحدّث لحالها أول ما تخلصي اللي بإيدك.', 'A new version is ready. It updates by itself as soon as you finish what you are doing.')}</span><button className="btn sm pri" onClick={updateNow}>{L('حدّث هلق', 'Update now')}</button></div>}
           {doneNotes.length > 0 && <div className="alert g done-banner"><span>{doneNotes[0].reply ? doneNotes[0].reply.split('\n')[0].slice(0, 160) : (doneNotes.length === 1 ? L('انعمل التعديل اللي طلبتيه. حدّثي الصفحة لتشوفيه.', 'Your requested change is done. Refresh to see it.') : L('انعملت تعديلات طلبتيها. حدّثي الصفحة لتشوفيها.', 'Changes you asked for are done. Refresh to see them.'))}{doneNotes.length > 1 && doneNotes[0].reply ? ` (+${doneNotes.length - 1})` : ''}</span><span className="row" style={{ gap: 6 }}><button className="btn sm pri" onClick={async () => { for (const f of doneNotes) await db.feedback.update(f.id, { seenDone: true }); location.reload(); }}>{L('حدّث', 'Refresh')}</button><button className="btn sm ghost" onClick={async () => { for (const f of doneNotes) await db.feedback.update(f.id, { seenDone: true }); }}>{L('تمام', 'OK')}</button></span></div>}
-          <div className="wrap">{helpTabs}<Page key={route + (param || '') + user.id} /></div></main>
+          <div className="wrap">{helpTabs}<Page key={route + (param ? param + turn : '') + user.id} /></div></main>
         <nav className="bottom" aria-label={L('القائمة', 'Menu')}>
           {mobile.map((r) => { const i = items.find((x) => x.r === r)!; return <button key={r} data-tour={'nav-' + r} className={'nav' + (route === r ? ' on' : '')} onClick={() => go(r)}><Icon n={i.icon} />{short(i.label)}</button>; })}
           <button data-tour="nav-more" className={'nav' + (!mobile.includes(route) ? ' on' : '')} onClick={() => setMore(true)}><Icon n="more" />{L('المزيد', 'More')}</button>

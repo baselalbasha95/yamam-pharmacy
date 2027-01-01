@@ -5,6 +5,7 @@ import { db, uid, audit, setItemPrice } from '../db';
 import { useSettings } from '../settings';
 import { useAuth } from '../auth';
 import { useNav } from '../App';
+import { DollarModal } from '../pages/Dollar';
 import { Money, useOnce } from './ui';
 import { Help } from './Help';
 import { anomalies, costRises, expiringSlow, orderText, reorderBySupplier } from '../auto';
@@ -19,7 +20,7 @@ export function AutoToday({ onCount }: { onCount?: (n: number) => void }) {
   const { L, s } = useSettings();
   const { can, user } = useAuth();
   const { go } = useNav();
-  const [done, setDone] = useState<Record<string, boolean>>({}); const [busy, once] = useOnce();
+  const [done, setDone] = useState<Record<string, boolean>>({}); const [busy, once] = useOnce(), [dollar, setDollar] = useState(false);
   const d = useLiveQuery(async () => ({
     orders: can('suppliers') ? await reorderBySupplier() : [],
     slow: can('items.edit') ? await expiringSlow() : [],
@@ -31,7 +32,8 @@ export function AutoToday({ onCount }: { onCount?: (n: number) => void }) {
   useEffect(() => { if (d) onCount?.(kinds); }, [d, kinds]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d) return null;
   const items = d.orders.reduce((a, o) => a + o.lines.length, 0);
-  if (!items && !d.slow.length && !d.rises.length && !d.odd.length && !d.usd?.list.length) return null;
+  const win = dollar && <DollarModal onClose={() => setDollar(false)} />; // stays when the last price is applied
+  if (!items && !d.slow.length && !d.rises.length && !d.odd.length && !d.usd?.list.length) return win || null;
   async function offer() {
     if (!confirm(L(`عرض خصم 20% على ${d!.slow.length} صنف لحد ما ينتهوا؟`, `A 20% offer on ${d!.slow.length} items until they expire?`))) return;
     const to = d!.slow.reduce((m, x) => (x.expiry > m ? x.expiry : m), today());
@@ -43,7 +45,7 @@ export function AutoToday({ onCount }: { onCount?: (n: number) => void }) {
     await setItemPrice(id, v, `${name}: ${old} → ${v} (cost rise)`); // price and log together: costRises() reads the log to know it is done
   }
   return (
-    <div className="card col" data-tour="auto-today" style={{ gap: 10 }}>
+    <div className="card col" data-tour="auto-today" style={{ gap: 10 }}>{win}
       <h2 style={{ margin: 0 }}>{L('جاهز لحالو', 'Ready for you')}<Help id="home.auto" /></h2>
       {items > 0 && <div className="col" style={{ gap: 6 }} data-tour="auto-order">
         <b>{L('طلبية اليوم', 'Today\'s order')} · <span className="num">{items}</span> {L('صنف', 'items')}</b>
@@ -76,7 +78,7 @@ export function AutoToday({ onCount }: { onCount?: (n: number) => void }) {
       {!!d.usd?.list.length && <div className="col" style={{ gap: 6 }} data-tour="auto-dollar">
         <b>{L('الدولار تغيّر', 'The dollar moved')} · <span className="num">{d.usd.rate.toLocaleString('en-US')}</span></b>
         <span className="small"><span className="num">{d.usd.list.length}</span> {L('دوا مربوط بالدولار لازم يتعدّل سعرو: ', 'dollar-linked prices to update: ')}{d.usd.list.slice(0, 5).map((x) => fullName(x.item)).join(L('، ', ', '))}{d.usd.list.length > 5 && '…'}</span>
-        <button className="btn sm pri" style={{ alignSelf: 'flex-start' }} onClick={() => go('items', 'dollar')}>{L('شوفي الأسعار الجديدة', 'See the new prices')}</button>
+        <button className="btn sm pri" style={{ alignSelf: 'flex-start' }} onClick={() => setDollar(true)}>{L('شوفي الأسعار الجديدة', 'See the new prices')}</button>
       </div>}
       {d.odd.length > 0 && <div className="col" style={{ gap: 6 }} data-tour="auto-odd">
         <b>{L('شغلات غريبة آخر أسبوع', 'Unusual this week')}</b>

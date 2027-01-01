@@ -6,9 +6,9 @@ import { GettingStarted } from '../components/GettingStarted';
 
 /** Full user guide built from the same texts as the "?" buttons, with search. */
 export default function Guide({ onTour }: { onTour: () => void }) {
-  const { L, s } = useSettings();
+  const { L } = useSettings();
   const [q, setQ] = useState(''); const [start, setStart] = useState(false);
-  const pick = (t: [string, string]) => (s.lang === 'ar' ? t[0] : L(t[0], t[1]));
+  const pick = (t: [string, string]) => L(t[0], t[1]);
   const nq = norm(q);
   return (
     <>

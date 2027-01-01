@@ -1,4 +1,4 @@
-import { readAmount, typeAmount } from '../prices';
+import { crumbs, readAmount, typeAmount } from '../prices';
 import { MedSheet } from '../components/MedSheet';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
@@ -28,7 +28,7 @@ export default function Customers() {
   const [edit, setEdit] = useState<Customer | 'new' | null>(null);
   useEffect(() => { if (param?.startsWith('edit:')) void db.customers.get(param.slice(5)).then((c) => c && setEdit(c)); }, [param]); // from the search on the home page
   const list = (useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || []).filter((c) => matches(q, c.name, c.phone, cardCode(c.id)) && (!onlyDebt || c.balance > 0)).sort((a, b) => (onlyDebt ? b.balance - a.balance : 0));
-  const totalDebt = list.reduce((a, c) => a + Math.max(0, c.balance), 0);
+  const totalDebt = all.reduce((a, c) => a + Math.max(0, c.balance), 0);
   return (
     <>
       <div className="head"><h1>{L('الزبائن والديون', 'Customers & debts')}<Help id="customers" /></h1><button className="btn pri" onClick={() => setEdit('new')}><Icon n="plus" />{L('زبون جديد', 'New customer')}</button></div>
@@ -71,7 +71,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
   const sales = useLiveQuery(() => (c ? db.sales.where('customerId').equals(c.id).reverse().sortBy('at') : Promise.resolve([] as Sale[])), [c?.id]) || [];
   const pays = useLiveQuery(() => (c ? db.payments.where('customerId').equals(c.id).toArray() : Promise.resolve([] as Payment[])), [c?.id]) || [];
   const { can } = useAuth(); const [paying, once] = useOnce();
-  const set = (p: Partial<Customer>) => setX({ ...x, ...p });
+  const set = (p: Partial<Customer>) => setX((o) => ({ ...o, ...p }));
   const balance = live?.balance ?? x.balance;
   async function save() { if (!x.name.trim()) return; if (c && live) { // only what was changed in this window: another device may have added an allergy while it was open
       const edited = Object.fromEntries((['name', 'phone', 'notes', 'allergies', 'chronic', 'discountPct', 'debtLimit', 'care', 'careUntil'] as const).filter((k) => x[k] !== c[k]).map((k) => [k, x[k]]));
@@ -108,7 +108,7 @@ export function CustomerModal({ c, onClose, onSaved }: { c: Customer | null; onC
         </div>
         <h3>{L('السجل', 'History')}</h3>
         <table className="tbl"><tbody>
-          {[...sales.map((x) => ({ at: x.at, t: `${L('فاتورة', 'Invoice')} #${x.no}: ${x.lines.map((l) => l.name).join('، ')}`, back: x.returned, owe: x.returned ? 0 : x.total - x.paid - (x.insurerShare || 0) })), ...pays.map((p) => ({ at: p.at, t: L('دفعة', 'Payment') + ' · ' + payLabel(p.method, L), back: false, owe: -p.amount }))].sort((a, b) => b.at - a.at).slice(0, 40).map((r, i) => (
+          {[...sales.map((x) => ({ at: x.at, t: `${L('فاتورة', 'Invoice')} #${x.no}: ${x.lines.map((l) => l.name).join('، ')}`, back: x.returned, owe: x.returned ? 0 : crumbs(x.total - x.paid - (x.insurerShare || 0)) })), ...pays.map((p) => ({ at: p.at, t: L('دفعة', 'Payment') + ' · ' + payLabel(p.method, L), back: false, owe: -p.amount }))].sort((a, b) => b.at - a.at).slice(0, 40).map((r, i) => (
             <tr key={i}><td><span className="num small">{fmtDate(r.at)}</span></td><td>{r.t}{r.back && <> <span className="pill">{L('مرتجعة', 'Returned')}</span></>}</td><td>{r.owe !== 0 && <span className={'pill ' + (r.owe > 0 ? 'r' : 'g')}><Money v={Math.abs(r.owe)} /></span>}</td></tr>))}
         </tbody></table>
       </>}

@@ -7,11 +7,11 @@ import { Modal } from './ui';
 
 /** Small "?" button that explains a page, section or button. */
 export function Help({ id }: { id: string }) {
-  const { L, s } = useSettings();
+  const { L } = useSettings();
   const [open, setOpen] = useState(false);
   const h = HELP[id];
   if (!h) return null;
-  const pick = (t: [string, string]) => (s.lang === 'ar' ? t[0] : L(t[0], t[1]));
+  const pick = (t: [string, string]) => L(t[0], t[1]);
   return (
     <>
       <button type="button" className="help-btn" onClick={(e) => { e.stopPropagation(); setOpen(true); }} aria-label={L('شرح', 'Help') + ': ' + pick(h.t)}>?</button>
@@ -36,14 +36,14 @@ function clickTab(text: string) {
 const place = (el: Element) => { const r = el.getBoundingClientRect(), z = zoom(); return { left: r.left / z, top: r.top / z, bottom: r.bottom / z, width: r.width / z, height: r.height / z }; };
 /** Guided tour: highlights one element per step and explains it. Steps without a visible element show a centred card. */
 export function Tour({ go, onClose, steps, skipMissing }: { go: (r: string) => void; onClose: () => void; steps?: NewsStep[]; skipMissing?: boolean }) {
-  const { L, s } = useSettings();
+  const { L } = useSettings();
   const [i, setI] = useState(0);
   const dir = useRef(1); // which way to skip a missing element
   const [rect, setRect] = useState<ReturnType<typeof place> | null>(null);
   const list: NewsStep[] = steps || TOUR;
   const step = list[i];
   const h = step.topic ? HELP[step.topic] : { t: step.t || ['', ''], b: step.b || ['', ''] } as { t: [string, string]; b: [string, string] };
-  const pick = (t: [string, string]) => (s.lang === 'ar' ? t[0] : L(t[0], t[1]));
+  const pick = (t: [string, string]) => L(t[0], t[1]);
 
   useEffect(() => { if (step.route && location.hash.slice(1) !== step.route) go(step.route); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {

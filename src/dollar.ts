@@ -47,6 +47,7 @@ export function askRate(): Promise<Quotes | null> {
 /** Take the market rate by itself, when that is switched on and the number is believable. */
 export async function autoRate(q: Quotes | null) {
   const m = q?.list.find((x) => x.kind === 'market'), was = await getRate(); if (!m || was?.auto === false) return false;
+  if (!was && ((await db.settings.get('sync'))?.value as { enabled?: boolean } | undefined)?.enabled && !(await db.settings.get('syncSince'))) return false; // a new device: the pharmacy's own rate is still on its way
   const rate = inApp(m.rate, was?.old ?? (await guessOld()));
   if (was && (bigJump(was.rate, rate) || Math.abs(rate / was.rate - 1) < 0.001)) return false;
   await setRate(rate, { source: m.source, auto: true, date: m.date }); return true;

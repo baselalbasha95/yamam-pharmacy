@@ -71,7 +71,7 @@ export default function RefillsTab() {
       <div className="card col small muted">
         <b style={{ color: 'var(--ink)' }}>{L('نص الرسالة', 'Message text')}</b>
         <div style={{ whiteSpace: 'pre-wrap' }}>{s.refillMsg}</div>
-        <div>{L('بتغيّره من الإعدادات. واتساب بيفتح مع رسالة جاهزة لكل زبون، وإنت بتكبس إرسال.', 'Change it in Settings. WhatsApp opens with the message ready for each customer; you press send.')}</div>
+        <div>{L('بتغيّريه من الإعدادات. واتساب بيفتح مع رسالة جاهزة لكل زبون، وإنتي بتكبسي إرسال.', 'Change it in Settings. WhatsApp opens with the message ready for each customer; you press send.')}</div>
       </div>
       {suggest && <SuggestModal onClose={() => setSuggest(false)} />}
     </>

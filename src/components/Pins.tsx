@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, uid, type Item } from '../db';
 import { useSettings } from '../settings';
-import { changePins, FITS, groupName, pinItem, putBack, putItemBack, suggestPins, usePins, type PinGroup } from '../pins';
+import { askGroups, changePins, choices, FITS, groupFor, groupName, groupOf, movePins, pinItem, putBack, putItemBack, soldCounts, suggestPins, ungrouped, usePins, type Moves, type PinGroup } from '../pins';
 import { PACK_COLORS } from '../lookPacks';
 import { fullName, matches } from '../util';
 import { Empty, Field, Icon, Modal, Money, Qty } from './ui';
@@ -51,6 +51,36 @@ function AddModal({ g, items, sold, onClose }: { g: PinGroup; items: Item[]; sol
   </Modal>;
 }
 
+/** Which group each medicine belongs to: proposed on the device for those in no group, or by the AI (also for the ones already sorted). Nothing changes before "Apply". */
+function SortModal({ gs, items, onClose, onDone }: { gs: PinGroup[]; items: Item[]; onClose: () => void; onDone: (n: number, was: PinGroup[]) => void }) {
+  const { L, s } = useSettings(), loose = ungrouped(gs, items), by = new Map(items.map((i) => [i.id, i]));
+  const [to, setTo] = useState<Moves>(() => new Map(loose.map((i) => [i.id, groupFor(i) || '']))), [fromAI, setFromAI] = useState<Set<string>>(new Set()), [every, setEvery] = useState(!loose.length);
+  const [wait, setWait] = useState(''), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [stop] = useState(() => ({ off: false })); useEffect(() => () => { stop.off = true; }, [stop]);
+  const opts = choices(gs), news = [...new Set([...to.values()].filter((v) => v.startsWith('new:')))], label = (v: string) => (v.startsWith('new:') ? `${v.slice(4)} (${L('جديدة', 'new')})` : groupName(opts.find((g) => g.id === v)!, L));
+  const list = [...to].filter(([id]) => by.has(id)).sort((a, b) => (a[1] ? 1 : 0) - (b[1] ? 1 : 0) || a[1].localeCompare(b[1])), moves: Moves = new Map(list.filter(([id, v]) => v && v !== groupOf(gs, id)));
+  const ask = async () => {
+    setErr(''); setMsg(''); setWait('…'); const some = every ? items : loose;
+    try {
+      const got = await askGroups(s.ai, gs, some, L, (n) => setWait(`${n}/${some.length}`)); if (stop.off) return;
+      const next = new Map(to), ai = new Set<string>(); let n = 0;
+      for (const [id, v] of got) { if (v === groupOf(gs, id)) continue; n++; next.set(id, v); ai.add(id); }
+      setTo(next); setFromAI(ai); setMsg(n ? L(`اقترح على ${n} دوا. راجعيهن، وبعدين طبّقي.`, `It has a suggestion for ${n} medicines. Check them, then apply.`) : L('ما عندو شي يغيّرو: التصنيف تمام برأيه.', 'Nothing to change: it agrees with the sorting.'));
+    } catch (e) { if (!stop.off) setErr(L('الذكاء الاصطناعي ما جاوب: ', 'The AI did not answer: ') + (e as Error).message); }
+    if (!stop.off) setWait('');
+  };
+  const apply = async () => { let was: PinGroup[] = []; await changePins((all) => { was = all; return movePins(all, moves); }); onDone(moves.size, was); };
+  return <Modal dirty={fromAI.size > 0} title={L('تصنيف الأدوية', 'Sort the medicines')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{L('إلغاء', 'Cancel')}</button><button className="btn pri" data-tour="sort-apply" disabled={!!wait || !moves.size} onClick={() => void apply()}><span>{L('طبّقي', 'Apply')} (<span className="num">{moves.size}</span>)</span></button></>}>
+    <div className="small muted">{L('كل دوا ومجموعتو المقترحة. غيّري اللي مش مزبوط، وما بيتغيّر شي قبل «طبّقي».', 'Each medicine and the group suggested for it. Correct what is wrong; nothing changes before "Apply".')}<Help id="pos.sort" /></div>
+    {s.ai.provider !== 'none' && (s.ai.provider === 'ollama' || !!s.ai.apiKey) && <div className="row" style={{ gap: 10 }}><button className="btn" data-tour="sort-ai" disabled={!!wait} onClick={() => void ask()}><Icon n="spark" />{L('اسألي الذكاء الاصطناعي', 'Ask the AI')}</button>{wait ? <span className="row small"><span className="spin" /><span className="num">{wait}</span></span> : <label className="check small"><input type="checkbox" checked={every} onChange={(e) => setEvery(e.target.checked)} />{L('يراجع كمان الأدوية المصنّفة', 'Also check the medicines already sorted')}</label>}</div>}
+    {err && <div className="alert r small">{err}</div>}{msg && <div className="alert g small" role="status">{msg}</div>}
+    <div className="sort-list">{list.map(([id, v]) => { const i = by.get(id)!, was = groupOf(gs, id); return <div key={id} data-sort-item={id}><ItemPic item={i} size={30} /><span><b>{fullName(i)}</b>{i.generic && <small className="muted">{i.generic}</small>}{fromAI.has(id) && <small><span className="pill g">{L('اقتراح AI', 'AI suggestion')}</span>{was && <> {L('كان بـ', 'was in')} «{label(was)}»</>}</small>}</span>
+      <select className="in" value={v} aria-label={L('مجموعة', 'Group of') + ' ' + i.name} onChange={(e) => setTo(new Map(to).set(id, e.target.value))}><option value="">{L('بلا مجموعة', 'No group')}</option>{opts.map((g) => <option key={g.id} value={g.id}>{groupName(g, L)}</option>)}{news.map((n) => <option key={n} value={n}>{label(n)}</option>)}</select></div>; })}</div>
+    {!list.length && <Empty>{L('كل الأدوية بمجموعات.', 'Every medicine is in a group.')}</Empty>}
+  </Modal>;
+}
+
+/** Cards shown at once in a long group; the rest on request. */
+const SHOW = 24;
 interface Undo { text: string; back: () => Promise<unknown> }
 /** The group that was open last, so searching or changing the tab does not lose it. */
 let lastGroup = '';
@@ -62,7 +92,8 @@ export function Groups({ items, stock, canEdit, inCart, press, onTap, extra, too
   const { L } = useSettings(), saved = usePins();
   const [sel, setSel] = useState(start || lastGroup), [edit, setEdit] = useState(false), [undo, setUndo] = useState<Undo | null>(null), [form, setForm] = useState<PinGroup | 'new' | null>(null), [adding, setAdding] = useState(false);
   const pick = (id: string) => { lastGroup = id; setSel(id); };
-  const sold = useLiveQuery(async () => { const m = new Map<string, number>(); for (const s of await db.sales.where('at').above(Date.now() - 30 * 864e5).toArray()) if (!s.returned) for (const l of s.lines) m.set(l.itemId, (m.get(l.itemId) || 0) + 1); return m; }, []);
+  const sold = useLiveQuery(soldCounts, []), made = useLiveQuery(async () => ((await db.shared.get('pinsSorted'))?.value as { at: number; was?: PinGroup[] } | undefined) || null, []);
+  const [sort, setSort] = useState(false), [full, setFull] = useState('');
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 9000); return () => clearTimeout(t); }, [undo]);
   const by = new Map(items.map((i) => [i.id, i])), have = (g: PinGroup) => g.ids.filter((id) => by.has(id));
   const all = saved || [], shown = edit ? all : all.filter((g) => have(g).length), open = shown.find((g) => g.id === sel) || shown[0], mine = open ? have(open) : [];
@@ -71,6 +102,8 @@ export function Groups({ items, stock, canEdit, inCart, press, onTap, extra, too
   if (!saved || !sold) return null;
   const drop = async (g: PinGroup) => { const at = all.indexOf(g); await changePins((gs) => gs.filter((x) => x.id !== g.id)); setUndo({ text: L(`انحذفت مجموعة «${groupName(g, L)}»`, `"${groupName(g, L)}" was deleted`), back: () => putBack(g, at) }); };
   const take = async (i: Item) => { const g = open!, at = g.ids.indexOf(i.id); await pinItem(i.id, g.id, false); setUndo({ text: L(`انشال «${i.name}» من المجموعة`, `"${i.name}" was taken out`), back: () => putItemBack(g.id, i.id, at) }); };
+  const loose = canEdit ? ungrouped(all, items).length : 0;
+  const keep = (back: boolean) => db.transaction('rw', db.shared, async () => { const r = (await db.shared.get('pinsSorted'))?.value as { was?: PinGroup[] } | undefined; if (back && r?.was) await db.shared.put({ key: 'posPins', value: r.was }); await db.shared.put({ key: 'pinsSorted', value: { at: Date.now() } }); });
   const suggest = async () => { const was = all; await changePins((gs) => suggestPins(gs, items, sold)); setUndo({ text: L('جهّزتلك المجموعات. شيلي اللي ما بدك ياه.', 'The groups are ready. Remove what you do not want.'), back: () => changePins(() => was) }); };
   const x = (label: string, f: () => void, cls = 'grp-x', icon = 'x') => <button className={cls} aria-label={label} title={label} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); f(); }}><Icon n={icon} /></button>;
   return <div className="col" data-tour="grp-page" style={{ gap: 13 }}>
@@ -80,8 +113,10 @@ export function Groups({ items, stock, canEdit, inCart, press, onTap, extra, too
       <span className="small muted">{L('بتكبسي المجموعة، وبتطلع أدويتها قدّامك فوراً. ونفس المجموعات بتطلع بالبيع وبالأدوية وعلى كل الأجهزة.', 'Tap a group and its medicines are in front of you. The same groups show in Sell, in Medicines and on every device.')}</span>
       {canEdit && <div className="row" style={{ justifyContent: 'center' }}>{items.length > 0 && <button className="btn pri" data-tour="grp-suggest" onClick={() => void suggest()}><Icon n="spark" />{L('اقترحلي مجموعات', 'Suggest groups for me')}</button>}<button className="btn" onClick={() => setForm('new')}><Icon n="plus" />{L('مجموعة', 'Group')}</button></div>}
     </div> : <>
+      {canEdit && made?.was && <div className="alert g spread" role="status" data-tour="grp-made" style={{ gap: 10, flexWrap: 'wrap' }}><span>{L('صنّفتلك الأدوية بمجموعات حسب شو بتفيد. راجعيهن، وغيّري اللي ما عجبك من «رتّبي».', 'Your medicines are sorted into groups by what they are for. Look through them, and change what you do not like under "Arrange".')}</span><span className="row" style={{ gap: 6 }}><button className="btn sm pri" onClick={() => void keep(false)}>{L('تمام', 'Good')}</button><button className="btn sm" onClick={() => void keep(true)}>{L('رجّعي متل قبل', 'Put it back')}</button></span></div>}
       <div className="grp-head"><h2>{edit ? L('عم ترتّبي المجموعات', 'Arranging the groups') : L('المجموعات', 'Groups')}<Help id="pos.pins" /></h2>
         {edit && all.some((g) => !have(g).length) && <button className="btn sm" onClick={() => void suggest()}><Icon n="spark" />{L('عبّي الفاضية', 'Fill the empty ones')}</button>}
+        {canEdit && (edit || loose > 0) && <button className="btn sm" data-tour="grp-sort" onClick={() => setSort(true)}><Icon n="spark" />{loose > 0 ? <span>{L('بلا مجموعة', 'No group')} (<span className="num">{loose}</span>)</span> : L('راجعي التصنيف', 'Check the sorting')}</button>}
         {canEdit && <button className={'btn sm' + (edit ? ' pri' : '')} data-tour="grp-edit" aria-pressed={edit} onClick={() => { setEdit(!edit); setUndo(null); }}><Icon n={edit ? 'check' : 'move'} />{edit ? L('خلصت', 'Done') : L('رتّبي', 'Arrange')}</button>}</div>
       {edit && <div className="small muted">{L('× بتحذف، والقلم بيغيّر الاسم والصورة، والمنقّط بيضيف. ولتنقلي وحدة: اسحبيها (عالتلفون: كبسة مطوّلة شوي وبعدين اسحبي).', '× deletes, the pen changes name and picture, the dashed tile adds. To move one, drag it (on a phone: press for a moment, then drag).')}</div>}
       <div className={'grp-list' + (edit ? ' edit' : '')} data-tour="grp-list" role="group" aria-label={L('المجموعات', 'Groups')}>
@@ -95,16 +130,18 @@ export function Groups({ items, stock, canEdit, inCart, press, onTap, extra, too
       {open && <>
         <div className="grp-head"><h2>{groupName(open, L)} <span className="small muted num">{mine.length}</span></h2>{!edit && tools && mine.length > 0 && tools(groupName(open, L), mine)}</div>
         {edit && mine.length > FITS && <div className="alert small">{L('هالمجموعة كبرت، وعالتلفون بدها تمرير. الأحسن تقسميها لمجموعتين.', 'This group is long: on a phone it needs scrolling. Better split it in two.')}</div>}
-        <div className={'pin-cards' + (edit ? ' edit' : '')} data-tour="grp-cards">{itemDrag.ids.map((id) => { const i = by.get(id); if (!i) return null; const st = stock?.get(id) || 0; return (
+        <div className={'pin-cards' + (edit ? ' edit' : '')} data-tour="grp-cards">{(edit || full === open.id ? itemDrag.ids : itemDrag.ids.slice(0, SHOW)).map((id) => { const i = by.get(id); if (!i) return null; const st = stock?.get(id) || 0; return (
           <div key={id} className={'pin-w' + (itemDrag.dragging === id ? ' drag' : '')} {...(edit ? { 'data-sort-group': 'pin-items', 'data-sort-id': id } : {})}>
             <button data-pin={id} data-in={edit ? undefined : inCart?.get(id)} className={'pin' + (stock && st <= 0 ? ' none' : '')} {...(edit ? itemDrag.handle(id, true) : { ...press?.(i), onClick: (e: React.MouseEvent<HTMLButtonElement>) => onTap(i, e.currentTarget) })}>
               <ItemPic item={i} size={34} /><b>{i.name}</b>{i.strength && <small>{i.strength}</small>}<Money v={i.price} />
               {stock && st <= i.minStock && <span className={'pill ' + (st <= 0 ? 'r' : 'a')}>{st <= 0 ? L('خالص', 'Out') : <>{L('باقي', 'left')} <Qty v={st} i={i} /></>}</span>}
             </button>{edit ? x(L('شيل', 'Take out') + ' ' + i.name, () => void take(i)) : extra?.(i)}</div>); })}
           {edit && <button className="add-tile" data-tour="grp-add-item" onClick={() => setAdding(true)}><Icon n="plus" />{L('دوا', 'Medicine')}</button>}
-        </div></>}
+        </div>
+        {!edit && full !== open.id && mine.length > SHOW && <button className="btn" style={{ alignSelf: 'center' }} onClick={() => setFull(open.id)}>{L('كل أدوية المجموعة', 'All of this group')} (<span className="num">{mine.length}</span>)</button>}</>}
     </>}
     {undo && <div className="undo-bar" role="status" data-tour="grp-undo"><span>{undo.text}</span><button onClick={() => { void undo.back(); setUndo(null); }}>{L('رجّعيها', 'Put it back')}</button></div>}
+    {sort && <SortModal gs={all} items={items} onClose={() => setSort(false)} onDone={(n, was) => { setSort(false); setUndo({ text: L(`تصنّف ${n} دوا.`, `${n} medicines were sorted.`), back: () => changePins(() => was) }); }} />}
     {form && <GroupModal g={form === 'new' ? undefined : form} onClose={() => setForm(null)} onMade={(id) => { pick(id); setEdit(true); setAdding(true); }} />}
     {adding && open && <AddModal g={open} items={items} sold={sold} onClose={() => setAdding(false)} />}
   </div>;

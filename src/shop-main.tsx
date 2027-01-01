@@ -1,4 +1,5 @@
 // Stand-alone public page (shop.html → /shop): the pharmacy in 3D, to send on WhatsApp. No login, no data, tiny bundle.
+import { sayTo } from './talk';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
@@ -8,7 +9,7 @@ import { APK_URL, inNativeApp } from './components/AppLinks';
 
 function Page() {
   const [ar, setAr] = useState<boolean>(true);
-  const L = (a: string, e: string) => (ar ? a : e);
+  const L = (a: string, e: string) => (ar ? sayTo('m', a) : e); // anyone may open this page
   document.documentElement.dir = ar ? 'rtl' : 'ltr'; document.documentElement.lang = ar ? 'ar' : 'en';
   return (
     <div className="shop-page">

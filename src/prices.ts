@@ -33,3 +33,6 @@ export function quickPaid(due: number): number[] {
   for (const k of [1, 5, 10, 50, 100]) { const v = Math.ceil(due / (base * k) - 1e-9) * base * k; if (v > due + 1e-9 && !out.includes(v)) out.push(v); }
   return out.slice(0, 3);
 }
+
+/** 100.4 − 80.32 − 20.08 is not exactly 0 in a computer: what is left is not a debt. */
+export const crumbs = (n: number) => Math.round(n * 1e6) / 1e6 || 0;

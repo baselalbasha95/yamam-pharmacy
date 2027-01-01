@@ -79,7 +79,7 @@ html.lk[data-look=night] .pay-q button{border-radius:16px}
 html.lk[data-look=night] .inv .total{font-size:42px;font-weight:700}
 html.lk[data-look=night] .pay-back:not(.debt){background:none;color:var(--oak);padding-inline:2px}
 html.lk[data-look=night] .pos-end{background:none}
-@media (min-width:1001px){html.lk[data-look=night] .pos-end{background:#0b403d}}
+@media (min-width:940px){html.lk[data-look=night] .pos-end{background:#0b403d}}
 html.lk[data-look=night] .pos-end .btn{min-height:60px;border-radius:20px;font-size:19px}
 @media (min-width:861px){html.lk[data-look=night] .side{margin:12px;height:calc(100% - 24px);border-radius:28px;margin-inline-end:0;width:92px}html.lk[data-look=night] .app .fab{inset-inline-start:118px}html.lk[data-look=night] .app .fab.ai-fab{inset-inline-start:178px}}
 @media (max-width:860px){

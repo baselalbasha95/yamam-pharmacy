@@ -67,9 +67,10 @@ export async function convertMoney(f: number, dec: number, lastAt: number) {
 
 async function convertRows(f: number, dec: number, mine: ConvertMark) {
   const a = amount(f), p = price(f, dec), ex = (l: ExLine): ExLine => ({ ...l, cost: a(l.cost) });
-  await db.transaction('rw', [db.items, db.drugref, db.batches, db.moves, db.sales, db.ledger, db.payments, db.purchases, db.expenses, db.shifts, db.exchanges, db.prescriptions, db.customers, db.suppliers, db.insurers, db.shared], async () => {
+  await db.transaction('rw', [db.items, db.drugref, db.batches, db.moves, db.sales, db.ledger, db.payments, db.purchases, db.expenses, db.shifts, db.exchanges, db.prescriptions, db.customers, db.suppliers, db.insurers, db.adjusts, db.shared], async () => {
     await db.items.toCollection().modify((x) => { x.price = p(x.price); if (x.officialPrice) x.officialPrice = p(x.officialPrice); });
     await db.drugref.toCollection().modify((x) => { x.price = p(x.price); if (x.pharmacistPrice) x.pharmacistPrice = p(x.pharmacistPrice); });
+    await db.adjusts.toCollection().modify((x) => { if (x.cost) x.cost = a(x.cost); }); // disposal papers
     await db.batches.toCollection().modify((x) => { x.cost = a(x.cost); if (x.list) x.list = a(x.list); });
     await db.sales.toCollection().modify((x) => {
       x.lines = x.lines.map((l) => ({ ...l, price: a(l.price), cost: a(l.cost) })); x.discount = a(x.discount); x.total = a(x.total); x.paid = a(x.paid);

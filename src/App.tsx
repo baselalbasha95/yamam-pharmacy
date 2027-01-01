@@ -24,6 +24,7 @@ import Reports from './pages/Reports';
 import Assistant from './pages/Assistant';
 import Settings from './pages/Settings';
 import Cash from './pages/Cash';
+import Dispose from './pages/Dispose';
 import ShopView from './pages/ShopView';
 import PcSetup from './pages/PcSetup';
 import CustomerDisplay from './pages/CustomerDisplay';
@@ -44,8 +45,8 @@ import { AIFab, CallProvider } from './components/AIChat';
 import { usePresenceBeat } from './presence';
 import { revealChange } from './fx';
 
-export type Route = 'pc' | 'display' | 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
-const ROUTES: Route[] = ['pc', 'display', 'shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
+export type Route = 'dispose' | 'pc' | 'display' | 'shop' | 'start' | 'home' | 'pos' | 'cash' | 'feedback' | 'guide' | 'items' | 'customers' | 'rx' | 'suppliers' | 'reports' | 'ai' | 'settings';
+const ROUTES: Route[] = ['dispose', 'pc', 'display', 'shop', 'start', 'home', 'pos', 'cash', 'feedback', 'guide', 'items', 'customers', 'rx', 'suppliers', 'reports', 'ai', 'settings'];
 
 interface Nav { go: (r: Route, param?: string) => void; param?: string; label?: (r: string) => string; /** the circle with her menu, for a page that has no top bar */ me?: ReactNode }
 const NavCtx = createContext<Nav>({ go: () => {} });
@@ -75,7 +76,7 @@ export default function App() {
     const run = () => void morningAuto(sRef.current, L, { canData: can('ai.data'), owner: can('settings') });
     const t0 = setTimeout(run, 15000); const t = setInterval(run, 30 * 60000); return () => { clearTimeout(t0); clearInterval(t); };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { startFeedbackSync(); startOrderSync(() => sRef.current); startStorePublish(() => sRef.current); startRate(); void autoCloud(); setTimeout(() => void retryUploads(), 20000); startAutoUpdate(); addEventListener('online', () => void retryUploads()); }, []);
+  useEffect(() => { startFeedbackSync(); startOrderSync(() => sRef.current); startStorePublish(() => sRef.current); startRate(() => sRef.current.currency.code === 'SYP'); void autoCloud(); setTimeout(() => void retryUploads(), 20000); startAutoUpdate(); addEventListener('online', () => void retryUploads()); }, []);
   const [upd, setUpd] = useState(updateReady()); useEffect(() => onUpdate(() => setUpd(true)), []);
   const [asks, setAsks] = useState(0); useEffect(() => { void import('./shopAsk').then((m) => m.waitingAsks()).then(setAsks); }, []); // a reviewer's question under one of her design notes
   const doneNotes = useLiveQuery(() => db.feedback.filter((f) => f.remoteState === 'done' && !f.seenDone && f.status !== 'deleted').toArray(), []) || [];
@@ -101,6 +102,7 @@ export default function App() {
     { r: 'cash', icon: 'cash', label: L('الصندوق', 'Cash drawer') },
     { r: 'items', icon: 'pill', label: L('الأدوية والمخزون', 'Medicines') },
     { r: 'suppliers', icon: 'truck', label: L('الموردين والمشتريات', 'Suppliers'), perm: 'suppliers' },
+    { r: 'dispose', icon: 'trash', label: L('إتلاف أدوية', 'Dispose of medicines'), perm: 'items.edit' },
     { r: 'customers', icon: 'users', label: L('الزبائن والديون', 'Customers') },
     { r: 'rx', icon: 'file', label: L('الوصفات', 'Prescriptions') },
     { r: 'reports', icon: 'chart', label: L('التقارير', 'Reports'), perm: 'reports' },
@@ -123,7 +125,7 @@ export default function App() {
   const rest = () => menu.filter((i) => !(onPhone() ? mobile : [...wide, 'ai']).includes(i.r));
   const allowed = items.some((i) => i.r === route);
 
-  const Page = !allowed ? Dashboard : { pc: PcSetup, display: CustomerDisplay, home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
+  const Page = !allowed ? Dashboard : { dispose: Dispose, pc: PcSetup, display: CustomerDisplay, home: Dashboard, pos: POS, cash: Cash, feedback: FeedbackPage, guide: () => <Guide onTour={() => setTour(true)} />, start: StartPage, shop: ShopView, items: Inventory, customers: Customers, rx: Prescriptions, suppliers: Suppliers, reports: Reports, ai: Assistant, settings: Settings }[route];
   const syncDot = { off: '', idle: 'var(--green)', syncing: 'var(--amber)', error: 'var(--red)', offline: 'var(--muted)' }[sync.status];
   const syncText = { off: '', idle: L('متزامن', 'Synced'), syncing: L('عم يزامن…', 'Syncing…'), error: L('خطأ بالمزامنة', 'Sync error'), offline: L('بدون اتصال', 'Offline') }[sync.status];
   const UserBox = () => (

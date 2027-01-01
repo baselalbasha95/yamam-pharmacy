@@ -1,4 +1,5 @@
 // The item's barcode drawn as bars (scannable from the screen) and a small details window for the sell page.
+import type { ReactNode } from 'react';
 import { code128Svg } from './barcode';
 import { Modal, Money, Qty } from './ui';
 import { ItemPic } from './ItemPic';
@@ -21,7 +22,7 @@ export function ItemBarcode({ code, small }: { code?: string; small?: boolean })
 }
 
 /** Details of one medicine (opened from the "i" on a sell card). */
-export function ItemInfoModal({ item, stock, expired = 0, onClose, onAdd, on3D, onSubs }: { onSubs?: () => void; item: Item; /** can be sold (not expired) */ stock: number; expired?: number; onClose: () => void; onAdd: () => void; on3D: () => void }) {
+export function ItemInfoModal({ item, stock, expired = 0, onClose, onAdd, on3D, onSubs, extra }: { extra?: ReactNode; onSubs?: () => void; item: Item; /** can be sold (not expired) */ stock: number; expired?: number; onClose: () => void; onAdd: () => void; on3D: () => void }) {
   const { L } = useSettings();
   const place = SHELF_PLACES.find((p) => p[0] === item.shelf);
   const rows: [string, string | undefined][] = [
@@ -43,6 +44,7 @@ export function ItemInfoModal({ item, stock, expired = 0, onClose, onAdd, on3D, 
       </div>
       <div className="col small" style={{ gap: 4 }}>{rows.filter((r) => r[1]).map(([k, v]) => <div key={k} className="spread"><span className="muted">{k}</span><b>{v}</b></div>)}</div>
       {onSubs && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={onSubs}>{L('بدائل موجودة عندك (نفس المادة والتركيز)', 'Substitutes in stock (same ingredient and strength)')}</button>}
+      {extra}
       <ShelfSpot item={item} />
       {item.barcode ? <ItemBarcode code={item.barcode} /> : <span className="small muted">{L('هالدوا ما إلو باركود.', 'This item has no barcode.')}</span>}
     </Modal>

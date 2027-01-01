@@ -53,8 +53,8 @@ a{color:var(--green)}
 .money{white-space:nowrap;unicode-bidi:isolate;display:inline-block}
 /* .btn.cartbar: must beat .btn{display:inline-flex} below, or the bar shows on wide screens and pushes the invoice down */
 .btn.cartbar{display:none}
-@media (max-width:1000px){.btn.cartbar{display:flex;position:fixed;inset-inline:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.2)}}
-@media (min-width:861px) and (max-width:1000px){.cartbar{bottom:16px}}
+@media (max-width:939px){.btn.cartbar{display:flex;position:fixed;inset-inline:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.2)}}
+@media (min-width:861px) and (max-width:939px){.cartbar{bottom:16px}}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:700;white-space:nowrap}
 .btn:hover{border-color:var(--green)}
@@ -131,7 +131,7 @@ body.kb .aipanel{bottom:0}
 .call-dot.speaking span{background:#fff;animation:talk .5s ease-in-out infinite alternate}
 .call-dot.paused span,.call-dot.error span{background:rgba(255,255,255,.35)}
 .callbar-text{margin-top:8px;max-height:40vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
-@media (max-width:1000px){#cart{position:static!important}}
+@media (max-width:939px){#cart{position:static!important}}
 body.kb .main{padding-bottom:16px}
 
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
@@ -140,7 +140,7 @@ body.kb .main{padding-bottom:16px}
 
 /* POS */
 .pos{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
-@media (max-width:1000px){.pos{grid-template-columns:1fr}}
+@media (max-width:939px){.pos{grid-template-columns:1fr}}
 .results{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .prod{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;text-align:start;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:84px}
 .prod:hover{border-color:var(--green)}
@@ -1311,7 +1311,7 @@ body.kb .save-float{bottom:10px}
 .rep-period{align-items:center;gap:8px;flex-wrap:wrap}
 .rep-period .in{width:auto;min-width:150px}
 .pos-jump{display:none}
-@media (max-width:1000px){.pos-jump{display:inline-flex;align-self:stretch;justify-content:center}}
+@media (max-width:939px){.pos-jump{display:inline-flex;align-self:stretch;justify-content:center}}
 
 /* look chooser inside the user menu: light/dark and the pharmacy colours */
 .top-menu-look{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-block:1px solid var(--line);margin-block:4px}
@@ -1441,11 +1441,11 @@ html[data-fx=on] .modal-foot{background:var(--card)}
 .sort-item.sec{display:flex;flex-direction:column;gap:inherit}
 .sort-item.arr{outline:2px dashed color-mix(in srgb,var(--green) 55%,transparent);outline-offset:3px;border-radius:18px}
 .sort-item.arr>:not(.sort-grip){pointer-events:none}
-.sort-item.drag{opacity:.55;transform:scale(.985);transition:transform .12s}
+.sort-item.drag{opacity:.28}
 .sort-grip{position:absolute;top:8px;inset-inline-end:8px;z-index:5;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--green);color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.25);user-select:none;-webkit-user-select:none}
 .sort-grip:active{cursor:grabbing}
 .prod.arr{outline:2px dashed color-mix(in srgb,var(--green) 55%,transparent);outline-offset:2px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-.prod.arr.drag{opacity:.5}
+.prod.arr.drag{opacity:.28;outline:2px dashed var(--green);outline-offset:-2px}
 .pos-sort{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pos-sort select{width:auto}
 
@@ -1616,7 +1616,8 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 .prod .pill{padding:1px 11px;font-size:13px}
 .inv{display:flex;flex-direction:column;gap:9px;padding:15px 16px}
 .inv h2{font-size:19px}
-@media (min-width:1001px){.inv{position:sticky;top:20px;max-height:calc(100dvh - 40px);overflow-y:auto;scrollbar-width:thin}.pos-end{position:sticky;bottom:-15px;background:var(--card);padding:6px 0 15px;margin-bottom:-15px;z-index:2}}
+@media (min-width:940px) and (max-width:1100px){.pos{grid-template-columns:minmax(0,1fr) 330px;gap:14px}}
+@media (min-width:940px){.inv{position:sticky;top:20px;max-height:calc(100dvh - 40px);overflow-y:auto;scrollbar-width:thin}.pos-end{position:sticky;bottom:-15px;background:var(--card);padding:6px 0 15px;margin-bottom:-15px;z-index:2}}
 .cust{display:flex;gap:9px;align-items:center;flex-wrap:wrap;background:var(--bg);border-radius:14px;padding:9px;position:relative}
 .cust-av{width:38px;height:38px;border-radius:50%;background:var(--seg);color:var(--muted);display:grid;place-items:center;font-weight:700;flex:none}.cust-av svg{width:19px;height:19px}.cust-av.on{background:var(--green);color:#fff}
 .cust-t{flex:1;min-width:120px;position:relative}
@@ -1652,7 +1653,7 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
   .at-pos .results{gap:9px}
   .cart-line .qty button{width:38px;height:38px}
 }
-@media (max-width:1000px){.pos{grid-template-columns:1fr}.btn.cartbar{min-height:58px;border-radius:16px;font-size:17px}}
+@media (max-width:939px){.pos{grid-template-columns:1fr}.btn.cartbar{min-height:58px;border-radius:16px;font-size:17px}}
 @media (min-width:861px){.fab.lift{bottom:150px}} /* the assistant page: off its photo button */
 .pos-end .pay-back{margin-bottom:8px}
 
@@ -1702,3 +1703,52 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 .do-row{align-items:flex-start;gap:12px;padding:3px 0;border-bottom:1px solid var(--line);font-size:14px}
 .do-row bdi{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .do-v{font-weight:700;text-align:end;font-variant-numeric:tabular-nums}
+
+/* ---------- pinned medicines on the sell page (v0.43) ---------- */
+.results[hidden]{display:none}
+.pin-start{align-self:flex-start}
+.pins{display:flex;flex-direction:column;gap:12px}
+.pin-pic{display:block;object-fit:contain;flex:none}
+.pin-groups{display:flex;flex-wrap:wrap;gap:8px}
+.pin-g{position:relative;display:flex;align-items:center;gap:6px;min-height:50px;padding:4px 12px 4px 8px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer;touch-action:manipulation}
+[dir=rtl] .pin-g{padding:4px 8px 4px 12px}
+.pin-g.on{background:var(--green-2);border-color:var(--green);color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.pin-g i{position:absolute;top:-6px;inset-inline-end:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--green);color:var(--on-green,#fff);font-style:normal;font-size:12px;line-height:20px;text-align:center}
+.pin-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:7px;align-items:stretch}
+.pin-w{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pin{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:0;min-height:88px;padding:6px 2px 5px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;text-align:center;cursor:pointer;box-shadow:var(--soft);touch-action:manipulation;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.pin:hover{border-color:var(--green)}
+.pin b{max-width:100%;font-size:12.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.pin small{max-width:100%;font-size:11px;line-height:1.35;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin .money{margin-top:auto;font-size:12.5px;line-height:1.4;font-weight:700;white-space:nowrap}
+.pin .pill{padding:0 8px;font-size:11.5px;white-space:nowrap}
+.pin.none .itempic{filter:saturate(.2) opacity(.6)}
+.pin[data-in]{border-color:var(--green);background:var(--green-2)}
+.pin[data-in]::after{content:"\2066×" attr(data-in) "\2069";position:absolute;top:5px;inset-inline-start:5px;min-width:26px;height:22px;padding:0 5px;border-radius:11px;background:var(--green);color:var(--on-green,#fff);font-size:12.5px;font-weight:800;line-height:22px}
+.pin-part{min-height:32px;border:1px solid color-mix(in srgb,var(--green) 30%,transparent);border-radius:99px;background:var(--green-2);color:var(--green);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.pin-tools{gap:4px}
+.pin-list{display:flex;flex-direction:column}
+.pin-list>*{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:start}
+.pin-list>button{cursor:pointer}.pin-list>button>svg{width:20px;height:20px;color:var(--green);flex:none}
+.pin-list>*>span:not(.itempic,.sort-grip){flex:1;min-width:0}.pin-list>.drag{opacity:.28}
+.pin-forms{display:flex;flex-wrap:wrap;gap:6px}.pin-forms button{padding:3px;border:2px solid transparent;border-radius:12px;background:none;cursor:pointer}.pin-forms button.on{border-color:var(--green);background:var(--green-2)}
+.pin-dot{width:34px;height:34px;border-radius:50%;border:3px solid var(--card);cursor:pointer}.pin-dot.on{box-shadow:0 0 0 3px var(--green)}
+.cl-net{color:var(--amber);font-weight:700}.cart-line .cl-net{flex:1 0 100%}.btn.net-on{background:var(--amber-2);color:var(--amber)}
+@media (min-width:1200px){.pin-cards{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:9px}.pin{min-height:104px;padding-block:9px 8px}.pin b{font-size:13.5px}.pin .money{font-size:13.5px}}
+@media (max-width:939px){.pin-cards{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}.pin-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px}.pin-g,[dir=rtl] .pin-g{padding:3px 5px;font-size:13px;gap:4px;line-height:1.25}.pin-g .pin-pic{width:30px;height:30px}}
+/* disposal paper */
+.disp-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.disp-row.off{opacity:.55}
+.disp-row>input{width:22px;height:22px;flex:none}.disp-t{flex:1 1 190px;min-width:0;display:flex;flex-direction:column;gap:3px}.disp-t select{width:auto;max-width:100%}
+.disp-q{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.disp-doc{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:6px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}.disp-doc>span:first-child{display:flex;flex-direction:column;flex:1}
+.disp-paper table{width:100%;border-collapse:collapse;font-size:13px}.disp-paper :is(th,td){border:1px solid var(--line);padding:5px 6px;text-align:start;vertical-align:top}
+@media print{.disp-paper :is(th,td){border-color:#777}}
+/* the card held while arranging: it follows the finger above everything (v0.43) */
+.drag-ghost{position:fixed!important;z-index:9999;display:block!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;max-height:none!important;min-width:0!important;overflow:visible!important;pointer-events:none;will-change:transform}
+.drag-ghost,.drag-ghost *{pointer-events:none!important}
+.drag-ghost>.drag-copy{width:100%!important;height:100%!important;margin:0!important;box-sizing:border-box;overflow:hidden;opacity:1!important;outline:2px solid var(--green)!important;outline-offset:0;border-radius:16px;background-color:var(--card)!important;box-shadow:0 22px 46px -12px rgba(0,0,0,.5)!important;animation:none!important;transition:scale .18s,rotate .18s;scale:1.05;rotate:-1.2deg}
+.drag-ghost.land>.drag-copy{scale:1;rotate:0deg}
+@starting-style{.drag-ghost>.drag-copy{scale:1;rotate:0deg}}
+html:not([data-motion=on]) .drag-ghost>.drag-copy{transition:none}
+.pin-list .sort-grip{position:static;z-index:auto;flex:none;width:36px;height:36px;background:var(--green-2);color:var(--green);box-shadow:none}
+.alert>.btn{flex:none}

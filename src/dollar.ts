@@ -51,12 +51,12 @@ export async function autoRate(q: Quotes | null) {
   if (was && (bigJump(was.rate, rate) || Math.abs(rate / was.rate - 1) < 0.001)) return false;
   await setRate(rate, { source: m.source, auto: true, date: m.date }); return true;
 }
-/** While the app is open: every three hours, only for a pharmacy that linked something. */
-export function startRate() {
+/** While the app is open: every three hours, unless she switched it off (the sell page shows the rate; note #40). Prices still wait for her. */
+export function startRate(lira: () => boolean) {
   const run = async () => {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine || !lira() || !getCurrentUser()) return;
     const last = (await db.settings.get('usdQuotes'))?.value as Quotes | undefined; if (last && Date.now() - last.at < 3 * 36e5) return;
-    if (await db.items.filter((i) => !!i.usd).first() && (await getRate())?.auto !== false) await autoRate(await askRate());
+    if ((await getRate())?.auto !== false && await db.items.count()) await autoRate(await askRate()); // no medicines yet: which lira the prices are in is not known
   };
   setTimeout(() => void run(), 12_000); setInterval(() => void run(), 15 * 60_000);
 }

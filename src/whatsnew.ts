@@ -16,6 +16,12 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2027-01-01c', steps: [
+    { route: 'pos', sel: '[data-tour="pos-pins"], [data-tour="pos-pin-start"], [data-tour="pos-search"]', t: ['أدويتك المثبّتة', 'Your pinned medicines'], b: ['صار فيكي تثبّتي الأدوية اللي بتبيعيها كتير بمجموعات مع صور. كبسة على المجموعة، وكبسة على الدوا، وصار بالفاتورة. التعبئة من زر الخيارات، أو بكبسة مطوّلة على أي دوا.', 'You can now pin the medicines you sell most in groups with pictures. Tap the group, tap the medicine, and it is on the invoice. Fill them from the options button, or by holding any medicine.'] },
+    { route: 'pos', sel: '[data-tour="pos-cart"]', t: ['سعر النت', 'The net price'], b: ['لما يكون في أدوية بالفاتورة بيطلع فوقها زر عين: بيفرجيكي كلفتهن عليكي بلا ربح، وبيختفي لحالو بعد 20 ثانية. الزبون ما بيشوفو.', 'With medicines on the invoice an eye button appears above it: it shows what they cost you without profit, and hides by itself after 20 seconds. The customer never sees it.'] },
+    { route: 'dispose', sel: '[data-tour="dispose-new"]', t: ['ورقة إتلاف', 'Disposal paper'], b: ['صفحة جديدة بـ«المزيد»: المنتهي جاهز لحالو، وبتضيفي المكسور أو التالف، وبتنطبع ورقة برقم.', 'A new page under More: expired medicines are ready on it, you add the broken or damaged ones, and a numbered paper is printed.'] },
+    { route: 'pos', sel: '[data-tour="pos-more"]', t: ['الترتيب بالسحب صار أوضح', 'Arranging by dragging is clearer'], b: ['لما تمسكي بطاقة لتغيّري مكانها، البطاقة بتمشي مع إصبعك والباقي بيفتحلها الطريق. وسعر الدولار صار يتحدّث لحالو طول النهار.', 'When you hold a card to move it, it follows your finger while the others make room. And the dollar rate now updates by itself through the day.'] },
+  ] },
   { id: '2027-01-01a', steps: [
     { route: 'pos', sel: '[data-tour="pos-line-expiry"]', t: ['أقرب صلاحية بالفاتورة', 'Nearest expiry on the invoice'], b: ['تحت كل دوا بالفاتورة صار يبين أقرب تاريخ صلاحية صالح موجود منو (هيدا اللي بينباع أول) وقديش فيه.', 'Under each medicine on the invoice you now see its nearest valid expiry date (the batch sold first) and how much is in it.'] },
   ] },

@@ -8,16 +8,18 @@ import type { Route } from './App';
 import type { ConvertMark } from './convert';
 import type { Draft } from './held';
 import {
-  addBatch, addExpense, adjustStock, audit, bulkPrices, closeShift, commitPurchase, commitSale, currentShift, db, deleteItem, deviceId, disposeExpired, getCurrentUser, openShift, recordPayment,
-  returnSale, sendExchange, setItemPrice, shiftSummary, stockSplit, uid, undoBulkPrices, type Customer, type DoAction, type Item, type PayMethod, type PriceUndo, type Prescription, type PurchaseLine, type RxLine, type Supplier,
+  addBatch, addExpense, adjustStock, audit, bulkPrices, closeShift, commitPurchase, commitSale, currentShift, db, deleteItem, deviceId, commitDisposal, disposeExpired, getCurrentUser, openShift, recordPayment,
+  returnSale, sendExchange, setItemPrice, shiftSummary, stockSplit, uid, undoBulkPrices, type Customer, type DisposeLine, type DisposeReason, type DoAction, type Item, type PayMethod, type PriceUndo, type Prescription, type PurchaseLine, type RxLine, type Supplier,
 } from './db';
 import { dollarChanges, getRate, linkDollar, setRate } from './dollar';
+import { REASONS } from './dispose';
 import { badTemp, readTemp } from './fridge';
 import { checkInvoice, ingredientName } from './ingredients';
 import { invoiceTotals } from './invoice';
 import { LOOKS, loadLook } from './looks';
 import { matchMedicine } from './match';
 import { setWebState } from './orders';
+import { groupName, pinItem, readPins } from './pins';
 import { lineQty, partLine, qtyText, shownQty, splits } from './parts';
 import { firstPrice, newPrice, readAmount, roundMoney } from './prices';
 import { CURRENCY_PRESETS, THEME_COLORS, type AppSettings } from './settings';
@@ -125,7 +127,7 @@ const SETTINGS: Record<string, Field> = {
 const PAGES: Record<string, [Route, string?, Perm?]> = {
   home: ['home'], sell: ['pos'], cash: ['cash'], items: ['items'], low_stock: ['items', 'low'], expiring: ['items', 'expiring'], expired: ['items', 'expired'], count: ['items', 'count'], drug_reference: ['items', 'ref'], fridge: ['items', 'fridge'], dollar: ['items', 'dollar'],
   customers: ['customers'], refills: ['customers', 'refills'], shortages: ['customers', 'shortages'], prescriptions: ['rx'], new_prescription: ['rx', 'new'], suppliers: ['suppliers', undefined, 'suppliers'], order: ['suppliers', 'order', 'suppliers'], exchanges: ['suppliers', 'exchanges', 'suppliers'], receive_goods: ['suppliers', 'new-purchase', 'suppliers'],
-  reports: ['reports', undefined, 'reports'], settings: ['settings'], shop3d: ['shop'], help: ['guide'], notes: ['feedback'], pharmacy_pc: ['pc', undefined, 'system'],
+  dispose: ['dispose', undefined, 'items.edit'], reports: ['reports', undefined, 'reports'], settings: ['settings'], shop3d: ['shop'], help: ['guide'], notes: ['feedback'], pharmacy_pc: ['pc', undefined, 'system'],
 };
 
 const ITEM_FIELDS: Record<string, [string, string, (v: unknown) => unknown]> = {
@@ -277,7 +279,19 @@ const ACTS: Record<string, Act> = {
     const old = (await db.batches.toArray()).filter((b) => b.qty > 0 && b.expiry < today()), one = has(a.item) ? await oneItem(a.item) : null, ids = [...new Set(old.map((b) => b.itemId))].filter((id) => !one || id === one.id);
     if (!one && !yes(a.all)) throw new Ask('which medicine, or all of them?'); if (!ids.length) throw new Ask('nothing expired there');
     const its = (await db.items.bulkGet(ids)).filter((x): x is Item => !!x);
-    return { title: c.L('إتلاف المنتهي', 'Dispose of expired'), rows: its.map((i) => [fullName(i), qtyText(old.filter((b) => b.itemId === i.id).reduce((n, b) => n + b.qty, 0), i, c.L)]), args: one ? { item: ref(one) } : { all: true }, run: async () => { for (const id of ids) await disposeExpired(id); return { text: c.L('طلع المنتهي من المخزون.', 'Expired stock removed.') }; } };
+    return { title: c.L('إتلاف المنتهي', 'Dispose of expired'), rows: its.map((i) => [fullName(i), qtyText(old.filter((b) => b.itemId === i.id).reduce((n, b) => n + b.qty, 0), i, c.L)]), args: one ? { item: ref(one) } : { all: true }, run: async () => { await disposeExpired(...ids); return { text: c.L('طلع المنتهي من المخزون، وورقة الإتلاف جاهزة للطباعة.', 'Expired stock removed; the disposal paper is ready to print.'), go: ['dispose'] }; } };
+  } },
+  dispose: { perm: 'items.edit', desc: 'dispose {item, qty, unit?: "box"|"strip", reason: "broken"|"damaged"|"recall"|"other", note?}: take broken or damaged boxes of a medicine out of stock, on a disposal paper. For expired ones use dispose_expired.', prep: async (a, c) => {
+    const it = await oneItem(a.item), b = boxes(it, a), why = str(a.reason) as DisposeReason; if (!has(a.qty)) throw new Ask('how many?'); if (!(why in REASONS) || why === 'expired') throw new Ask('reason must be broken, damaged, recall or other: ask the user');
+    const lines: DisposeLine[] = []; let rest = b.qty;
+    for (const x of (await db.batches.where('itemId').equals(it.id).toArray()).filter((y) => y.qty > 0 && y.expiry >= today()).sort((x, y) => x.expiry.localeCompare(y.expiry))) { const n = Math.min(rest, x.qty); if (n > 1e-4) { lines.push({ batchId: x.id, qty: n, reason: why }); rest -= n; } }
+    if (rest > 1e-4) throw new Ask(`only ${qtyText(b.qty - rest, it, c.L)} of ${fullName(it)} in stock`);
+    return { title: c.L('إتلاف دوا', 'Dispose of a medicine'), rows: [[fullName(it), qtyText(b.qty, it, c.L)], [c.L('السبب', 'Reason'), c.L(...REASONS[why])]], args: { item: ref(it), qty: a.qty, ...(b.strip ? { unit: 'strip' } : {}), reason: why, ...(has(a.note) ? { note: str(a.note, 200) } : {}) }, run: async () => { await commitDisposal(lines, str(a.note, 200) || undefined); return { text: c.L('طلع من المخزون، وورقة الإتلاف جاهزة للطباعة.', 'Out of stock; the disposal paper is ready to print.'), go: ['dispose'] }; } };
+  } },
+  pin: { perm: 'items.edit', desc: 'pin {item, group?, remove?: true}: pin a medicine on the sell page in a group (the fastest ones when no group is said), or take it off.', prep: async (a, c) => {
+    const it = await oneItem(a.item), gs = await readPins(), off = yes(a.remove), q = norm(str(a.group)), on = gs.filter((g) => g.ids.includes(it.id)), g = q ? gs.find((x) => norm(groupName(x, c.L)) === q || x.id === str(a.group)) : off ? (on.length === 1 ? on[0] : undefined) : gs[0];
+    if (off && !on.length) throw new Ask('it is not pinned'); if (!g) throw new Ask('which group?', gs.map((x) => groupName(x, c.L))); if (g.ids.includes(it.id) !== off) throw new Ask(off ? 'it is not in that group' : 'it is already pinned there');
+    return { title: off ? c.L('شيل التثبيت', 'Unpin') : c.L('تثبيت بصفحة البيع', 'Pin on the sell page'), rows: [[fullName(it), groupName(g, c.L)]], args: { item: ref(it), group: g.id, ...(off ? { remove: true } : {}) }, run: async () => { await pinItem(it.id, g.id, !off); return { text: off ? c.L('انشال من المثبّتة.', 'Unpinned.') : c.L('صار مثبّت بصفحة البيع.', 'Pinned on the sell page.') }; } };
   } },
   receive_goods: { perm: 'suppliers', desc: 'receive_goods {supplier?, lines:[{name, qty (boxes, with the free ones), bonus? (free boxes in qty), cost (one box), expiry: YYYY-MM, batchNo?, isNew?: true, price?}], invoiceNo?, paid?, method?}: goods that arrived from a warehouse; also from a photo of its invoice. isNew: true for a medicine not in the items yet.', prep: async (a, c) => {
     const all = await db.items.toArray(), sup = has(a.supplier) ? await supplier(a.supplier) : undefined, got = list(a.lines); if (!got.length) throw new Ask('what arrived? medicines with quantity, cost and expiry');

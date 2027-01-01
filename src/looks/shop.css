@@ -96,7 +96,7 @@ html.lk[data-look=shop] .pos-end .btn.pri{background:#fff;color:var(--slab);min-
 html.lk[data-look=shop] .pay-slab .help-btn{background:#fff;color:var(--slab)}
 html.lk[data-look=shop] .inv:has(.pay-slab)>:last-child{margin-bottom:0}
 html.lk[data-look=shop] .inv:not(:has(.pay-slab)){padding-bottom:16px}
-@media (min-width:1001px){html.lk[data-look=shop] .pay-slab{position:sticky;bottom:0;z-index:2}}
+@media (min-width:940px){html.lk[data-look=shop] .pay-slab{position:sticky;bottom:0;z-index:2}}
 @media (max-width:860px){
   html.lk[data-look=shop] .main.at-home{padding-inline:12px}
   html.lk[data-look=shop] .at-home .wrap>.look-shop{order:-1;aspect-ratio:4/3;border-radius:22px}

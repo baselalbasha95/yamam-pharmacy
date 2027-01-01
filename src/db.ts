@@ -55,7 +55,8 @@ export interface Purchase extends Synced { id: string; at: number; supplierId?: 
 /** Exchange with a supplier: what we gave (usually near expiry) and what came back (same item with a later date, or another item). */
 export interface ExLine { itemId: string; name: string; qty: number; cost: number; expiry: string; batchId?: string; batchNo?: string; at?: number }
 export interface Exchange extends Synced { id: string; at: number; supplierId: string; kind?: 'exchange' | 'return' /* return = goods back to the supplier for credit, closed at once */; purchaseId?: string /* the invoice it came from */; status: 'open' | 'closed'; out: ExLine[]; back: ExLine[]; note?: string; settled?: number /* difference put on the supplier balance at closing */; closedAt?: number; userId?: string; }
-export interface Adjust extends Synced { id: string; at: number; itemId: string; batchId?: string; delta: number; reason: string; userId?: string; }
+export interface Adjust extends Synced { id: string; at: number; itemId: string; batchId?: string; delta: number; reason: string; userId?: string;
+  /** a disposal paper: the rows of one paper share `doc` and `docNo`; `cost` = of one box that day */ doc?: string; docNo?: string; cost?: number; note?: string; }
 export interface User extends Synced { id: string; name: string; role: Role; pinHash: string; salt: string; active: boolean; createdAt: number; }
 export interface Shared extends Synced { key: string; value: unknown; } // settings shared by all devices
 export interface Setting { key: string; value: unknown; }                 // this device only
@@ -415,19 +416,34 @@ export async function receiveExchange(id: string, lines: Omit<ExLine, 'at' | 'ba
 }
 export const exchangeValues = (e: Exchange) => ({ out: exValue(e.out), back: exValue(e.back) });
 
-/** Write off every expired unit of an item. */
-export async function disposeExpired(itemId: string) {
-  audit('dispose', (await db.items.get(itemId))?.name || itemId);
-  const today = localDay();
-  return db.transaction('rw', [db.batches, db.moves, db.adjusts], async () => {
-    for (const b of await db.batches.where('itemId').equals(itemId).toArray()) {
-      if (b.qty > 0 && b.expiry < today) {
-        const id = uid();
-        await move(b, -b.qty, 'expired:' + id);
-        await db.adjusts.add({ id, at: Date.now(), itemId, batchId: b.id, delta: -b.qty, reason: 'expired', userId: currentUserId });
-      }
+export type DisposeReason = 'expired' | 'broken' | 'damaged' | 'recall' | 'other';
+export interface DisposeLine { batchId: string; qty: number; reason: DisposeReason }
+/** A disposal paper: these boxes leave the stock for good. All of it or none of it; the same `doc` twice is written once. */
+export async function commitDisposal(lines: DisposeLine[], note?: string, doc: string = uid()): Promise<string> {
+  finite(...lines.map((l) => l.qty)); if (!lines.length || lines.some((l) => l.qty <= 0)) throw new Error('empty');
+  const names: string[] = [];
+  const fresh = await db.transaction('rw', [db.batches, db.moves, db.adjusts, db.items, db.settings], async () => {
+    if (await db.adjusts.filter((a) => a.doc === doc).first()) return false;
+    const n = Number((await db.settings.get('disposeCounter'))?.value || 0) + 1, at = Date.now();
+    const docNo = `${((await db.settings.get('devicePrefix'))?.value as string) || deviceId().slice(1, 3)}-${n}`;
+    await db.settings.put({ key: 'disposeCounter', value: n });
+    for (const l of lines) {
+      const b = await db.batches.get(l.batchId); // read again for every line: two lines can take from one batch
+      if (!b || (l.qty > b.qty && differ(l.qty, b.qty))) throw new Error('stock');
+      const id = uid(), qty = differ(l.qty, b.qty) ? l.qty : b.qty;
+      await move(b, -qty, (l.reason === 'expired' ? 'expired:' : 'dispose:') + id);
+      await db.adjusts.add({ id, at, itemId: b.itemId, batchId: b.id, delta: -qty, reason: l.reason, userId: currentUserId, doc, docNo, cost: b.cost, ...(note ? { note } : {}) });
+      names.push(`${plainQty(qty)}× ${(await db.items.get(b.itemId))?.name || b.itemId}`);
     }
+    return true;
   });
+  if (fresh) await audit('dispose', names.join('، '));
+  return doc;
+}
+/** Write off every expired unit of these items, on one paper. */
+export async function disposeExpired(...itemIds: string[]) {
+  const day = localDay(), old = (await db.batches.where('itemId').anyOf(itemIds).toArray()).filter((b) => b.qty > 0 && b.expiry < day);
+  if (old.length) return commitDisposal(old.map((b) => ({ batchId: b.id, qty: b.qty, reason: 'expired' as const })));
 }
 
 /** Delete a customer/supplier/item and everything that only makes sense with it. */

@@ -20,6 +20,10 @@ import { fmtDate, fmtTime, fullName, matches, startOfDay, today, addDays, isTouc
 import { aiChat, SAFETY_NOTE_AR } from '../ai';
 import { BarcodeScanner } from '../components/Scanner';
 import { useAuth } from '../auth';
+import { bigJump, inApp, type Quotes } from '../dollar';
+import { netOf } from '../net';
+import { PinChips, PinsModal, GroupPic } from '../components/Pins';
+import { usePins, groupName } from '../pins';
 import { RequestModal } from './Shortages';
 import { ItemInfoModal } from '../components/ItemInfo';
 import { ControlledModal, rxCovers } from './RxExtras';
@@ -73,6 +77,13 @@ function goToCart() {
     if (r.bottom > h + 4 || r.bottom < 40) { el.scrollIntoView({ block: 'end' }); if (!last) setTimeout(() => check(true), 250); }
   };
   setTimeout(() => check(false), 650);
+}
+
+/** Room for the invoice beside the medicines (the same width as in styles.css). */
+function useWide() {
+  const [m] = useState(() => matchMedia('(min-width:940px)')), [on, setOn] = useState(m.matches);
+  useEffect(() => { const f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [m]);
+  return on;
 }
 
 export default function POS() {
@@ -165,12 +176,17 @@ export default function POS() {
     return items;
   }, [items, sortMode, posOrder.order, sold30]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = useDragOrder('pos-items', sorted.map((i) => i.id), (ids) => { void posOrder.save(ids); void setSortMode('mine'); });
+  // pinned medicines in groups (v0.43): they take the place of the long list, which opens from "All medicines" or a search
+  const pins = usePins(), groups = useMemo(() => { const have = new Set(items.map((i) => i.id)); return (pins || []).map((g) => ({ ...g, ids: g.ids.filter((id) => have.has(id)) })).filter((g) => g.ids.length); }, [pins, items]);
+  const wide = useWide(); const [grp, setGrp] = useState<string | null>(null), [showAll, setShowAll] = useState(false), [editPins, setEditPins] = useState<string | boolean>(false);
+  const open = groups.find((g) => g.id === grp) || (wide ? groups[0] : undefined), pinned = useMemo(() => new Set(groups.flatMap((g) => g.ids)), [groups]);
+  const pinView = groups.length > 0 && !q && !arrange;
   const inCart = new Map(cart.map((l) => [l.item.id, shownQty(l)])); // how many are on the invoice, marked on the tile
   const results = useMemo(() => {
     if (arrange) { const by = new Map(items.map((i) => [i.id, i])); return drag.ids.map((id) => by.get(id)!).filter(Boolean); }
-    return q ? sorted.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).slice(0, 24) : sorted.slice(0, 18);
-  }, [q, sorted, arrange, drag.ids, items]);
-  const subCount = useMemo(() => { const m = new Map<string, number>(); if (usable && !arrange) for (const i of results) if ((usable.get(i.id) || 0) <= 0) m.set(i.id, substitutesFor(i, items, usable).length); return m; }, [results, items, usable, arrange]);
+    return q ? sorted.filter((i) => matches(q, i.name, i.nameEn, i.generic, i.barcode, i.company)).sort((a, b) => +pinned.has(b.id) - +pinned.has(a.id)).slice(0, 24) : sorted.slice(0, showAll ? undefined : 18);
+  }, [q, sorted, arrange, drag.ids, items, pinned, showAll]);
+  const subCount = useMemo(() => { const m = new Map<string, number>(); if (usable && !arrange) for (const i of pinView && !showAll ? [] : results) if ((usable.get(i.id) || 0) <= 0) m.set(i.id, substitutesFor(i, items, usable).length); return m; }, [results, items, usable, arrange, pinView, showAll]);
   const offers = useLiveQuery(() => db.offers.toArray(), []) || [];
   const insurers = useLiveQuery(() => db.insurers.orderBy('name').toArray(), []) || [];
   const [usePoints, setUsePoints] = useState(draft?.usePoints || false);
@@ -213,6 +229,10 @@ export default function POS() {
   useEffect(() => { if (more.quick && readAmount(paidStr) < due) setPaidStr(''); }, [due]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // invoices waiting while another customer is served
+  // the net price, for her eyes only: it hides again by itself (note #39)
+  const [netOn, setNetOn] = useState(false), canNet = can('profit');
+  useEffect(() => { if (!netOn) return; const t = setTimeout(() => setNetOn(false), 20_000); return () => clearTimeout(t); }, [netOn, cart]);
+  const net = useLiveQuery(async () => (netOn && canNet ? netOf(cart.map((l) => ({ itemId: l.item.id, qty: l.qty }))) : null), [netOn, canNet, cart]);
   const held = useLiveQuery(() => listHeld(), []) || [];
   const hold = () => once(async () => { if (!cart.length) return; await swapHeld({ draft: now, total }); resetInvoice(); });
   const resume = (h: Held) => once(async () => {
@@ -292,7 +312,7 @@ export default function POS() {
 
   /** A clean page for the next customer: nothing of this invoice (insurer, points, discount…) may stay on the next one. */
   function resetInvoice() {
-    setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setRxAt(undefined); setLeft(undefined); setFee(0); setMethod('cash'); setCustomerId(''); setInsurerId(''); setUsePoints(false); setCheck(null); setMoved(false); setMore({});
+    setCart([]); setDiscount(0); setPaidStr(''); setRef(''); setRxId(undefined); setRxAt(undefined); setLeft(undefined); setFee(0); setMethod('cash'); setCustomerId(''); setInsurerId(''); setUsePoints(false); setCheck(null); setMoved(false); setMore({}); setNetOn(false);
   }
   const removeLine = (id: string) => { const rest = cart.filter((x) => x.item.id !== id); if (rest.length) setCart(rest); else resetInvoice(); };
   /** Drop the whole invoice in one go (asked first: it cannot be brought back). Nothing was saved yet, so stock is untouched. */
@@ -352,6 +372,13 @@ export default function POS() {
     } catch (e) { if (basketRef.current === asked) setCheck('⚠ ' + (e as Error).message); }
   }
 
+  /** The cards of one group: the sell card, smaller. */
+  const pinCards = (ids: string[]) => <div className="pin-cards">{ids.map((id) => { const i = byId.get(id); if (!i) return null; const st = stock.get(id) || 0; return (
+    <div key={id} className="pin-w"><button data-pin={id} data-in={inCart.get(id)} className={'pin' + (st <= 0 ? ' none' : '')} {...pressOn(i)} onClick={(e) => { if (press.current.hit && e.detail) return; flyToCart(e.currentTarget); add(i); }}>
+      <ItemPic item={i} size={34} /><b>{i.name}</b>{i.strength && <small>{i.strength}</small>}<Money v={i.price} />
+      {usable && st <= i.minStock && <span className={'pill ' + (st <= 0 ? 'r' : 'a')}>{st <= 0 ? L('خالص', 'Out') : <>{L('باقي', 'left')} <Qty v={st} i={i} /></>}</span>}
+    </button>{splits(i) > 0 && <button className="pin-part" onClick={(e) => { flyToCart(e.currentTarget); add(i, true); }}>+ {L(...partWord(i.partName))}</button>}{usable && st <= 0 && substitutesFor(i, items, usable).length > 0 && <button className="pin-part" onClick={() => setSubs({ item: i, swap: false })}>{L('بديل', 'Substitute')}</button>}</div>); })}</div>;
+
   const MAIN_PAY: PayMethod[] = ['cash', 'debt', 'shamcash'], morePay = more.pay || !MAIN_PAY.includes(method);
   const typedOwn = more.paid || (paidStr !== '' && !(method === 'cash' && quick.includes(typed)));
   function pay(m: PayMethod) { setMethod(m); if (paid >= due) setPaidStr(''); setMore({ ...more, paid: false, quick: false }); }
@@ -379,6 +406,7 @@ export default function POS() {
                       <option value="az">{L('أبجدي', 'A–Z')}</option>
                     </select></label>
                   {can('items.edit') && <button data-tour="pos-arrange" onClick={() => { setQ(''); setArrange(!arrange); setMenu(false); }}><Icon n="move" />{L('رتّبي بالسحب', 'Arrange by dragging')}</button>}
+                  {can('items.edit') && <button data-tour="pos-pins-edit" onClick={() => { setMenu(false); setEditPins(true); }}><Icon n="pin" />{L('الأدوية المثبّتة', 'Pinned medicines')}</button>}
                   <button data-tour="pos-history" onClick={() => { setMenu(false); setTab('history'); }}><Icon n="file" />{L('الفواتير والمرتجعات', 'Invoices & returns')}</button>
                   <button data-tour="pos-display" onClick={() => { setMenu(false); setDisp(true); }}><Icon n="users" />{L('شاشة الزبون', 'Customer display')}</button>
                 </div></>}</div>
@@ -391,7 +419,13 @@ export default function POS() {
             </div>
             {closed}
             {arrange && <div className="alert g small spread"><span>{L('امسكي بطاقة الدوا واسحبيها لمكانها (عالتلفون: كبسة مطوّلة شوي وبعدين اسحبي). الترتيب بيطلع على كل الأجهزة.', 'Hold a card and drag it to its place (on a phone: press for a moment, then drag). The order shows on every device.')}</span><button className="btn sm pri" data-tour="pos-arrange-done" onClick={() => setArrange(false)}>{L('خلصت الترتيب', 'Done')}</button></div>}
-            <div className="results">
+            {!groups.length && !q && !arrange && !!pins && items.length > 0 && can('items.edit') && <button className="btn sm pin-start" data-tour="pos-pin-start" onClick={() => setEditPins(true)}><Icon n="pin" />{L('ثبّتي الأدوية اللي بتبيعيها كتير', 'Pin the medicines you sell most')}</button>}
+            {pinView && <div className="pins" data-tour="pos-pins">
+              <div className="pin-groups" role="group" aria-label={L('المجموعات', 'Groups')}>{groups.map((g) => { const on = open?.id === g.id, n = g.ids.filter((id) => inCart.has(id)).length; return <button key={g.id} data-group={g.id} className={'pin-g' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setGrp(g.id)}><GroupPic pic={g.pic} size={34} /><span>{groupName(g, L)}</span>{n > 0 && <i className="num">{n}</i>}</button>; })}</div>
+              {wide && open && pinCards(open.ids)}
+              <div className="row pin-tools"><button className="btn sm ghost" data-tour="pos-all" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? L('خبّي كل الأدوية', 'Hide all medicines') : L('كل الأدوية', 'All medicines')}</button>{can('items.edit') && <button className="btn sm ghost" onClick={() => setEditPins(open?.id || true)}>{L('عدّلي المثبّتة', 'Edit the pinned')}</button>}</div>
+            </div>}
+            <div className="results" hidden={pinView && !showAll}>
               {results.map((i) => { const st = stock.get(i.id) || 0, old = expired.get(i.id) || 0; return (
                 <button key={i.id} data-in={inCart.get(i.id)} data-tone={lookPack(i).color} className={'prod' + (st <= 0 ? ' none' : '') + (arrange ? ' arr' : '') + (drag.dragging === i.id ? ' drag' : '')} data-sort-group="pos-items" data-sort-id={i.id} {...(arrange ? drag.handle(i.id, true) : { ...pressOn(i), onClick: (e: React.MouseEvent<HTMLButtonElement>) => { if (press.current.hit && e.detail) return; flyToCart(e.currentTarget); add(i); } })}>
                   <ItemPic item={i} size={42} />
@@ -414,7 +448,7 @@ export default function POS() {
 
           {cart.length > 0 && <button className="btn pri cartbar" style={{ minHeight: 54 }} onClick={goToCart}><span>{L('الفاتورة', 'Invoice')} · <span className="num">{cart.reduce((a, l) => a + shownQty(l), 0)}</span></span><Money v={total} /></button>}
           <div id="cart" data-tour="pos-cart" data-cart-lines={cart.length} className="card inv">
-            <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}{cart.length > 0 && <><button className="btn sm" data-tour="pos-hold" disabled={busy} onClick={hold}><Icon n="pause" />{L('علّقيها', 'Hold')}</button><button className="btn sm ghost danger" data-tour="pos-clear" disabled={busy} onClick={clearAll} aria-label={L('إلغاء الفاتورة', 'Cancel invoice')} title={L('إلغاء الفاتورة', 'Cancel invoice')}><Icon n="trash" /></button></>}</span></div>
+            <div className="spread"><h2>{L('الفاتورة', 'Invoice')}<Help id="pos.cart" /></h2><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{rxId && <span className="pill g">{L('من وصفة', 'From prescription')}</span>}{cart.length > 0 && <>{canNet && <button className={'btn sm ghost' + (netOn ? ' net-on' : '')} data-tour="pos-net" aria-pressed={netOn} aria-label={L('سعر النت', 'Net price')} title={L('سعر النت (بلا ربح)', 'Net price (no profit)')} onClick={() => setNetOn(!netOn)}><Icon n="eye" /></button>}<button className="btn sm" data-tour="pos-hold" disabled={busy} onClick={hold}><Icon n="pause" />{L('علّقيها', 'Hold')}</button><button className="btn sm ghost danger" data-tour="pos-clear" disabled={busy} onClick={clearAll} aria-label={L('إلغاء الفاتورة', 'Cancel invoice')} title={L('إلغاء الفاتورة', 'Cancel invoice')}><Icon n="trash" /></button></>}</span></div>
             {moved && <div className="alert small" data-tour="pos-converted">{L('تحوّلت كل المبالغ على جهاز تاني، فتعدّلت أسعار هالفاتورة لحالها. راجعي المجموع قبل ما تكمّلي.', 'All amounts were converted on another device, so the prices on this invoice changed with them. Check the total before you continue.')}</div>}
             {!!left && left.refused.length + left.missing.length > 0 && <div className="alert small" data-tour="pos-left">
               {left.refused.length > 0 && <div>{L('ما انحط بالفاتورة لأنك رفضتيه بالطلب', 'Left out because you refused it in the order')}: <b>{left.refused.join('، ')}</b></div>}
@@ -434,6 +468,7 @@ export default function POS() {
                 <button className="cl-name" data-tour="pos-line-info" onClick={() => setInfo(byId.get(l.item.id) || l.item)} title={L('تفاصيل الدوا والباركود', 'Details and barcode')}><ItemPic item={byId.get(l.item.id) || l.item} size={32} /><span><b>{l.item.name}</b>{l.item.strength && !l.item.name.includes(l.item.strength) && <small>{l.item.strength}</small>}</span></button>
                 <div className="qty">{n > 1 ? <button onClick={() => setQty(l.item.id, n - 1, l.per)} aria-label="-">−</button> : <button className="danger" onClick={() => removeLine(l.item.id)} aria-label={L('حذف', 'Remove')} title={L('حذف', 'Remove')}><Icon n="trash" /></button>}<AmountInput int blank={1} className="" value={n} onValue={(v) => setQty(l.item.id, v, l.per)} aria-label={L('الكمية', 'Quantity')} /><button onClick={() => setQty(l.item.id, n + 1, l.per)} aria-label="+">+</button></div>
                 <b className="cl-sum"><Money v={l.price * l.qty} /></b>
+                {netOn && net && <span className="cl-net small" data-net={l.item.id}>{L('النت', 'Net')} {net.has(l.item.id) ? <b><Money v={net.get(l.item.id)!} /></b> : L('بلا كلفة مسجّلة', 'no cost recorded')}{net.has(l.item.id) && l.qty !== 1 && !l.per && <> · {L('العلبة', 'a box')} <Money v={net.get(l.item.id)! / l.qty} /></>}</span>}
                 {nearest?.get(l.item.id) && <span className="cl-exp small muted" data-tour="pos-line-expiry">{L('أقرب صلاحية', 'Nearest expiry')} <span className="num">{nearest.get(l.item.id)!.expiry}</span> · {L('فيها', 'in it')} <Qty v={nearest.get(l.item.id)!.qty} i={l.item} /></span>}
                 {(l.per || splits(l.item) > 0 || old > 0 || (usable && l.qty > st + 1e-4) || (l.item.rx && !rxId)) && <div className="cl-more">
                   {splits(l.item) > 0 && <div className="seg seg-sm" data-tour="pos-unit" role="group" aria-label={L('بالعلبة أو بالظرف', 'By box or strip')}><button className={l.per ? '' : 'on'} aria-pressed={!l.per} onClick={() => l.per && setQty(l.item.id, n)}>{L('علبة', 'Box')}</button><button className={l.per ? 'on' : ''} aria-pressed={!!l.per} onClick={() => !l.per && setQty(l.item.id, n, splits(l.item))}>{L(...partWord(l.item.partName))}</button></div>}
@@ -463,6 +498,7 @@ export default function POS() {
               {(fee > 0 || rxId) && <div className="spread small" data-tour="pos-fee"><span className="muted">{L('أجرة التوصيل', 'Delivery fee')}</span><span className="row" style={{ gap: 6 }}><AmountInput dir="ltr" style={{ width: 100 }} placeholder="0" value={fee} onValue={(n) => setFee(Math.max(0, n))} />{fee > 0 && <button className="btn ghost sm" onClick={() => setFee(0)} aria-label={L('بلا أجرة', 'No fee')}>×</button>}</span></div>}
               <div className="pay-slab">
               <div className="spread"><span className="muted">{L('المجموع', 'Total')}</span><span className="total tick" key={total}><Money v={total} /></span></div>
+              {netOn && net && <div className="spread small cl-net" data-net="all"><span>{L('النت كلو', 'Net of it all')}{cart.some((l) => !net.has(l.item.id)) && ` (${L('ما عدا اللي بلا كلفة', 'except those with no cost')})`}</span><b><Money v={[...net.values()].reduce((a, n) => a + n, 0)} /></b></div>}
               {insurerShare > 0 && <><div className="spread small"><span>{L('على التأمين', 'Insurance pays')} ({insurer!.name})</span><Money v={insurerShare} /></div><div className="spread"><b>{L('على المريض', 'Patient pays')}</b><b><Money v={due} /></b></div></>}
               <div className="pay-m" data-tour="pos-method" role="group" aria-label={L('طريقة الدفع', 'Payment')}>
                 {[...MAIN_PAY, ...PAY_METHODS.filter((m) => morePay && !MAIN_PAY.includes(m))].map((m) => <button key={m} data-pay={m} className={method === m ? 'on' : ''} aria-pressed={method === m} onClick={() => pay(m)}>{payLabel(m, L)}</button>)}
@@ -506,8 +542,10 @@ export default function POS() {
           <span className="small muted">{rxId ? L('هالفاتورة من وصفة، وكل فاتورة بتنربط بوصفة وحدة: خلّصيها أول وبعدين ارجعي اصرفي هي، أو ابدليها.', 'This invoice already comes from a prescription, and an invoice is linked to one only: finish it first and then dispense this one, or replace it.') : L('إذا خلّيتيها، الوصفة بتضل بانتظار الصرف. إذا ضفتي عليها، بتضل عالزبون المختار بالفاتورة.', 'If you keep it, the prescription stays waiting. If you add to it, the customer chosen on the invoice stays.')}</span>
         </div>
       </Modal>}
+      {!wide && open && pinView && <Modal title={groupName(open, L)} onClose={() => setGrp(null)} footer={<>{cart.length > 0 && <span className="small" style={{ marginInlineEnd: 'auto' }}>{L('بالفاتورة', 'On the invoice')} <b><Money v={total} /></b></span>}<button className="btn pri" data-tour="pos-pins-done" onClick={() => setGrp(null)}>{L('خلصت', 'Done')}</button></>}>{pinCards(open.ids)}</Modal>}
+      {editPins && <PinsModal items={items} start={typeof editPins === 'string' ? editPins : undefined} onClose={() => setEditPins(false)} />}
       {subs && usable && <SubstitutesModal item={subs.item} items={items} usable={usable} swap={subs.swap} allergies={cust?.allergies} onPick={useSubstitute} onClose={() => setSubs(null)} />}
-      {info && <ItemInfoModal onSubs={usable && substitutesFor(info, items, usable).length > 0 ? () => { setSubs({ item: info, swap: false }); setInfo(null); } : undefined} item={info} stock={stock.get(info.id) || 0} expired={expired.get(info.id)} onClose={() => setInfo(null)} onAdd={() => { add(info); setInfo(null); }} on3D={() => go('shop', 'item:' + info.id)} />}
+      {info && <ItemInfoModal extra={can('items.edit') ? <PinChips item={info} /> : undefined} onSubs={usable && substitutesFor(info, items, usable).length > 0 ? () => { setSubs({ item: info, swap: false }); setInfo(null); } : undefined} item={info} stock={stock.get(info.id) || 0} expired={expired.get(info.id)} onClose={() => setInfo(null)} onAdd={() => { add(info); setInfo(null); }} on3D={() => go('shop', 'item:' + info.id)} />}
       {scan && <BarcodeScanner onClose={() => setScan(false)} onCode={(code) => { setScan(false); if (cardHit(code)) return; const it = items.find((i) => i.barcode === code); if (it) add(it); else setQ(code); }} />}
       {receipt && <Receipt sale={receipt} onClose={() => setReceipt(null)} />}
       {req && <RequestModal initialName={q} onClose={() => setReq(false)} />}
@@ -607,9 +645,11 @@ function UsdChip() {
   const { go } = useNav();
   const { can } = useAuth();
   const r = useLiveQuery(async () => ((await db.shared.get('usd'))?.value as UsdRate | null | undefined) ?? null, []);
+  const quotes = useLiveQuery(async () => (await db.settings.get('usdQuotes'))?.value as Quotes | undefined, []);
   if (r === undefined) return null;
   const edit = can('items.edit');
   if (!r || !(r.rate > 0)) return edit ? <button className="hchip usd-chip" data-tour="pos-usd" onClick={() => go('items', 'dollar')}>$ {L('حطّي سعر الدولار', 'Set the dollar rate')}</button> : null;
-  const when = r.date || fmtDate(r.at);
+  const when = r.date || fmtDate(r.at), m = quotes?.list.find((x) => x.kind === 'market'), far = r.auto && m && bigJump(r.rate, inApp(m.rate, !!r.old)) ? inApp(m.rate, !!r.old) : 0;
+  if (far && edit) return <button className="hchip" data-tour="pos-usd" onClick={() => go('items', 'dollar')}>{L('الدولار تغيّر كتير، شوفيه', 'The dollar moved a lot, check it')}</button>;
   return <button className="hchip usd-chip" data-tour="pos-usd" disabled={!edit} title={L('آخر تحديث', 'Last updated') + ' ' + when} aria-label={L('سعر الدولار', 'Dollar rate')} onClick={() => edit && go('items', 'dollar')}><span className="num">$1</span> = <Money v={r.rate} /></button>;
 }

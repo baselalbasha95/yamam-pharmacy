@@ -1631,6 +1631,7 @@ html[data-scheme=dark]{--green-bg:color-mix(in srgb,var(--green) 42%,#000)}
 .cart-line .qty input{width:36px;border:0;background:none;font-weight:700;padding:0}.cart-line .qty input:focus{background:var(--seg)}
 .cl-sum{min-width:70px;text-align:end;font-size:14.5px;white-space:nowrap}
 .cl-more{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cl-exp{flex:1 0 100%;font-size:12px;margin-top:-4px}
 .pos-extras{display:flex;flex-wrap:wrap;gap:6px}
 .pay-m{display:flex;flex-wrap:wrap;background:var(--seg);border-radius:12px;padding:4px}
 .pay-m button{flex:1 1 auto;min-height:40px;padding:0 8px;border:0;border-radius:9px;background:none;font:inherit;font-weight:700;font-size:14px;color:var(--muted);cursor:pointer;white-space:nowrap}

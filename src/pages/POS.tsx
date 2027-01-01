@@ -111,6 +111,10 @@ export default function POS() {
   const split = useLiveQuery(() => stockSplit(), []);
   const usable = useMemo(() => split && new Map([...split].map(([id, x]) => [id, x.usable])), [split]);
   const stock = usable || new Map<string, number>(), expired = useMemo(() => new Map([...(split || [])].map(([id, x]) => [id, x.expired])), [split]);
+  // nearest valid expiry per item (the batch FEFO sells first) and how much is in it: shown under each invoice line
+  const nearest = useLiveQuery(async () => { const day = today(), m = new Map<string, { expiry: string; qty: number }>();
+    for (const x of await db.batches.toArray()) { if (x.qty <= 0 || x.expiry < day || x.expiry >= '9999') continue; const o = m.get(x.itemId); if (!o || x.expiry < o.expiry) m.set(x.itemId, { expiry: x.expiry, qty: x.qty }); else if (x.expiry === o.expiry) o.qty += x.qty; }
+    return m; }, []);
   const [subs, setSubs] = useState<{ item: Item; swap: boolean } | null>(null);
   const customers = useLiveQuery(() => db.customers.orderBy('name').toArray(), []) || [];
   const shift = useLiveQuery(() => currentShift().then((x) => x ?? null), []);
@@ -430,6 +434,7 @@ export default function POS() {
                 <button className="cl-name" data-tour="pos-line-info" onClick={() => setInfo(byId.get(l.item.id) || l.item)} title={L('تفاصيل الدوا والباركود', 'Details and barcode')}><ItemPic item={byId.get(l.item.id) || l.item} size={32} /><span><b>{l.item.name}</b>{l.item.strength && !l.item.name.includes(l.item.strength) && <small>{l.item.strength}</small>}</span></button>
                 <div className="qty">{n > 1 ? <button onClick={() => setQty(l.item.id, n - 1, l.per)} aria-label="-">−</button> : <button className="danger" onClick={() => removeLine(l.item.id)} aria-label={L('حذف', 'Remove')} title={L('حذف', 'Remove')}><Icon n="trash" /></button>}<AmountInput int blank={1} className="" value={n} onValue={(v) => setQty(l.item.id, v, l.per)} aria-label={L('الكمية', 'Quantity')} /><button onClick={() => setQty(l.item.id, n + 1, l.per)} aria-label="+">+</button></div>
                 <b className="cl-sum"><Money v={l.price * l.qty} /></b>
+                {nearest?.get(l.item.id) && <span className="cl-exp small muted" data-tour="pos-line-expiry">{L('أقرب صلاحية', 'Nearest expiry')} <span className="num">{nearest.get(l.item.id)!.expiry}</span> · {L('فيها', 'in it')} <Qty v={nearest.get(l.item.id)!.qty} i={l.item} /></span>}
                 {(l.per || splits(l.item) > 0 || old > 0 || (usable && l.qty > st + 1e-4) || (l.item.rx && !rxId)) && <div className="cl-more">
                   {splits(l.item) > 0 && <div className="seg seg-sm" data-tour="pos-unit" role="group" aria-label={L('بالعلبة أو بالظرف', 'By box or strip')}><button className={l.per ? '' : 'on'} aria-pressed={!l.per} onClick={() => l.per && setQty(l.item.id, n)}>{L('علبة', 'Box')}</button><button className={l.per ? 'on' : ''} aria-pressed={!!l.per} onClick={() => !l.per && setQty(l.item.id, n, splits(l.item))}>{L(...partWord(l.item.partName))}</button></div>}
                   {l.per && <span className="small muted" data-tour="pos-strip-line"><Qty v={l.qty} i={l.item} /> · {L(...partWord(l.item.partName))} <Money v={partPrice(l.item)} /></span>}

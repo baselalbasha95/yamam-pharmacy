@@ -16,6 +16,9 @@ export const NOTES_TOUR: NewsStep[] = [
 ];
 
 export const WHATS_NEW: News[] = [
+  { id: '2027-01-01a', steps: [
+    { route: 'pos', sel: '[data-tour="pos-line-expiry"]', t: ['أقرب صلاحية بالفاتورة', 'Nearest expiry on the invoice'], b: ['تحت كل دوا بالفاتورة صار يبين أقرب تاريخ صلاحية صالح موجود منو (هيدا اللي بينباع أول) وقديش فيه.', 'Under each medicine on the invoice you now see its nearest valid expiry date (the batch sold first) and how much is in it.'] },
+  ] },
   { id: '2026-12-30a', steps: [
     { route: 'pos', sel: '[data-tour="pos-usd"]', t: ['سعر الدولار بصفحة البيع', 'Dollar rate on the sell page'], b: ['فوق بصفحة البيع صار في سعر الدولار اللي بالتطبيق، دايماً قدّامك. كبسة عليه بتفتح «الأسعار والدولار» لتغيّريه.', 'The app\'s dollar rate now sits at the top of the sell page. Tap it to open "Prices & dollar" and change it.'] },
   ] },
